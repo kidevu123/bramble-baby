@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MilkBag } from './api/companion'
-import { pumpsNotInStash, batchStrength, isBatch, isMadeAhead, planBatch, lateFeedNote, pastTheirTime, freeSpots, nightBottleSources, planNightBottles, stashItemName, bagAmountIn, bagStamp, sectionPreview, stashSections, bagLeft, bagState, bagVolume, describeUse, expectedExpiry, formatMl, formatTimeLeft, giveBackCopy, intakeProblem, isPartlyUsed, placeNote, newClientKey, nextIntakeDraft, parseQrPayload, planTakes, planUse, pumpedWhen, qrPayload, stashHint, stashOrder, summarizeStash, takesCopy, toMl, takeCopy, windowLabel, type IntakeDraft } from './milk'
+import { liveBatches, pumpsNotInStash, batchStrength, isBatch, isMadeAhead, planBatch, lateFeedNote, pastTheirTime, freeSpots, nightBottleSources, planNightBottles, stashItemName, bagAmountIn, bagStamp, sectionPreview, stashSections, bagLeft, bagState, bagVolume, describeUse, expectedExpiry, formatMl, formatTimeLeft, giveBackCopy, intakeProblem, isPartlyUsed, placeNote, newClientKey, nextIntakeDraft, parseQrPayload, planTakes, planUse, pumpedWhen, qrPayload, stashHint, stashOrder, summarizeStash, takesCopy, toMl, takeCopy, windowLabel, type IntakeDraft } from './milk'
 
 const now = new Date('2026-09-30T12:00:00Z')
 const bag = (over: Partial<MilkBag>): MilkBag => ({
@@ -397,6 +397,18 @@ describe('a batch mixed ahead in one container', () => {
     expect([all.ml, all.short]).toEqual([160, true])
     expect(planBatch(sources, 0).takes).toEqual([])
     expect(planBatch([], 100)).toEqual({ ml: 0, short: true, takes: [] })
+  })
+
+  it('premade bottles can be poured from a batch that is live: in the stash, milk in it, not past its time', () => {
+    const soon = batch(1, 300, { expires_at: '2026-10-01T06:00:00+00:00' })
+    const later = batch(2, 300, { expires_at: '2026-10-01T12:00:00+00:00' })
+    const stash = [later, soon, batch(3, 300, { expires_at: '2026-09-30T06:00:00+00:00' }), batch(4, 300, { remaining_ml: 0.4 }), batch(5, 300, { status: 'used' }), b(6, 100)]
+    expect(liveBatches(stash, now).map((x) => x.id)).toEqual([1, 2]) // the one that runs out first on top
+    // the bags-only list is unchanged: a batch is never one of "the bags", and four bottles fill from one batch
+    expect(nightBottleSources(stash, now).map((x) => x.id)).toEqual([6])
+    const plan = planNightBottles([batch(7, 368.4)], 74, 5, [1, 2, 3, 4, 5])
+    expect(plan.map((p) => [p.spot, p.ml, p.short])).toEqual([[1, 74, false], [2, 74, false], [3, 74, false], [4, 74, false], [5, 72.4, false]])
+    expect(plan.every((p) => p.takes.length === 1 && p.takes[0].bag.id === 7)).toBe(true)
   })
 
   it('a feed takes only what was poured and the rest stays, unlike a premade bottle', () => {

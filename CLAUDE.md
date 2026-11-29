@@ -85,7 +85,9 @@ installing and deploying; `README.md` is the public front page (screenshots from
   only as long as its soonest milk, each bag by its own clock (`_milk_keeps`), never by the oldest pump and earliest thaw alone.
   A batch (`kind: 'batch'`, no spot) is made only through `companion.milk.makeBatch` (Stash › Make a batch): one container mixed ahead,
   and a feed from it takes only what was poured (what she drank plus what she left in the bottle), never the whole; it is undone through
-  `unmakeBottle` while nothing was poured, and is never a source for a premade bottle or another batch. Bags taken to the NICU leave only through
+  `unmakeBottle` while nothing was poured, and is never a source for another batch. Premade bottles may be poured from it (the same
+  `makeBottles`, Pour from): such a bottle takes from that batch alone, adds nothing, and carries the batch's strength, its `mixed_at`
+  and its deadline, so pouring never starts a new day; undone, its milk is back in the batch. Bags taken to the NICU leave only through
   `companion.milk.toNicu` (`POST /milk/nicu`, one `nicu` use each; Undo reverses it). A bag takes a travel sticker's
   code (printed ahead, `milk_travel_labels`) only through `travel_code` on create/update; codes come from `_fresh_code`.
   **No deadline is ever typed or reset**: `expires_at` follows from facts (when pumped, thawed, mixed, moved, and the household's windows), so

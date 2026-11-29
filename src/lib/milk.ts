@@ -387,6 +387,13 @@ export function nightBottleSources(bags: MilkBag[], now: Date = new Date()): Mil
   return stashOrder(bags, now).filter((b) => !isMadeAhead(b) && b.location !== 'freezer' && b.remaining_ml >= EMPTY_ML && bagState(b, now) !== 'expired')
 }
 
+/** Batches a premade bottle can be poured from, the one that runs out first on top: in the stash, milk in them, not past their time. */
+export function liveBatches(bags: MilkBag[], now: Date = new Date()): MilkBag[] {
+  return bags
+    .filter((b) => isBatch(b) && b.status === 'stored' && b.remaining_ml >= EMPTY_ML && bagState(b, now) !== 'expired')
+    .sort((a, b) => parseDate(a.expires_at).getTime() - parseDate(b.expires_at).getTime() || a.id - b.id)
+}
+
 export interface NightBottlePlan {
   spot: number
   ml: number

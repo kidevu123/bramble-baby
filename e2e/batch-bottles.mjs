@@ -1,0 +1,160 @@
+/**
+ * Premade bottles poured from a batch: the family mixes one batch and splits it into the numbered fridge bottles.
+ * Stash › Make premade bottles opens on the batch when there is one ("Pour from"): nothing is added, each bottle has
+ * the batch's strength and keeps exactly as long as the batch does, and what is poured comes out of the batch. The
+ * batch's own sheet opens the same sheet ("Fill premade bottles from it"). A bottle undone goes back in the batch.
+ *   MOCK_BB=http://127.0.0.1:<bb-port> node e2e/batch-bottles.mjs <out-dir> <base-url> [light|dark]
+ * Start from a fresh mock stack.
+ */
+import { mkdirSync } from 'node:fs'
+import { chromium, devices } from 'playwright'
+
+const OUT = process.argv[2] ?? './e2e/out/batch-bottles'
+const BASE = process.argv[3] ?? 'http://localhost:5173'
+const SCHEME = process.argv[4] === 'dark' ? 'dark' : 'light'
+const BB = process.env.MOCK_BB ?? 'http://127.0.0.1:8000'
+if (![BASE, BB].every((u) => ['localhost', '127.0.0.1'].includes(new URL(u).hostname))) {
+  console.error('Refusing to run against a non-local stack: this probe writes entries.')
+  process.exit(2)
+}
+mkdirSync(OUT, { recursive: true })
+
+let fails = 0
+const problems = []
+const check = (name, cond, detail) => {
+  console.log(`${cond ? 'ok  ' : 'FAIL'} [${SCHEME}] ${name}${cond || detail === undefined ? '' : ` — ${detail}`}`)
+  if (!cond) fails += 1
+}
+const squash = (t) => t.replace(/\s+/g, ' ').trim()
+const pad = (n) => String(n).padStart(2, '0')
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d }
+const HOUR = 3_600_000
+
+const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {})
+const ctx = await browser.newContext({ ...devices['iPhone 14'], viewport: { width: 390, height: 844 }, colorScheme: SCHEME })
+await ctx.addInitScript(() => { if (!localStorage.getItem('bramble.prefs')) localStorage.setItem('bramble.prefs', JSON.stringify({ theme: 'system', units: { volume: 'ml', weight: 'lb', length: 'in', temp: 'f' } })) })
+const page = await ctx.newPage()
+page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`console: ${m.text().slice(0, 300)}`) })
+page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
+page.on('response', (r) => { if (r.status() >= 400 && !/\/api\/profile|\/login\//.test(r.url())) problems.push(`http ${r.status()} ${r.request().method()} ${r.url()}`) })
+const settle = (ms = 600) => page.waitForTimeout(ms)
+let n = 0
+const shot = async (name, fullPage = false) => { n += 1; await page.screenshot({ path: `${OUT}/${String(n).padStart(2, '0')}-${name}-${SCHEME}.png`, fullPage }) }
+const sheet = () => page.locator('dialog[open]').last()
+const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
+
+// ---- sign in; a child of 5 weeks
+await page.goto(BASE + '/signin')
+await page.getByLabel('Username').fill('admin')
+await page.getByLabel('Password').fill('admin')
+await page.getByRole('button', { name: 'Sign in' }).click()
+await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 15000 })
+await settle(1200)
+if (page.url().includes('/onboarding')) {
+  await page.getByLabel('First name').fill('Ada')
+  await page.getByLabel('Birth date or due date').fill(ymd(daysAgo(35)))
+  await page.getByRole('button', { name: 'Start tracking' }).click()
+  await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 })
+}
+await settle(1200)
+const token = await page.evaluate(() => localStorage.getItem('bramble.token'))
+const headers = { Authorization: `Token ${token}`, 'Content-Type': 'application/json' }
+const api = async (method, path, body) => {
+  const r = await fetch(BB + path, { method, headers, body: body ? JSON.stringify(body) : undefined })
+  return { status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) }
+}
+const companion = async (method, path, body) => {
+  const r = await fetch(`${BASE}/bramble${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
+  return { status: r.status, body: await r.json().catch(() => null) }
+}
+const child = (await api('GET', '/api/children/')).body.results[0]
+for (const f of (await api('GET', `/api/feedings/?child=${child.id}`)).body.results ?? []) await api('DELETE', `/api/feedings/${f.id}/`)
+for (const b of (await companion('GET', `/milk?child=${child.id}`)).body ?? []) await companion('DELETE', `/milk/${b.id}`)
+await companion('PUT', `/settings/${child.id}`, { caloriesOn: null, calorieGoal: null, fortify: null, formulaKcalPerOz: null })
+
+await companion('PUT', `/settings/${child.id}`, { caloriesOn: true, fortify: { kcalPerOz: 24, with: 'powder', powder: 'enfamil-ar', since: ymd(new Date()) } })
+const made = []
+for (const [ml, key, hours] of [[200, 'a', 8], [200, 'b', 6]]) made.push((await companion('POST', '/milk', { child: child.id, pumped_at: new Date(Date.now() - hours * HOUR).toISOString(), volume_ml: ml, location: 'fridge', client_key: `bb-${key}-${Date.now()}` })).body)
+const stash = async () => (await companion('GET', `/milk?child=${child.id}`)).body
+const openStash = async () => { await page.goto(BASE + '/milk'); await settle(1300) }
+const block = () => page.getByTestId('night-bottles')
+
+// the batch, mixed ahead: 360 mL of milk and its formula (368.4 mL), 40 mL left in the second bag
+const mixedBatch = (await companion('POST', '/milk/batch', { child: child.id, takes: [{ bag: made[0].id, amount_ml: 200 }, { bag: made[1].id, amount_ml: 160 }], kcal_per_oz: 24, added_ml: 8.4, client_key: `bb-batch-${Date.now()}` })).body
+check('the batch is there to pour from', mixedBatch?.kind === 'batch' && Math.abs(mixedBatch.volume_ml - 368.4) < 0.05, JSON.stringify(mixedBatch && { k: mixedBatch.kind, v: mixedBatch.volume_ml }))
+
+// ---- Make premade bottles opens on the batch
+await openStash()
+await block().getByRole('button', { name: 'Make premade bottles' }).click()
+await settle(800)
+const from = () => sheet().getByRole('radiogroup', { name: 'Pour from' })
+check('"Pour from" offers the batch and the bags, the batch chosen', (await from().getByRole('radio', { name: 'The batch · 368 mL' }).getAttribute('aria-checked')) === 'true' && (await from().getByRole('radio', { name: 'Bags' }).count()) === 1, squash(await from().innerText().catch(() => 'no group')))
+const note = async () => squash(await sheet().getByTestId('from-batch-note').innerText())
+check('it says nothing is added and the bottles keep as long as the batch', /^Already mixed, 24 kcal\/oz: nothing is added\. Each bottle keeps as long as the batch does, until .+\. Pouring does not start a new day\.$/.test(await note()), await note())
+check('no fortify choice, no mixing steps, no bag list', (await sheet().getByRole('tab', { name: /Fortified/ }).count()) === 0 && (await sheet().getByTestId('batch-steps').count()) === 0 && (await sheet().locator('.night-source').count()) === 0)
+// the bags are still one tap away, with their own choices
+await from().getByRole('radio', { name: 'Bags' }).click()
+await settle(300)
+check('Bags brings back the fortify choice and the bags to pour from', (await sheet().getByRole('tab', { name: 'Fortified · 24' }).count()) === 1 && (await sheet().locator('.night-source').count()) === 1 && (await sheet().getByTestId('from-batch-note').count()) === 0)
+await from().getByRole('radio', { name: 'The batch · 368 mL' }).click()
+await settle(300)
+const size = sheet().getByRole('spinbutton', { name: 'Each bottle in mL' })
+await size.fill('74')
+await sheet().getByRole('radiogroup', { name: 'How many' }).getByRole('radio', { name: '4', exact: true }).click().catch(async () => { await sheet().getByRole('radio', { name: '4', exact: true }).click() })
+await settle(300)
+const rows = async () => (await sheet().getByTestId('night-plan').locator('.night-plan-row').allInnerTexts()).map(squash)
+check('four bottles of 74 mL, each from the batch, good until the batch is', (await rows()).length === 4 && (await rows()).every((r, i) => new RegExp(`^${i + 1} Spot ${i + 1} · 74 mL from the batch · good until `).test(r)), JSON.stringify(await rows()))
+check('it says what stays in the batch', /What is poured comes out of the batch \(72 mL stays in it\)\./.test(squash(await sheet().innerText())))
+check('no overflow in the sheet', !(await overflow()))
+await shot('pour-from-batch', true)
+await sheet().getByRole('button', { name: 'Make 4 bottles' }).click()
+await settle(1500)
+let bags = await stash()
+let batch = bags.find((b) => b.kind === 'batch')
+let bottles = bags.filter((b) => b.kind === 'bottle' && b.status === 'stored').sort((a, b) => a.spot - b.spot)
+check('four bottles in spots 1 to 4, 74 mL each', bottles.length === 4 && bottles.every((b, i) => b.spot === i + 1 && b.volume_ml === 74), JSON.stringify(bottles.map((b) => [b.spot, b.volume_ml])))
+check("each has the batch's strength, mixing time and deadline", bottles.every((b) => b.kcal_per_oz === 24 && b.mixed_at === batch.mixed_at && b.expires_at === batch.expires_at), JSON.stringify(bottles.map((b) => [b.kcal_per_oz, b.mixed_at === batch.mixed_at, b.expires_at === batch.expires_at])))
+check('the milk came out of the batch, and out of nothing else', Math.abs(batch.remaining_ml - 72.4) < 0.05 && bags.find((b) => b.id === made[1].id).remaining_ml === 40, `${batch.remaining_ml} / ${bags.find((b) => b.id === made[1].id).remaining_ml}`)
+check('the spots show them, fortified', /1 74 mL 24 kcal/.test(squash(await block().locator('.spot-grid').innerText())), squash(await block().locator('.spot-grid').innerText()))
+const row = () => page.getByTestId('batches').locator('.batch-row')
+check('the batch row says what is left', /^72 mL left of 368 mL/.test(squash(await row().innerText())), squash(await row().innerText()))
+
+// ---- the batch's own sheet: what went where, and the same sheet opened on it
+await row().click()
+await settle(700)
+const uses = (await sheet().locator('.bag-uses li').allInnerTexts()).map(squash)
+check('its history lists the four pours', uses.length === 4 && uses.every((u) => /^74 mL into a premade bottle/.test(u)), JSON.stringify(uses))
+check('undo of the batch is not offered while bottles hold its milk', (await sheet().getByRole('button', { name: 'Undo this batch' }).count()) === 0)
+await sheet().getByTestId('batch-to-bottles').click()
+await settle(800)
+check('"Fill premade bottles from it" opens Make premade bottles on that batch', (await sheet().getByRole('heading', { name: 'Make premade bottles' }).count()) === 1 && (await from().getByRole('radio', { name: 'The batch · 72 mL' }).getAttribute('aria-checked')) === 'true')
+await sheet().getByRole('spinbutton', { name: 'Each bottle in mL' }).fill('72')
+await settle(300)
+check('the one free spot takes the rest', (await rows()).length === 1 && /^5 Spot 5 · 72 mL from the batch/.test((await rows())[0]), JSON.stringify(await rows()))
+await sheet().getByRole('button', { name: 'Make 1 bottle' }).click()
+await settle(1500)
+bags = await stash()
+batch = bags.find((b) => b.kind === 'batch')
+check('the last of the batch is in spot 5 and the batch is finished', batch.status === 'used' && bags.filter((b) => b.kind === 'bottle' && b.status === 'stored').length === 5 && (await page.getByTestId('batches').count()) === 0, JSON.stringify({ s: batch.status, r: batch.remaining_ml }))
+check('with every spot full, Make premade bottles steps aside', (await block().getByRole('button', { name: 'Make premade bottles' }).count()) === 0)
+
+// ---- a bottle undone goes back in the batch
+await block().getByRole('button', { name: /^Premade bottle 1,/ }).click()
+await settle(700)
+await sheet().getByRole('button', { name: 'Undo this bottle' }).click()
+await settle(300)
+check('undo says where the milk goes', /Put the 74 mL back in the batch and free spot 1\?/.test(squash(await sheet().getByTestId('unmake-confirm').innerText())), squash(await sheet().getByTestId('unmake-confirm').innerText()))
+await sheet().getByRole('button', { name: 'Put it back' }).click()
+await settle(1400)
+bags = await stash()
+batch = bags.find((b) => b.kind === 'batch')
+check('the batch is back in the stash with that bottle\'s milk', batch.status === 'stored' && Math.abs(batch.remaining_ml - 74) < 0.5 && !bags.some((b) => b.kind === 'bottle' && b.status === 'stored' && b.spot === 1), JSON.stringify({ s: batch.status, r: batch.remaining_ml }))
+check('and shows again on the Stash tab', (await row().count()) === 1 && /^74 mL left of 368 mL/.test(squash(await row().innerText())), (await row().count()) ? squash(await row().innerText()) : 'no row')
+check('no overflow on the Stash tab', !(await overflow()))
+await shot('after', true)
+
+await browser.close()
+for (const p of problems) console.log('problem:', p)
+console.log(`\n${fails} failures, ${problems.length} problems (${SCHEME}); screenshots in ${OUT}`)
+process.exit(fails || problems.length ? 1 : 0)

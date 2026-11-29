@@ -12,6 +12,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.79.0',
+    date: 'Nov 29',
+    items: [
+      'Premade bottles can be poured from a batch. Mix the batch, then Stash › Make premade bottles (or “Fill premade bottles from it” on the batch): pick the size and how many, and the numbered bottles are filled from it.',
+      'Nothing is added to those bottles: they have the batch’s strength, and they keep exactly as long as the batch does. Pouring does not start a new 24 hours.',
+      'What is poured comes out of the batch. Undo a bottle that was not really poured and its milk is back in the batch.',
+    ],
+  },
+  {
     version: '1.78.1',
     date: 'Nov 24',
     items: [

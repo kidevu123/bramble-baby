@@ -26,7 +26,7 @@ import { usePrefs } from '../../hooks/usePrefs'
 import { stashKeyItems } from '../../lib/stash-key'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag, type MilkLocation } from '../../lib/api/companion'
-import { bagAmountIn, bagLeft, bagStamp, bagState, bagVolume, batchStrength, bottleName, countText, describeUse, formatMl, freeSpots, isBatch, isMadeAhead, isNightBottle, isPartlyUsed, pumpsNotInStash, LOCATION_LABEL, NIGHT_SPOTS, nightBottleSources, parseQrPayload, sectionPreview, stashItemName, stashSections, summarizeStash, toMl, type StashSectionKey } from '../../lib/milk'
+import { bagAmountIn, bagLeft, bagStamp, bagState, bagVolume, batchStrength, bottleName, countText, describeUse, liveBatches, formatMl, freeSpots, isBatch, isMadeAhead, isNightBottle, isPartlyUsed, pumpsNotInStash, LOCATION_LABEL, NIGHT_SPOTS, nightBottleSources, parseQrPayload, sectionPreview, stashItemName, stashSections, summarizeStash, toMl, type StashSectionKey } from '../../lib/milk'
 import { goalLine, runwayHeadline, runwayLine, stashRunway } from '../../lib/stash-runway'
 import { ageBasis, inNicuOn } from '../../lib/preterm'
 import { isColostrum, nicuCandidates, nicuTrips } from '../../lib/nicu-stash'
@@ -105,10 +105,13 @@ export function MilkPage() {
   // free. Listed under the spots so it is never out of sight (an expired one is in the Expired list, like any other).
   // (Also a second bottle recorded in a spot that already shows one, from before the companion kept spots apart.)
   const strays = useMemo(() => bags.filter((b) => isNightBottle(b) && b.status === 'stored' && (!b.spot || spotBottles.get(b.spot)?.id !== b.id) && bagState(b, now) !== 'expired'), [bags, now, spotBottles])
-  const canPour = useMemo(() => nightBottleSources(bags, now).length > 0, [bags, now])
   // Batches mixed ahead that still hold milk and have not run out: each bottle is poured from one (an expired one
   // joins the Expired list, to be discarded).
   const batches = useMemo(() => bags.filter((b) => isBatch(b) && b.status === 'stored' && bagState(b, now) !== 'expired').sort((a, b) => a.expires_at.localeCompare(b.expires_at)), [bags, now])
+  // Premade bottles are poured from fridge bags, or from a batch that still has milk in it.
+  const canPour = useMemo(() => nightBottleSources(bags, now).length > 0 || liveBatches(bags, now).length > 0, [bags, now])
+  /** The batch Make premade bottles was opened from (its own sheet), when it was. */
+  const [makingFrom, setMakingFrom] = useState<number | null>(null)
   const [batching, setBatching] = useState(false)
   // Pumping sessions whose milk never went into the stash (saved away from the printer, backfilled, an older phone):
   // offered to a household that keeps a stash, so the milk can be brought in without retyping it.
@@ -404,7 +407,14 @@ export function MilkPage() {
             {(canPour || Boolean(tracking?.fortify)) && !rearranging ? (
               <div className="made-ahead-actions">
                 {canMake ? (
-                  <Button variant="secondary" block onClick={() => setMaking(true)}>
+                  <Button
+                    variant="secondary"
+                    block
+                    onClick={() => {
+                      setMakingFrom(null)
+                      setMaking(true)
+                    }}
+                  >
                     Make premade bottles
                   </Button>
                 ) : null}
@@ -502,6 +512,12 @@ export function MilkPage() {
             busy={patch.isPending || unmake.isPending || move.isPending}
             error={patch.isError ? describeApiError(patch.error) : unmake.isError ? describeApiError(unmake.error) : null}
             onSpot={(spot) => move.mutate({ id: selected.id, spot }, { onSuccess: () => setSelected(null) })}
+            onBottles={() => {
+              // The same sheet as Make premade bottles, opened on this batch.
+              setMakingFrom(selected.id)
+              setSelected(null)
+              setMaking(true)
+            }}
             onUndo={() => patch.mutate({ id: selected.id, body: { status: 'stored' } })}
             onUnmake={() => unmake.mutate(selected.id)}
             onMixed={(at) => patch.mutate({ id: selected.id, body: { mixed_at: at.toISOString() } })}
@@ -553,7 +569,7 @@ export function MilkPage() {
         ) : null}
       </Sheet>
       <NicuTripSheet open={trip} child={child.id} candidates={toTake} birth={child.birth_date} unit={unit} now={now} onClose={() => setTrip(false)} />
-      <NightBottlesSheet open={making} child={child.id} bags={bags} unit={unit} now={now} typical={typical} fortify={tracking?.fortify ?? null} onClose={() => setMaking(false)} />
+      <NightBottlesSheet open={making} child={child.id} bags={bags} unit={unit} now={now} typical={typical} fortify={tracking?.fortify ?? null} fromBatch={makingFrom} onClose={() => setMaking(false)} />
       <MissingPumpsSheet open={backfilling} child={child.id} sessions={missing} unit={unit} now={now} onClose={() => setBackfilling(false)} />
       <BatchSheet open={batching} child={child.id} name={child.first_name} bags={bags} unit={unit} now={now} dayMl={runway.intakeMlPerDay} fortify={tracking?.fortify ?? null} onClose={() => setBatching(false)} />
       <LogSheet request={request} child={child} names={names} onClose={() => setRequest(null)} />
@@ -587,7 +603,7 @@ function historyLine(bag: MilkBag, unit: 'oz' | 'ml'): string {
   return bottles > 1 ? `Used up over ${bottles} bottles` : 'Used'
 }
 
-function BagActions({ bag, all, unit, now, busy, error, onSpot, onUndo, onUnmake, onMixed, onBottle, onMove, onDiscard, onUsedElsewhere, onSetLeft, onReprint, onTravel }: { bag: MilkBag; /** The whole stash, to say what a pour went into. */ all: MilkBag[]; unit: 'oz' | 'ml'; now: Date; busy: boolean; error: string | null; onSpot: (spot: number) => void; onUndo: () => void; onUnmake: () => void; onMixed: (at: Date) => void; onBottle: () => void; onMove: (l: MilkLocation, at?: Date) => void; onDiscard: () => void; onUsedElsewhere: () => void; onSetLeft: (ml: number) => void; onReprint: () => void; onTravel: () => void }) {
+function BagActions({ bag, all, unit, now, busy, error, onSpot, onBottles, onUndo, onUnmake, onMixed, onBottle, onMove, onDiscard, onUsedElsewhere, onSetLeft, onReprint, onTravel }: { bag: MilkBag; /** The whole stash, to say what a pour went into. */ all: MilkBag[]; unit: 'oz' | 'ml'; now: Date; busy: boolean; error: string | null; onSpot: (spot: number) => void; /** Fill premade bottles from this batch. */ onBottles: () => void; onUndo: () => void; onUnmake: () => void; onMixed: (at: Date) => void; onBottle: () => void; onMove: (l: MilkLocation, at?: Date) => void; onDiscard: () => void; onUsedElsewhere: () => void; onSetLeft: (ml: number) => void; onReprint: () => void; onTravel: () => void }) {
   const state = bagState(bag, now)
   const partly = isPartlyUsed(bag)
   const free = freeSpots(all)
@@ -645,7 +661,7 @@ function BagActions({ bag, all, unit, now, busy, error, onSpot, onUndo, onUnmake
   ) : null
   if (batch) {
     return (
-      <BatchActions bag={bag} unit={unit} now={now} busy={busy} error={error} adjusting={adjusting} adjustForm={adjustForm} onAdjust={() => setAdjusting(true)} onBottle={onBottle} onDiscard={onDiscard} onUnmake={onUnmake} onMixed={onMixed} onTravel={onTravel} />
+      <BatchActions bag={bag} unit={unit} now={now} busy={busy} error={error} adjusting={adjusting} adjustForm={adjustForm} onAdjust={() => setAdjusting(true)} onBottle={onBottle} onBottles={free.length ? onBottles : null} all={all} onDiscard={onDiscard} onUnmake={onUnmake} onMixed={onMixed} onTravel={onTravel} />
     )
   }
   return (
@@ -848,7 +864,7 @@ function GoneBag({ bag, unit, now, busy, error, onUndo, onReprint }: { bag: Milk
  * put it on a travel sticker, throw it out, or undo it while nothing was poured. No moves: it stays cold, and
  * fortified milk is never frozen. No label of its own: a travel sticker is the way to mark the container.
  */
-function BatchActions({ bag, unit, now, busy, error, adjusting, adjustForm, onAdjust, onBottle, onDiscard, onUnmake, onMixed, onTravel }: { bag: MilkBag; unit: 'oz' | 'ml'; now: Date; busy: boolean; error: string | null; adjusting: boolean; adjustForm: ReactNode; onAdjust: () => void; onBottle: () => void; onDiscard: () => void; onUnmake: () => void; onMixed: (at: Date) => void; onTravel: () => void }) {
+function BatchActions({ bag, all, unit, now, busy, error, adjusting, adjustForm, onAdjust, onBottle, onBottles, onDiscard, onUnmake, onMixed, onTravel }: { bag: MilkBag; /** The whole stash, to say which bottle a pour went into. */ all: MilkBag[]; unit: 'oz' | 'ml'; now: Date; busy: boolean; error: string | null; adjusting: boolean; adjustForm: ReactNode; onAdjust: () => void; onBottle: () => void; /** Fill premade bottles from it; null when every spot has a bottle. */ onBottles: (() => void) | null; onDiscard: () => void; onUnmake: () => void; onMixed: (at: Date) => void; onTravel: () => void }) {
   const state = bagState(bag, now)
   const [confirming, setConfirming] = useState(false)
   const sources = (bag.notes?.match(/ of bag /g) ?? []).length
@@ -876,7 +892,7 @@ function BatchActions({ bag, unit, now, busy, error, adjusting, adjustForm, onAd
         <ul className="bag-uses" aria-label="What came out of this batch">
           {bag.uses.map((u) => (
             <li key={u.id}>
-              <span>{describeUse(u, unit)}</span>
+              <span>{describeUse(u, unit, u.into_bag ? all.find((b) => b.id === u.into_bag) : null)}</span>
               <span className="xs muted">{format(parseDate(u.at), 'EEE MMM d, h:mm a')}</span>
             </li>
           ))}
@@ -897,6 +913,11 @@ function BatchActions({ bag, unit, now, busy, error, adjusting, adjustForm, onAd
           <TrashIcon className="btn-icon" /> Discard what is left
         </Button>
       )}
+      {state !== 'expired' && onBottles ? (
+        <Button variant="secondary" block onClick={onBottles} disabled={busy} data-testid="batch-to-bottles">
+          Fill premade bottles from it
+        </Button>
+      ) : null}
       {state !== 'expired' ? <p className="xs muted">Only what she drank (and what was thrown away with that bottle) comes out; the rest stays here. Pour into a clean bottle each time and never pour a bottle back.</p> : null}
       {state === 'expired' ? <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} /> : null}
       {bag.mixed_at ? <MixedTime key={bag.mixed_at} bag={bag} now={now} busy={busy} onMixed={onMixed} /> : null}
@@ -989,6 +1010,8 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
   const [confirming, setConfirming] = useState(false)
   // The bottle's note lists its pours ("From 10 mL of bag X, 12 mL of bag Y"): one per bag.
   const sources = (bag.notes?.match(/ of bag /g) ?? []).length
+  /** Poured from a batch: undone, its milk goes back in the batch. */
+  const fromBatch = / of batch /.test(bag.notes ?? '')
   return (
     <div className="stack" data-testid="bottle-actions">
       <div className="bag-head">
@@ -1037,7 +1060,7 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
       {confirming ? (
         <div className="stack unmake-confirm" data-testid="unmake-confirm">
           <p className="small">
-            Put the {formatMl(bag.remaining_ml, unit)} back on {sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}{bag.spot ? ` and free spot ${bag.spot}` : ''}?
+            Put the {formatMl(bag.remaining_ml, unit)} back {fromBatch ? 'in the batch' : `on ${sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}`}{bag.spot ? ` and free spot ${bag.spot}` : ''}?
           </p>
           <div className="row gap">
             <Button variant="outline" onClick={() => setConfirming(false)} disabled={busy}>

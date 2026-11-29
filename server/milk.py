@@ -637,7 +637,8 @@ class MilkStore:
                 if into and into.get("kind") == "batch":
                     raise MilkError(f"The last of this bag went into batch {into['code']}. Undo the batch (if nothing was poured from it yet), or feed or discard it.")
                 where = f"the premade bottle in spot {into['spot']}" if into and into.get("spot") else "a premade bottle"
-                raise MilkError(f"The last of this bag went into {where}. Feed or discard that bottle instead.")
+                what = "batch" if bag.get("kind") == "batch" else "bag"
+                raise MilkError(f"The last of this {what} went into {where}. Feed or discard that bottle{', or undo it and its milk is back in the batch' if what == 'batch' else ''}.")
             if last:
                 self.store.x("DELETE FROM milk_uses WHERE id=?", (last[0]["id"],))
                 remaining = max(0.0, min(volume, round(remaining + last[0]["amount_ml"], 2)))
@@ -683,6 +684,14 @@ class MilkStore:
         self.store.x(f"UPDATE milk_bags SET {sets} WHERE id=?", [*updates.values(), bag_id])
         fresh = self.get(bag_id)
         self.sync_reminders(fresh)  # type: ignore[arg-type]
+        if "mixed_at" in updates and bag.get("kind") == "batch":
+            # The bottles poured from it were mixed when it was: they follow its corrected mixing time.
+            mixed = self.parse_iso(updates["mixed_at"])
+            for row in self.store.q("SELECT DISTINCT b.id FROM milk_uses u JOIN milk_bags b ON b.id=u.into_bag WHERE u.bag=? AND u.kind='combined' AND b.status='stored' AND b.mixed_at IS NOT NULL", (bag_id,)):
+                bottle = self.get(row["id"])
+                until = min(self._milk_keeps(bottle, windows), mixed + FORTIFIED_WINDOW)  # type: ignore[arg-type]
+                self.store.x("UPDATE milk_bags SET mixed_at=?, expires_at=? WHERE id=?", (_iso(mixed), _iso(until), row["id"]))
+                self.sync_reminders(self.get(row["id"]))  # type: ignore[arg-type]
         return fresh
 
     def _milk_keeps(self, bag: dict, windows: dict | None) -> datetime:
@@ -690,10 +699,13 @@ class MilkStore:
         from, each by its own clock (fresh from its pump, thawed from its thaw). The item's own row carries only its
         oldest pump and earliest thaw, and thawed milk by that alone reads thaw + 24 h even when fresh milk poured
         in with it runs out sooner."""
-        rows = self.store.q("SELECT b.pumped_at, b.thawed, b.thawed_at FROM milk_uses u JOIN milk_bags b ON b.id=u.bag WHERE u.into_bag=? AND u.kind='combined'", (bag["id"],))
+        rows = self.store.q("SELECT b.pumped_at, b.thawed, b.thawed_at, b.kind, b.expires_at FROM milk_uses u JOIN milk_bags b ON b.id=u.bag WHERE u.into_bag=? AND u.kind='combined'", (bag["id"],))
         own_since = self.parse_iso(bag["thawed_at"]) if bag["thawed"] and bag.get("thawed_at") else None
         keeps = [expiry_for(self.parse_iso(bag["pumped_at"]), "fridge", bool(bag["thawed"]), since=own_since, windows=windows)]
         for r in rows:
+            if r.get("kind") in MADE_AHEAD:
+                keeps.append(self.parse_iso(r["expires_at"]))  # a bottle poured from a batch never outlives the batch
+                continue
             since = self.parse_iso(r["thawed_at"]) if r["thawed"] and r.get("thawed_at") else None
             keeps.append(expiry_for(self.parse_iso(r["pumped_at"]), "fridge", bool(r["thawed"]), since=since, windows=windows))
         return min(keeps)
@@ -984,35 +996,49 @@ class MilkStore:
                     raise MilkError(f"Spot {spot} already has a bottle ({describe_ml(taken[spot]['remaining_ml'])}). Feed it or discard it first.")
                 for bag_id, amount in parsed:
                     need[bag_id] = round(need.get(bag_id, 0.0) + amount, 2)
-            self._check_sources(child, need, now, "A premade bottle cannot be poured into another bottle.")
-            for spot, parsed, key, location, kcal, added in todo:
-                made.append(self._pour_ahead(child, parsed, key, kcal, added, user_id, windows, now, "bottle", spot, f"The bottle for spot {spot} has no milk in it."))
+            self._check_sources(child, need, now, "A premade bottle cannot be poured into another bottle.", batch_ok=True)
+            # A bottle poured from a batch is that batch's milk as it stands: already mixed, so nothing is added and
+            # nothing else goes in with it (a plain bag would thin it; another batch has its own strength and clock).
+            poured: list[dict | None] = []
+            for spot, parsed, _, _, _, _ in todo:
+                batches = [b for b in (self.get(bag_id) for bag_id, _ in parsed) if b and b.get("kind") == "batch"]
+                if batches and len(parsed) > 1:
+                    raise MilkError(f"The bottle for spot {spot} is poured from a batch, so it takes from that batch only: the batch is already mixed.")
+                poured.append(batches[0] if batches else None)
+            for (spot, parsed, key, location, kcal, added), batch in zip(todo, poured):
+                if batch:
+                    # The batch's strength and its mixing time go with the milk: pouring does not start a new day.
+                    kcal, added = batch.get("kcal_per_oz"), 0.0
+                made.append(self._pour_ahead(child, parsed, key, kcal, added, user_id, windows, now, "bottle", spot, f"The bottle for spot {spot} has no milk in it.", mixed_from=batch))
             return made
 
-    def _check_sources(self, child: int, need: dict[int, float], now: datetime, made_ahead: str) -> None:
-        """The bags milk is about to be poured out of, into something made ahead: all checked before any is touched."""
+    def _check_sources(self, child: int, need: dict[int, float], now: datetime, made_ahead: str, batch_ok: bool = False) -> None:
+        """The bags milk is about to be poured out of, into something made ahead: all checked before any is touched.
+        `batch_ok`: a batch may be poured from too (into premade bottles; never into another batch)."""
         for bag_id, amount in need.items():
             bag = self.get(bag_id)
             if not bag or bag["child"] != child:
                 raise MilkError(f"Bag {bag_id} is not in the stash.")
             code = bag["code"]
-            if bag["kind"] == "batch":
-                raise MilkError(f"Batch {code} is already mixed: pour each bottle from it when it is needed.")
+            if bag["kind"] == "batch" and not batch_ok:
+                raise MilkError(f"Batch {code} is already mixed: it is not poured into another batch.")
             if bag["kind"] == "bottle":
                 raise MilkError(made_ahead)
+            name = item_name(bag)
             if bag["status"] != "stored":
-                raise MilkError(f"Bag {code} is {'already used up' if bag['status'] == 'used' else 'discarded'}.")
+                raise MilkError(f"{name} is {'already used up' if bag['status'] == 'used' else 'discarded'}.")
             if bag["location"] == "freezer":
-                raise MilkError(f"Bag {code} is in the freezer. Thaw it in the fridge first.")
+                raise MilkError(f"{name} is in the freezer. Thaw it in the fridge first.")
             if self.parse_iso(bag["expires_at"]) <= now:
-                raise MilkError(f"Bag {code} is past its storage window. Discard it instead.")
+                raise MilkError(f"{name} is past its storage window. Discard it instead.")
             if amount > bag["remaining_ml"] + OVER_TOLERANCE_ML:
-                raise MilkError(f"Only {describe_ml(bag['remaining_ml'])} is left in bag {code}.")
+                raise MilkError(f"Only {describe_ml(bag['remaining_ml'])} is left in {item_name(bag, capital=False)}.")
 
-    def _pour_ahead(self, child: int, parsed: list[tuple[int, float]], key: str | None, kcal: float | None, added: float, user_id: int | None, windows: dict | None, now: datetime, kind: str, spot: int | None, empty: str) -> dict:
+    def _pour_ahead(self, child: int, parsed: list[tuple[int, float]], key: str | None, kcal: float | None, added: float, user_id: int | None, windows: dict | None, now: datetime, kind: str, spot: int | None, empty: str, mixed_from: dict | None = None) -> dict:
         """One premade bottle or one batch, poured from checked bags inside the caller's transaction: the milk leaves
         the bags as `combined` uses (`into_bag` the new item), which is dated from its oldest milk and earliest thaw,
-        and from now when formula goes in."""
+        and from now when formula goes in. `mixed_from` is the batch a bottle is poured from: it was mixed then, so the
+        bottle keeps the batch's mixing time and never outlives the batch."""
         sources = [(self.get(bag_id), amount) for bag_id, amount in parsed]
         pours = [(bag, round(min(amount, bag["remaining_ml"]), 2)) for bag, amount in sources if bag]  # type: ignore[index]
         pours = [(bag, ml) for bag, ml in pours if ml > 0]
@@ -1025,21 +1051,27 @@ class MilkStore:
         volume = round(sum(ml for _, ml in pours) + added, 2)
         # As long as its soonest milk keeps: each bag by its own clock (fresh from its pump, thawed from its thaw).
         expires = min(
-            expiry_for(self.parse_iso(bag["pumped_at"]), "fridge", bool(bag["thawed"]), since=self.parse_iso(bag["thawed_at"]) if bag["thawed"] and bag.get("thawed_at") else None, windows=windows)
+            # Milk already made ahead (a batch) keeps as long as the batch does: its own deadline says it all.
+            self.parse_iso(bag["expires_at"])
+            if bag.get("kind") in MADE_AHEAD
+            else expiry_for(self.parse_iso(bag["pumped_at"]), "fridge", bool(bag["thawed"]), since=self.parse_iso(bag["thawed_at"]) if bag["thawed"] and bag.get("thawed_at") else None, windows=windows)
             for bag, _ in pours
         )
+        mixed_at = None
         if kcal is not None:
-            # Fortified: a day from mixing, never longer than its milk keeps.
-            expires = min(expires, now + FORTIFIED_WINDOW)
+            # Fortified: a day from mixing, never longer than its milk keeps. Poured from a batch, it was mixed when
+            # the batch was.
+            mixed_at = self.parse_iso(mixed_from["mixed_at"]) if mixed_from and mixed_from.get("mixed_at") else now
+            expires = min(expires, mixed_at + FORTIFIED_WINDOW)
         code = self._fresh_code()
-        notes = "From " + ", ".join(f"{describe_ml(ml)} of bag {bag['code']}" for bag, ml in pours)
+        notes = "From " + ", ".join(f"{describe_ml(ml)} of {item_name(bag, capital=False)}" for bag, ml in pours)
         if kcal is not None:
             notes += f"\nFortified to {_kcal_text(kcal)} kcal/oz"
         stamp = self.now_iso()
         cur = self.store.x(
             "INSERT INTO milk_bags (child, code, pumped_at, volume_ml, remaining_ml, location, thawed, thawed_at, expires_at, status, client_key, notes, created, created_by, kind, spot, kcal_per_oz, mixed_at)"
             " VALUES (?,?,?,?,?,'fridge',?,?,?,'stored',?,?,?,?,?,?,?,?)",
-            (child, code, _iso(pumped), volume, volume, 1 if thawed else 0, _iso(thawed_at) if thawed_at else None, _iso(expires), key, notes, stamp, user_id, kind, spot, kcal, _iso(now) if kcal is not None else None),
+            (child, code, _iso(pumped), volume, volume, 1 if thawed else 0, _iso(thawed_at) if thawed_at else None, _iso(expires), key, notes, stamp, user_id, kind, spot, kcal, _iso(mixed_at) if mixed_at else None),
         )
         made_id = cur.lastrowid
         for bag, ml in pours:
@@ -1138,6 +1170,8 @@ class MilkStore:
             if bottle["status"] != "stored":
                 raise MilkError(f"{name} is already {'fed' if bottle['status'] == 'used' else 'discarded'}, so its milk cannot go back in the bags.")
             if self.store.q("SELECT 1 FROM milk_uses WHERE bag=? LIMIT 1", (bottle_id,)):
+                if self.store.q("SELECT 1 FROM milk_uses WHERE bag=? AND kind='combined' LIMIT 1", (bottle_id,)):
+                    raise MilkError(f"Premade bottles were poured from {item_name(bottle, capital=False)}. Undo those bottles first (their milk goes back in it), or feed or discard it.")
                 raise MilkError(f"{name} was already fed from, so its milk cannot go back in the bags. Feed or discard it instead.")
             pours = self.store.q("SELECT * FROM milk_uses WHERE into_bag=? AND kind='combined' ORDER BY id", (bottle_id,))
             for use in pours:
