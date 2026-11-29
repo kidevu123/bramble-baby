@@ -8,7 +8,7 @@ import { useInvalidateMilk, useMilkWindows } from '../../hooks/useMilk'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag } from '../../lib/api/companion'
 import type { Id } from '../../lib/api/types'
-import { bagStamp, batchStrength, expectedExpiry, formatMl, freeSpots, liveBatches, newClientKey, NIGHT_SPOTS, nightBottleSources, planNightBottles, toMl } from '../../lib/milk'
+import { bagStamp, batchAfter, batchStrength, evenSplit, expectedExpiry, formatMl, freeSpots, liveBatches, newClientKey, NIGHT_SPOTS, nightBottleSources, planNightBottles, toMl } from '../../lib/milk'
 import { parseDate } from '../../lib/time'
 import { convertVolume, volumeLabel, type VolumeUnit } from '../../lib/units'
 import { RecipeFold } from './Recipe'
@@ -74,6 +74,12 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
   }
   const plan = sizeMl > 0 ? planNightBottles(sources, sizeMl, count, spots) : []
   const holds = sources.reduce((s, b) => s + b.remaining_ml, 0)
+  // Poured from a batch: what these bottles take out of it and what stays, kept in view above the button while the
+  // size and the count are changed, and the size at which this many bottles finish it.
+  const after = batchSource ? batchAfter(batchSource.remaining_ml, plan) : null
+  const even = batchSource ? evenSplit(batchSource.remaining_ml, count, unit) : 0
+  // Offered while milk would stay behind, and while the batch runs out before the last bottle asked for.
+  const evenOffered = after !== null && (!after.finished || plan.length < count) && even > 0 && Math.abs(even - (Number(sizeText) || 0)) > 0.001
   /** Mixed now when fortified: what to add to each bottle, and the day it keeps from now. */
   const mix = !batchSource && fortified === 'fortified' && fortify ? fortify : null
   const batch = mix && plan.length > 1 && how === 'together' ? batchFor(plan.map((p) => p.ml), mix) : null
@@ -123,9 +129,32 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
       title="Make premade bottles"
       onClose={onClose}
       footer={
-        <Button size="lg" block onClick={() => make.mutate()} loading={make.isPending} disabled={!plan.length}>
-          {plan.length ? `Make ${plan.length} bottle${plan.length === 1 ? '' : 's'}` : 'Make bottles'}
-        </Button>
+        <div className="night-foot">
+          {batchSource && after ? (
+            <div className="batch-live" role="status" data-testid="batch-live">
+              <span className="batch-live-cell">
+                <span className="small muted">These bottles take</span>
+                <span className="batch-live-num" data-testid="batch-live-poured">
+                  {formatMl(after.pouredMl, unit)}
+                </span>
+              </span>
+              <span className="batch-live-cell is-left">
+                <span className="small muted">Left in the batch</span>
+                <span className={`batch-live-num${after.finished ? ' is-done' : ''}`} data-testid="batch-live-left">
+                  {after.finished ? 'None' : formatMl(after.leftMl, unit)}
+                </span>
+              </span>
+            </div>
+          ) : null}
+          {batchSource && evenOffered ? (
+            <button type="button" className="link-btn batch-even" data-testid="batch-even" onClick={() => setSizeText(String(even))}>
+              Finish the batch: {count} bottle{count === 1 ? '' : 's'} of {even} {volumeLabel(unit)}
+            </button>
+          ) : null}
+          <Button size="lg" block onClick={() => make.mutate()} loading={make.isPending} disabled={!plan.length}>
+            {plan.length ? `Make ${plan.length} bottle${plan.length === 1 ? '' : 's'}` : 'Make bottles'}
+          </Button>
+        </div>
       }
     >
       {spots.length === 0 ? (
@@ -229,7 +258,7 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
           {frozen && !batchSource ? <p className="xs muted">Frozen milk is not used: thaw a bag in the fridge first.</p> : null}
           <p className="xs muted">
             {batchSource
-              ? `What is poured comes out of the batch (${formatMl(Math.max(0, batchSource.remaining_ml - plan.reduce((s, p) => s + p.ml, 0)), unit)} stays in it).`
+              ? 'What is poured comes out of the batch.'
               : mix
               ? `Fortified bottles keep ${FORTIFIED_KEEP_HOURS} hours from now in the fridge (sooner if their milk runs out first) and are never frozen. ${batch ? 'Mix the batch as shown, then pour each bottle.' : 'Mix each one as shown before it goes in its spot.'}`
               : "Each bottle is good until its oldest milk's fridge time ends."}{' '}

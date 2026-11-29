@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MilkBag } from './api/companion'
-import { liveBatches, pumpsNotInStash, batchStrength, isBatch, isMadeAhead, planBatch, lateFeedNote, pastTheirTime, freeSpots, nightBottleSources, planNightBottles, stashItemName, bagAmountIn, bagStamp, sectionPreview, stashSections, bagLeft, bagState, bagVolume, describeUse, expectedExpiry, formatMl, formatTimeLeft, giveBackCopy, intakeProblem, isPartlyUsed, placeNote, newClientKey, nextIntakeDraft, parseQrPayload, planTakes, planUse, pumpedWhen, qrPayload, stashHint, stashOrder, summarizeStash, takesCopy, toMl, takeCopy, windowLabel, type IntakeDraft } from './milk'
+import { batchAfter, evenSplit, liveBatches, pumpsNotInStash, batchStrength, isBatch, isMadeAhead, planBatch, lateFeedNote, pastTheirTime, freeSpots, nightBottleSources, planNightBottles, stashItemName, bagAmountIn, bagStamp, sectionPreview, stashSections, bagLeft, bagState, bagVolume, describeUse, expectedExpiry, formatMl, formatTimeLeft, giveBackCopy, intakeProblem, isPartlyUsed, placeNote, newClientKey, nextIntakeDraft, parseQrPayload, planTakes, planUse, pumpedWhen, qrPayload, stashHint, stashOrder, summarizeStash, takesCopy, toMl, takeCopy, windowLabel, type IntakeDraft } from './milk'
 
 const now = new Date('2026-09-30T12:00:00Z')
 const bag = (over: Partial<MilkBag>): MilkBag => ({
@@ -409,6 +409,28 @@ describe('a batch mixed ahead in one container', () => {
     const plan = planNightBottles([batch(7, 368.4)], 74, 5, [1, 2, 3, 4, 5])
     expect(plan.map((p) => [p.spot, p.ml, p.short])).toEqual([[1, 74, false], [2, 74, false], [3, 74, false], [4, 74, false], [5, 72.4, false]])
     expect(plan.every((p) => p.takes.length === 1 && p.takes[0].bag.id === 7)).toBe(true)
+  })
+
+  it('says live what a set of bottles takes from a batch and what stays, and the size that finishes it', () => {
+    // the owner's screenshot (2026-11-29): 425 mL in the batch, five bottles of 85 mL
+    const five = planNightBottles([batch(7, 425)], 85, 5, [1, 2, 3, 4, 5])
+    expect(batchAfter(425, five)).toEqual({ pouredMl: 425, leftMl: 0, finished: true })
+    const four = planNightBottles([batch(7, 425)], 85, 4, [1, 2, 3, 4, 5])
+    expect(batchAfter(425, four)).toEqual({ pouredMl: 340, leftMl: 85, finished: false })
+    expect(batchAfter(425, [])).toEqual({ pouredMl: 0, leftMl: 425, finished: false })
+    expect(evenSplit(425, 5, 'ml')).toBe(85)
+    expect(evenSplit(425, 4, 'ml')).toBe(106.3) // 106.25, rounded up so the last bottle takes what is left
+    expect(evenSplit(425, 5, 'oz')).toBe(2.88)
+    expect(evenSplit(0, 3, 'ml')).toBe(0)
+    // whatever the count, that size leaves nothing behind and no bottle comes up short
+    for (const [ml, n] of [[368.4, 5], [425, 4], [300, 3], [91.3, 2]] as const) {
+      const plan = planNightBottles([batch(7, ml)], evenSplit(ml, n, 'ml'), n, [1, 2, 3, 4, 5])
+      expect(plan.length, `${ml} in ${n}`).toBe(n)
+      expect(plan.some((p) => p.short)).toBe(false)
+      expect(batchAfter(ml, plan).finished).toBe(true)
+    }
+    const oz = planNightBottles([batch(7, 425)], toMl(evenSplit(425, 5, 'oz'), 'oz'), 5, [1, 2, 3, 4, 5])
+    expect([oz.length, batchAfter(425, oz).finished, oz.some((p) => p.short)]).toEqual([5, true, false])
   })
 
   it('a feed takes only what was poured and the rest stays, unlike a premade bottle', () => {

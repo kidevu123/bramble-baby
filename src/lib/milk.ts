@@ -394,6 +394,24 @@ export function liveBatches(bags: MilkBag[], now: Date = new Date()): MilkBag[] 
     .sort((a, b) => parseDate(a.expires_at).getTime() - parseDate(b.expires_at).getTime() || a.id - b.id)
 }
 
+/**
+ * The bottle size (the phone's unit) at which `count` bottles finish what a batch holds. Rounded up a hair (a tenth
+ * of a millilitre, a hundredth of an ounce), so the last bottle takes what is left instead of a sip staying behind.
+ */
+export function evenSplit(remainingMl: number, count: number, unit: VolumeUnit): number {
+  if (!(remainingMl > 0) || count < 1) return 0
+  const each = convertVolume(remainingMl / count, 'ml', unit)
+  const steps = unit === 'oz' ? 100 : 10
+  return Math.ceil(Math.round(each * steps * 100) / 100) / steps
+}
+
+/** What pouring a plan leaves in the batch it is poured from (mL); under a millilitre the batch is finished. */
+export function batchAfter(remainingMl: number, plan: { ml: number }[]): { pouredMl: number; leftMl: number; finished: boolean } {
+  const pouredMl = roundTo(plan.reduce((sum, p) => sum + p.ml, 0), 2)
+  const leftMl = Math.max(0, roundTo(remainingMl - pouredMl, 2))
+  return { pouredMl, leftMl, finished: plan.length > 0 && leftMl < EMPTY_ML }
+}
+
 export interface NightBottlePlan {
   spot: number
   ml: number

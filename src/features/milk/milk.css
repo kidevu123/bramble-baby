@@ -761,6 +761,41 @@
   max-width: 260px;
 }
 
+/* Poured from a batch: what the bottles take and what stays, above the button so it never scrolls away. */
+.night-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.batch-live {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.batch-live-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.batch-live-cell.is-left {
+  align-items: flex-end;
+  text-align: right;
+}
+.batch-live-num {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.batch-live-num.is-done {
+  color: var(--teal-ink, var(--text));
+}
+.batch-even {
+  align-self: flex-start;
+  text-align: left;
+}
+
 /* the sheet that makes them */
 .night-size .value-field {
   max-width: 220px;

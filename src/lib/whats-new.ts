@@ -12,6 +12,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.79.1',
+    date: 'Nov 29',
+    items: [
+      'Pouring premade bottles from a batch now shows, right above the Make button, how much the bottles take and how much is left in the batch. It changes as you change the size or the number of bottles.',
+      'One tap on “Finish the batch” sets the size so that the bottles you picked use the batch up exactly, with nothing left behind.',
+    ],
+  },
+  {
     version: '1.79.0',
     date: 'Nov 29',
     items: [
