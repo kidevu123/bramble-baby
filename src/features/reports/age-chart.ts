@@ -44,3 +44,26 @@ export function ageTicks(end: number, months = false, start = 'Birth'): { m: num
   const step = [1, 2, 3, 6].find((s) => Math.floor(end / s) + 1 <= 5) ?? 6
   return Array.from({ length: Math.floor(end / step) + 1 }, (_, k) => ({ m: k * step, label: k ? `${k * step} mo` : start }))
 }
+
+/**
+ * The preterm chart's stretch of weeks of pregnancy. Whole: from the even week at or before the birth (no later
+ * than 28, no earlier than the chart's first week) to 40, 44 or 50 weeks, the first that holds the latest
+ * measurement. Zoomed in: the weeks the measurements span, and one more.
+ */
+export function pretermWindow(bornWeeks: number, firstWeek: number, lastWeek: number, zoom: boolean, chartFrom: number, chartTo = 50): { from: number; to: number } {
+  if (zoom) {
+    const from = Math.max(chartFrom, Math.floor(firstWeek))
+    return { from, to: Math.min(chartTo, Math.max(from + 4, Math.ceil(lastWeek + 1))) }
+  }
+  const from = Math.max(chartFrom, Math.min(28, Math.floor(bornWeeks / 2) * 2))
+  return { from, to: [40, 44, chartTo].find((w) => lastWeek + 0.5 <= w) ?? chartTo }
+}
+
+/** Week ticks, at most six; 40 weeks is named as the due date. */
+export function pretermTicks(from: number, to: number): { x: number; label: string }[] {
+  const span = to - from
+  const step = [1, 2, 4, 5].find((s) => Math.floor(span / s) + 1 <= 6) ?? 5
+  const out: { x: number; label: string }[] = []
+  for (let w = Math.ceil(from / step) * step; w <= to; w += step) out.push({ x: w, label: w === 40 ? '40 wk · due' : `${w} wk` })
+  return out
+}

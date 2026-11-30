@@ -6,6 +6,7 @@ export * from './sleep'
 export * from './feeding'
 export * from './diapers'
 export * from './growth'
+export * from './fenton'
 export * from './health'
 export * from './pregnancy'
 

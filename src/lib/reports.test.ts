@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FENTON } from './science'
 import type { Child } from './api/types'
 import type { EventSets, TimelineItem } from './events'
 import { ageMonthsOn, bandStatus, dayExtras, dayLog, dayGlance, growthChange, growthPercentile, growthPercentileLabel, rangeOverview } from './reports'
@@ -262,11 +263,18 @@ describe('born early (Settings › Born early)', () => {
     expect(rows.every((r) => r.status === 'none')).toBe(true)
     expect(rows[1].note).toBe('2 feeds a day. Not compared with age norms while in the NICU.')
   })
-  it('gives no WHO percentile before the due date and counts it from the due date after', () => {
-    const w = { id: 1, child: 1, date: '2026-10-07', weight: 9, notes: null, tags: [] }
-    expect(growthPercentile(w, nicu, 'male', DEFAULT_UNITS)).toBeNaN()
-    const after = { ...w, date: '2027-01-11' } // a month after the due date, 4 months after the birth
+  it.runIf(FENTON !== null)('reads a weighing before 50 weeks against the preterm chart, and a later one against the WHO standard from the due date', () => {
+    // Oct 7 is 30 wk 5 d: 3.3 lb (1.5 kg) is mid-chart there, and would be far under the WHO standard for a newborn.
+    const w = { id: 1, child: 1, date: '2026-10-07', weight: 3.3, notes: null, tags: [] }
+    const early = growthPercentile(w, nicu, 'male', DEFAULT_UNITS)
+    expect(early).toBeGreaterThan(25)
+    expect(early).toBeLessThan(75)
+    expect(growthPercentileLabel(w, nicu, 'male', DEFAULT_UNITS)).toMatch(/^\d+(st|nd|rd|th) pct · Fenton$/)
+    expect(growthPercentileLabel(w, nicu, null, DEFAULT_UNITS)).toBe('')
+    // Feb 20 is 22 weeks after the birth: 50 weeks is past, so the WHO standard, counted from the due date.
+    const after = { ...w, date: '2027-02-27', weight: 12 }
     expect(growthPercentile(after, nicu, 'male', DEFAULT_UNITS)).toBe(growthPercentile({ ...after }, '2026-12-11', 'male', DEFAULT_UNITS))
     expect(growthPercentile(after, nicu, 'male', DEFAULT_UNITS)).toBeGreaterThan(growthPercentile(after, '2026-09-18', 'male', DEFAULT_UNITS))
+    expect(growthPercentileLabel(after, nicu, 'male', DEFAULT_UNITS)).toMatch(/^\d+(st|nd|rd|th) pct$/)
   })
 })

@@ -31,9 +31,9 @@ export function ReportWeightChart({ chart, formatY, steps }: { chart: ReportChar
   const y = (v: number) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB)
   const path = (pts: ChartPoint[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.at).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')
   const dates = dateTicks(chart.from, chart.to)
-  // The WHO range (2nd to 98th percentile) as one soft band behind everything, when both edges are known.
-  const lowEdge = chart.curves.find((c) => c.label === '2nd')
-  const highEdge = chart.curves.find((c) => c.label === '98th')
+  // The chart's range (WHO 2nd to 98th, Fenton 3rd to 97th) as one soft band behind everything, when both edges are known.
+  const lowEdge = chart.curves.find((c) => c.role === 'low')
+  const highEdge = chart.curves.find((c) => c.role === 'high')
   const band = lowEdge && highEdge ? `${path(highEdge.points)} ${[...lowEdge.points].reverse().map((p) => `L${x(p.at).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')} Z` : null
   return (
     <svg className="rc rc-weight" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Weight chart" data-testid="report-weight-chart">
@@ -53,7 +53,7 @@ export function ReportWeightChart({ chart, formatY, steps }: { chart: ReportChar
       <g clipPath="url(#rc-plot)">
         {band ? <path className="rc-band" d={band} /> : null}
         {chart.curves.map((c) => (
-          <path key={c.label} className={c.label === '50th' ? 'rc-curve rc-curve-mid' : 'rc-curve'} d={path(c.points)} />
+          <path key={c.label} className={c.role === 'mid' ? 'rc-curve rc-curve-mid' : 'rc-curve'} d={path(c.points)} />
         ))}
         {chart.goal ? <path className="rc-goal" d={path([chart.goal.from, chart.goal.to])} /> : null}
         <path className="rc-line" d={path(chart.weights)} />

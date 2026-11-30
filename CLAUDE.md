@@ -37,6 +37,14 @@ installing and deploying; `README.md` is the public front page (screenshots from
   once after they update (Settings › What's new keeps them all).
 - **Age-typical figures count from `ageBasis` (`src/lib/preterm.ts`), never from `child.birth_date` directly**: corrected age for a baby
   born early, and `ageHold` (NICU or before the due date) means no verdict by age. Shown ages and Mom's days since delivery stay on the birth.
+- **Which growth chart a measurement is read against is decided in one place, `referenceAt` in `src/lib/growth-reference.ts`**: for a baby
+  born early, the Fenton preterm chart by postmenstrual age until 50 weeks (where the copy has the chart's table), then the WHO standard by
+  corrected age; born at term, the WHO standard from the birth. Every screen that shows a growth percentile goes through `percentileAt` /
+  `growthPlaced`, never `percentile` or `fentonPercentile` directly (the chart components draw lines, which is different), so Reports, the
+  Child tab and the pediatrician report cannot disagree. The place on the preterm chart is stated without advice or a label ("small", "SGA").
+  The table (`src/lib/science/fenton-data.ts`) is optional: this public copy has none (`FENTON` is null, and everything reads against the
+  WHO standard) because the chart's authors give the numbers out on request. Never commit a table here, and never trace one from the
+  chart's picture or lift it from a calculator; tests that need a table use `runIf(FENTON !== null)`.
 - **The guide by age (`src/lib/guide.ts`) says only what a named page of the AAP's HealthyChildren.org, the NHS or CDC says**: every line carries
   the ids of its pages in `GUIDE_SOURCES` (a test fails otherwise), is written as a range ("between 1 and 3 weeks", "around", "by"), and is put in
   the period where that range begins or centres. Never add a line from memory, a commercial parenting site or a "leaps" calendar; read the page

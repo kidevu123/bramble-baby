@@ -4,6 +4,8 @@
  * showed (`bramble.whats-new-seen`).
  * Write `{name}` for the child (other families run their own copy), never a real name.
  */
+import { FENTON } from './science/fenton'
+
 export interface Release {
   version: string
   date: string
@@ -11,6 +13,19 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  {
+    version: '1.80.0',
+    date: 'Nov 30',
+    // The preterm growth chart needs its table, which not every copy of the app has (science/fenton.ts).
+    items: FENTON
+      ? [
+          'For a baby born early (Settings › Born early): {name}’s weight, length and head are now placed on the Fenton preterm growth chart, by weeks of pregnancy, until 50 weeks. After that they are on the WHO chart by corrected age, as before. Reports › Growth says which: “33rd percentile (Fenton)”.',
+          'Growth chart in Reports › Growth draws that chart: the 3rd to the 97th percentile, a dashed line at the due date, tap a dot to read it, Zoom in to see it closer. Once there are measurements on both charts, a switch moves between them.',
+          'The Child tab and the pediatrician report show the same place on the same chart.',
+          'It is the 2013 edition of the chart. Nothing changes for a baby born at term.',
+        ]
+      : ['Behind the scenes: the growth charts now share one drawing. Nothing looks different.'],
+  },
   {
     version: '1.79.1',
     date: 'Nov 29',

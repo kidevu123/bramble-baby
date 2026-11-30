@@ -10,6 +10,7 @@ import { useNow } from '../../hooks/useNow'
 import { usePrefs } from '../../hooks/usePrefs'
 import { buildDoctorReport, MAX_VISIT_DAYS, reportText, type ReportAverage, type ReportWindow } from '../../lib/doctor-report'
 import { ageBasis, judgedMonths } from '../../lib/preterm'
+import { FENTON } from '../../lib/science'
 import { calorieTracking } from '../../lib/calories'
 import { isStandalone } from '../../lib/push'
 import { deliverPdf, loadPaperFonts, reportToPdf } from '../../lib/report-pdf'
@@ -282,10 +283,10 @@ export function DoctorReportPage() {
                         Doctor&rsquo;s {report.chart.goal.gramsPerDay} g/day
                       </span>
                     ) : null}
-                    {report.chart.curves.length ? (
-                      <span className="rd-key-item">
+                    {report.chart.referenceText ? (
+                      <span className="rd-key-item" data-testid="report-chart-reference">
                         <i className="rd-swatch is-band" />
-                        WHO 2nd–98th percentile, 50th
+                        {report.chart.referenceText}
                       </span>
                     ) : null}
                   </figcaption>
@@ -474,8 +475,7 @@ export function DoctorReportPage() {
           ) : null}
 
           <p className="report-foot">
-            Recorded by the family in Bramble; not a medical record. Averages are over the {report.range.wholeDays} full days before today and count only the days each kind was logged. Percentiles: WHO Child Growth Standards
-            {basis.due ? ', by corrected age' : ''}. Typical ranges by age: AAP and CDC. Generated {format(now, 'MMM d, yyyy, h:mm a')}.
+            Recorded by the family in Bramble; not a medical record. Averages are over the {report.range.wholeDays} full days before today and count only the days each kind was logged. Percentiles: {basis.due && FENTON ? `${FENTON.edition} preterm growth chart until 50 weeks, then WHO Child Growth Standards by corrected age` : `WHO Child Growth Standards${basis.due ? ', by corrected age' : ''}`}. Typical ranges by age: AAP and CDC. Generated {format(now, 'MMM d, yyyy, h:mm a')}.
           </p>
         </article>
       </main>

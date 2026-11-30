@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Child } from './api/types'
 import { buildDoctorReport, MAX_VISIT_DAYS, PATTERN_DAYS, reportText } from './doctor-report'
 import type { EventSets } from './events'
+import { ageBasis } from './preterm'
+import { FENTON } from './science'
 import { DEFAULT_UNITS } from './units'
 
 const now = new Date('2026-10-09T15:00:00')
@@ -183,6 +185,25 @@ describe('buildDoctorReport', () => {
     // In the NICU nothing is compared with an age: no band to draw either.
     const held = buildDoctorReport(events, growth, child, DEFAULT_UNITS, 'female', 20, 7, now, undefined, { birth: '2026-09-18', due: null, nicu: { since: '2026-09-18', home: null } } as never)
     expect(held.averages.every((a) => a.band === null)).toBe(true)
+  })
+
+  it('draws the weight against the WHO standard and says so', () => {
+    expect(r.chart!.reference).toBe('who')
+    expect(r.chart!.referenceText).toBe('WHO 2nd–98th percentile, 50th')
+    expect(r.chart!.curves.map((c) => [c.label, c.role])).toEqual([['2nd', 'low'], ['50th', 'mid'], ['98th', 'high']])
+  })
+
+  it.runIf(FENTON !== null)('draws a baby born early against the preterm chart until 50 weeks, and says which chart', () => {
+    // Born at 30 weeks: Oct 9 is 33 weeks. 5.35 lb (2.43 kg) there is high on the preterm chart, and has a place on it.
+    const early = buildDoctorReport(events, growth, child, DEFAULT_UNITS, 'female', 20, 7, now, undefined, ageBasis(child, { bornAtDays: 210, nicu: null }))
+    expect(early.chart!.reference).toBe('fenton')
+    expect(early.chart!.referenceText).toMatch(/^Fenton \d{4} preterm chart, 3rd–97th percentile, 50th$/)
+    expect(early.chart!.curves.map((c) => c.label)).toEqual(['3rd', '50th', '97th'])
+    const [low, mid, high] = early.chart!.curves.map((c) => c.points[c.points.length - 1].value)
+    expect(low).toBeLessThan(mid)
+    expect(mid).toBeLessThan(high)
+    expect(early.growth.find((g) => g.key === 'weight')!.percentile).toMatch(/percentile \(Fenton\)$/)
+    expect(reportText(early)).toMatch(/Weight: .* percentile \(Fenton\)/)
   })
 
   it('works out the intake per kilogram from each day\u2019s bottles and the weight that applied', () => {

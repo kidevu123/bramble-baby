@@ -10,8 +10,9 @@ import { formatAge } from '../../lib/time'
 import { RiseBedtime } from './RiseBedtime'
 import { useAgeBasis } from '../../hooks/useAgeBasis'
 import { useChildSettings } from '../../hooks/useChildSettings'
-import { ageHold, holdNote, judgedAge, judgedMonths, normsFrom, whoFrom, type AgeBasis, type AgeHold } from '../../lib/preterm'
-import { describePercentile, diaperNormFor, expectedWeightGain, feedingByWeight, feedingNormFor, feverStatus, judgeByWeight, fToC, percentile, sleepNormFor, type GrowthMetric, type Sex } from '../../lib/science'
+import { ageHold, describeWeeks, holdNote, judgedAge, judgedMonths, normsFrom, postmenstrualDays, whoFrom, type AgeBasis, type AgeHold } from '../../lib/preterm'
+import { describePlaced, percentileAt, referenceAt, type GrowthRef } from '../../lib/growth-reference'
+import { FENTON, describePercentile, diaperNormFor, expectedWeightGain, feedingByWeight, feedingNormFor, feverStatus, judgeByWeight, fToC, percentile, sleepNormFor, type GrowthMetric, type Sex } from '../../lib/science'
 import { convertLength, convertVolume, convertWeight } from '../../lib/units'
 import { ACTIVITY_LABEL } from '../../lib/events'
 import { isPotty, summarizeDay, type EventSets } from '../../lib/events'
@@ -22,6 +23,7 @@ import { FOOD_BY_LABEL, decodeSolidsNotes, foodsTried } from '../../lib/foods'
 import '../log/solids.css'
 import { ChartKey, Donut, LineChart, StackedBars, type BarDay, type PointText } from './charts'
 import { GrowthAgeChart } from './GrowthAgeChart'
+import { FentonChart } from './FentonChart'
 import { About } from '../../components/ui/About'
 import { Overview } from './Glance'
 import { growthAt, rangeOverview } from '../../lib/reports'
@@ -539,6 +541,7 @@ function PumpSummary({ days, summaries, label, unit, events, child, now, age }: 
 function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<typeof useGrowth>['data']; loading: boolean; child: Child; sex: Sex | null; age: AgeBasis }) {
   const [metric, setMetric] = useState<'weight' | 'height' | 'head'>('weight')
   const [view, setView] = useState<'recent' | 'age'>('recent')
+  const [chosen, setChosen] = useState<GrowthRef | null>(null)
   const { prefs } = usePrefs()
   const { settings } = useChildSettings(child.id)
   if (loading || !data) return <p className="muted small">Loading growth…</p>
@@ -570,8 +573,18 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
     const from = sex ? whoFrom(age, p.x) : null
     return sex && from ? percentile(whoMetric, sex, monthsFrom(from, p.x), toMetricUnit(p.y)) : NaN
   }
+  // Where a measurement sits on its own chart: the preterm chart until 50 weeks for a baby born early, else the WHO
+  // standard (growth-reference.ts), the same on the Child tab and the pediatrician report.
+  const placedAt = (p: { x: Date; y: number }) => percentileAt(whoMetric, sex, age, p.x, toMetricUnit(p.y))
   // "below the 1st percentile · below the typical range; worth discussing…": the place in the header, the advice in the fold.
-  const [pctShort, pctAdvice] = sex && latest ? describePercentile(pctAt(latest)).split(' · ') : ['', undefined]
+  const [pctShort, pctAdvice] = latest ? describePlaced(placedAt(latest)).split(' · ') : ['', undefined]
+  // A baby born early has two charts, and each measurement is on one: the growth chart opens on the one the latest
+  // is read against, with a switch only when there are measurements on both.
+  const refs = points.map((p) => referenceAt(age, p.x)?.ref ?? null)
+  const onFenton = refs.includes('fenton')
+  const onWho = refs.includes('who')
+  const latestRef = refs[refs.length - 1] ?? null
+  const chartRef: GrowthRef = onFenton && onWho ? (chosen ?? latestRef ?? 'who') : onFenton ? 'fenton' : 'who'
   // Each day's weighing is held to the rate from wherever she was at the check before: a slow start is not
   // carried into every later day (the line from the first weighing could never be reached once she was behind).
   const rate = gainNow ? checkRate(gainNow) : null
@@ -605,6 +618,11 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
     const p = points[i]
     return { value: valueText(p.y), when: `Age ${formatAge(normsFrom(age, p.x), p.x)}${corrected ? ' corrected' : ''} · ${format(p.x, 'MMM d')}`, change: describePercentile(pctAt(p)).split(' · ')[0] || null }
   }
+  const describeFenton = (i: number): PointText => {
+    const p = points[i]
+    const pma = postmenstrualDays(age, p.x)
+    return { value: valueText(p.y), when: `${pma !== null ? `${describeWeeks(pma)} · ` : ''}${format(p.x, 'MMM d')}`, change: describePlaced(placedAt(p)) || null }
+  }
   const kids = sex === 'male' ? 'boys' : 'girls'
   const noun = metric === 'weight' ? 'weighing' : 'measurement'
   return (
@@ -623,7 +641,28 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
         </p>
       ) : null}
       {points.length ? <Segmented label="Chart" size="sm" options={[{ value: 'recent', label: 'Recent' }, { value: 'age', label: 'Growth chart' }]} value={view} onChange={setView} /> : null}
-      {view === 'age' && points.length ? (
+      {view === 'age' && points.length && sex && onFenton && onWho ? (
+        <Segmented label="Which growth chart" size="sm" options={[{ value: 'fenton', label: 'Preterm · to 50 wk' }, { value: 'who', label: 'WHO · after' }]} value={chartRef} onChange={setChosen} />
+      ) : null}
+      {view === 'age' && points.length && chartRef === 'fenton' ? (
+        sex ? (
+          <>
+            <FentonChart key={metric} points={points} age={age} sex={sex} metric={whoMetric} fromMetric={fromMetricUnit} formatY={formatY} steps={steps} describe={describeFenton} noun={noun} />
+            <ChartKey
+              items={[
+                { label: child.first_name, mark: 'dot', color: 'var(--text-strong)' },
+                { label: '10th–90th', mark: 'swatch', color: 'color-mix(in srgb, var(--green) 45%, transparent)' },
+                { label: '3rd–97th', mark: 'swatch', color: 'color-mix(in srgb, var(--yellow) 50%, transparent)' },
+                { label: 'Outside', mark: 'swatch', color: 'color-mix(in srgb, var(--red) 30%, transparent)' },
+              ]}
+            />
+          </>
+        ) : (
+          <p className="small muted" data-testid="fenton-chart-needs-sex">
+            Set boy or girl on the Child tab to see the growth chart: the curves differ for boys and girls.
+          </p>
+        )
+      ) : view === 'age' && points.length ? (
         sex ? (
           <>
             <GrowthAgeChart key={metric} points={points} birth={chartFrom} startLabel={corrected ? 'Due' : 'Birth'} sex={sex} metric={whoMetric} fromMetric={fromMetricUnit} formatY={formatY} steps={steps} describe={describeAge} noun={noun} />
@@ -700,7 +739,12 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
         ) : null}
         {/* Without checks (no goal, first two weeks) the step tile stands alone: say what one day is worth. */}
         {view === 'recent' && !checks.length && gainNow?.sinceLast ? <p data-testid="gain-noise">{stepNoiseNote(gainNow)}</p> : null}
-        {view === 'age' && sex ? (
+        {view === 'age' && sex && chartRef === 'fenton' ? (
+          <p data-testid="fenton-note">
+            The Fenton preterm growth chart for {kids} ({FENTON?.edition}), made for following the growth of babies born before 37 weeks. Along the bottom are weeks of pregnancy: the weeks at birth plus the time since, so {child.first_name} is plotted at the age the pregnancy would have reached. Lines: the 3rd, 10th, 50th, 90th and 97th percentiles; the dashed line is 40 weeks, the due date. The chart ends at 50 weeks, where it meets the WHO standard: measurements after that are on the WHO chart, by corrected age. The place on this chart is given as it is, without a verdict; the care team plots the same chart.
+          </p>
+        ) : null}
+        {view === 'age' && sex && chartRef === 'who' ? (
           <p data-testid="percentile-note">
             The WHO growth standard for {kids}, the chart CDC and the AAP use from birth to 2 years. Lines: the 2nd, 5th, 10th, 25th, 50th, 75th, 90th, 95th and 98th percentiles. Doctors look closer below the 2nd or above the 98th, and when the dots cross down through lines over several weeks; following one curve matters more than which curve it is. The whole chart runs from birth to 3, 6, 12 or 24 months, like the card at the doctor's. Zoom in fits it to {child.first_name}: from birth to a little past today, as tall as the measurements and the lines either side of them, with the lines further out labelled where they leave the top.
             {pctAdvice ? ` ${pctAdvice.charAt(0).toUpperCase()}${pctAdvice.slice(1)}.` : ''}

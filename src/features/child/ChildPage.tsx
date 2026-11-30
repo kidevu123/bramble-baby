@@ -14,6 +14,7 @@ import { DayNightCard, ScheduleCreatorSheet, NapSettingsSheet, WeightGoalCard } 
 import { buildGrowthItems, GROWTH_LABEL, growthKindOf, type TimelineItem } from '../../lib/events'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import { growthPercentileLabel } from '../../lib/reports'
+import { FENTON } from '../../lib/science'
 import { PillChoice } from '../../components/ui/Field'
 import { useChildren } from '../../hooks/useChildren'
 import { useGrowth } from '../../hooks/useEvents'
@@ -155,7 +156,7 @@ export function ChildPage() {
             </button>
           </div>
           <div className="row-between sex-row">
-            <span className="small muted">WHO percentiles for a</span>
+            <span className="small muted">{basis.bornAtDays !== null && FENTON ? 'Growth percentiles for a' : 'WHO percentiles for a'}</span>
             <PillChoice tone="teal" value={sex} onChange={(v) => updateSettings({ sex: v })} options={[{ value: 'male', label: 'Boy' }, { value: 'female', label: 'Girl' }]} />
           </div>
           <div className="stack growth-history">

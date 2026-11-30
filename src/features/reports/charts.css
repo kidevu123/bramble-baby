@@ -287,3 +287,10 @@
 .bars-live.has-pick .bar-col:not(.bar-on) rect {
   opacity: 0.35;
 }
+/* The due date on the preterm chart. */
+.ga-marker {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}

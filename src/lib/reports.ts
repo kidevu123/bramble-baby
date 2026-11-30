@@ -9,8 +9,9 @@ import { ACTIVITY_LABEL, dayWindow, isPotty, summarizeDay, type EventSets, type 
 import { dayCalories, weightForDay, type CalorieTracking } from './calories'
 import { decodeSolidsNotes } from './foods'
 import { growthEntryTime } from './growth-note'
-import { compareDiapers, compareFeeds, compareSleep, diaperNormFor, feedingNormFor, feverStatus, fToC, percentile, sleepNormFor, type NormStatus, type Sex } from './science'
-import { holdNote, judgedAge, whoFrom, type AgeFrom } from './preterm'
+import { compareDiapers, compareFeeds, compareSleep, diaperNormFor, feedingNormFor, feverStatus, fToC, sleepNormFor, type NormStatus, type Sex } from './science'
+import { holdNote, judgedAge, type AgeFrom } from './preterm'
+import { percentileAt, placedLabel, type Placed } from './growth-reference'
 import { formatDurationShort, parseDate, parseDuration as parseDur } from './time'
 import { convertLength, convertVolume, convertWeight, formatLength, formatTemp, formatWeight, roundTo, volumeLabel, type UnitPrefs, type VolumeUnit } from './units'
 
@@ -259,29 +260,26 @@ export function ageMonthsOn(date: string | Date, birthDate: string): number {
 }
 
 /**
- * The WHO percentile of one growth entry (its value in `units`), at the child's age on the entry's own
- * date; NaN when there is none (no sex set, past 24 months). The one rule Reports, the pediatrician report
- * and the Child page share, so the same height never reads 64th on one screen and 62nd on another.
+ * Where one growth entry (its value in `units`) sits on the chart for its own date: the Fenton preterm chart until
+ * 50 weeks for a baby born early, the WHO standard otherwise (`growth-reference.ts`); null when there is none (no
+ * sex set, a day no chart covers). The one rule Reports, the pediatrician report and the Child page share, so the
+ * same height never reads 64th on one screen and 62nd on another.
  */
-export function growthPercentile(entry: GrowthEntry, age: AgeFrom, sex: Sex | null | undefined, units: UnitPrefs): number {
-  if (!sex) return NaN
-  // A baby born early (Settings › Born early) is on the WHO standards from his due date, by corrected age.
-  const from = whoFrom(age, parseDate(entry.date))
-  if (from === null) return NaN
-  const months = ageMonthsOn(entry.date, from)
-  if ('weight' in entry) return percentile('weight', sex, months, convertWeight(entry.weight, units.weight, 'kg'))
-  if ('height' in entry) return percentile('length', sex, months, convertLength(entry.height, units.length, 'cm'))
-  return percentile('head', sex, months, convertLength(entry.head_circumference, units.length, 'cm'))
+export function growthPlaced(entry: GrowthEntry, age: AgeFrom, sex: Sex | null | undefined, units: UnitPrefs): Placed | null {
+  const at = parseDate(entry.date)
+  if ('weight' in entry) return percentileAt('weight', sex, age, at, convertWeight(entry.weight, units.weight, 'kg'))
+  if ('height' in entry) return percentileAt('length', sex, age, at, convertLength(entry.height, units.length, 'cm'))
+  return percentileAt('head', sex, age, at, convertLength(entry.head_circumference, units.length, 'cm'))
 }
 
-/** "64th pct" for a growth entry, or '' when there is no percentile. */
+/** The percentile alone (NaN when there is none). */
+export function growthPercentile(entry: GrowthEntry, age: AgeFrom, sex: Sex | null | undefined, units: UnitPrefs): number {
+  return growthPlaced(entry, age, sex, units)?.p ?? NaN
+}
+
+/** "64th pct" for a growth entry ("29th pct · Fenton" on the preterm chart), or '' when there is no percentile. */
 export function growthPercentileLabel(entry: GrowthEntry, age: AgeFrom, sex: Sex | null | undefined, units: UnitPrefs): string {
-  const p = growthPercentile(entry, age, sex, units)
-  if (Number.isNaN(p)) return ''
-  // A rounded "0th" or "100th" means nothing: off the chart reads as under the 1st / over the 99th.
-  if (p < 0.5) return '<1st pct'
-  if (p > 99.5) return '>99th pct'
-  return `${ordinal(Math.round(p))} pct`
+  return placedLabel(growthPlaced(entry, age, sex, units))
 }
 
 /** "+1.2 oz since Oct 1" in the household's own unit, small differences in the small unit. */

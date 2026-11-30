@@ -12,9 +12,10 @@ import { addDays, differenceInCalendarDays, endOfDay, format, isSameDay, startOf
 import type { Child, GrowthEntry, Medication, Temperature } from './api/types'
 import { summarizeDay, type EventSets, type GrowthSets } from './events'
 import { growthEntryTime } from './growth-note'
-import { ageMonthsOn, growthAt, growthChange, growthPercentile } from './reports'
-import { asBasis, correctedAgeText, describeWeeks, judgedAge, whoFrom, type AgeFrom } from './preterm'
-import { describePercentile, diaperNormFor, feedingNormFor, feverStatus, fToC, sleepNormFor, valueAtPercentile, type Sex } from './science'
+import { growthAt, growthChange, growthPlaced } from './reports'
+import { describePlaced, referenceAt, valueOnLine, type GrowthRef } from './growth-reference'
+import { asBasis, correctedAgeText, describeWeeks, judgedAge, type AgeFrom } from './preterm'
+import { FENTON, diaperNormFor, feedingNormFor, feverStatus, fToC, sleepNormFor, type Sex } from './science'
 import { formatAge, formatDurationShort, parseDate, parseDuration } from './time'
 import { dayCalories, TYPICAL_KCAL_PER_KG, weightForDay } from './calories'
 import type { FortifySettings } from './fortify'
@@ -107,8 +108,13 @@ export interface ReportChart {
   weights: ChartPoint[]
   /** From the first weighing of the window, rising at the doctor's goal, to the end; null without a goal. */
   goal: { from: ChartPoint; to: ChartPoint; gramsPerDay: number } | null
-  /** The WHO 2nd, 50th and 98th for the child's sex across the window; empty without a sex or before term. */
-  curves: { label: string; points: ChartPoint[] }[]
+  /** The chart the curves are from: the one the latest weighing is read against (`growth-reference.ts`). */
+  reference: GrowthRef | null
+  /** "WHO 2nd–98th percentile, 50th" / "Fenton 2013 preterm chart, 3rd–97th percentile, 50th": the key's words. */
+  referenceText: string | null
+  /** That chart's outer lines and its 50th for the child's sex across the window (WHO 2nd and 98th, Fenton 3rd and
+   *  97th); empty without a sex or on days the chart does not cover. */
+  curves: { label: string; role: 'low' | 'mid' | 'high'; points: ChartPoint[] }[]
   from: Date
   to: Date
 }
@@ -213,10 +219,7 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
       const sorted = [...list].sort((a, b) => growthAt(b).getTime() - growthAt(a).getTime())
       return [sorted[0] ?? null, sorted[1] ?? null]
     }
-    const pct = (e: GrowthEntry): string | null => {
-      const p = growthPercentile(e, age, sex, units)
-      return Number.isNaN(p) ? null : describePercentile(p)
-    }
+    const pct = (e: GrowthEntry): string | null => describePlaced(growthPlaced(e, age, sex, units)) || null
     const [w, wPrev] = latestTwo(growth.weights)
     if (w) rows.push({ key: 'weight', label: 'Weight', value: formatWeight(w.weight, units.weight), date: format(growthAt(w), 'MMM d, yyyy'), percentile: pct(w), change: wPrev ? growthChange(w.weight, wPrev.weight, units.weight, growthAt(wPrev), growthAt(w)) : null })
     const [h, hPrev] = latestTwo(growth.heights)
@@ -271,24 +274,26 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
         ? { from: first, to: { at: windowEnd, value: first.value + convertWeight(((gramsPerDay / 1000) * (windowEnd.getTime() - first.at.getTime())) / 86_400_000, 'kg', units.weight) }, gramsPerDay }
         : null
       const curves: ReportChart['curves'] = []
-      if (sex) {
+      // The curves are from one chart, the one the latest weighing is read against: a baby born early is on the
+      // preterm chart until 50 weeks (its printed outer lines are the 3rd and 97th), then on the WHO standard.
+      const reference = sex ? (referenceAt(age, weights[weights.length - 1].at)?.ref ?? null) : null
+      if (sex && reference) {
         const start = weights[0].at < from ? weights[0].at : from
         const samples: Date[] = []
         for (let d = startOfDay(start); d <= windowEnd; d = addDays(d, 3)) samples.push(d)
         samples.push(windowEnd)
-        for (const [p, label] of [[2.3, '2nd'], [50, '50th'], [97.7, '98th']] as [number, string][]) {
+        const lines: [number, string, 'low' | 'mid' | 'high'][] = reference === 'fenton' ? [[3, '3rd', 'low'], [50, '50th', 'mid'], [97, '97th', 'high']] : [[2.3, '2nd', 'low'], [50, '50th', 'mid'], [97.7, '98th', 'high']]
+        for (const [p, label, role] of lines) {
           const points: ChartPoint[] = []
           for (const at of samples) {
-            const basisDay = whoFrom(age, at)
-            if (basisDay === null) continue
-            const months = ageMonthsOn(format(at, 'yyyy-MM-dd'), basisDay)
-            if (months > 24) continue
-            points.push({ at, value: convertWeight(valueAtPercentile('weight', sex, months, p), 'kg', units.weight) })
+            const kg = valueOnLine(reference, 'weight', sex, age, at, p)
+            if (kg !== null) points.push({ at, value: convertWeight(kg, 'kg', units.weight) })
           }
-          if (points.length >= 2) curves.push({ label, points })
+          if (points.length >= 2) curves.push({ label, role, points })
         }
       }
-      chart = { weights, goal: goalLine, curves, from: weights[0].at < from ? weights[0].at : from, to: windowEnd }
+      const referenceText = !curves.length ? null : reference === 'fenton' ? `${FENTON?.edition ?? 'Fenton'} preterm chart, 3rd–97th percentile, 50th` : 'WHO 2nd–98th percentile, 50th'
+      chart = { weights, goal: goalLine, reference: curves.length ? reference : null, referenceText, curves, from: weights[0].at < from ? weights[0].at : from, to: windowEnd }
     }
   }
 
