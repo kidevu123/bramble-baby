@@ -8,7 +8,7 @@ import { usePeople } from '../../hooks/usePeople'
 import { usePrefs } from '../../hooks/usePrefs'
 import type { Person } from '../../lib/api/companion'
 import { buildTimeline } from '../../lib/events'
-import { peopleErrorText, sortPeople, withTaggedLogins } from '../../lib/people'
+import { loneAdminNote, peopleErrorText, sortPeople, withTaggedLogins } from '../../lib/people'
 import { AddPersonSheet, EditPersonSheet } from './PersonSheets'
 import './people.css'
 
@@ -62,6 +62,11 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
                 <Button variant="primary" size="lg" block onClick={() => setAdding(true)} disabled={!available} aria-describedby={available ? undefined : 'people-unavailable'}>
                   Add a person
                 </Button>
+                {loneAdminNote(rows) ? (
+                  <p className="small people-lone-admin" data-testid="lone-admin">
+                    {loneAdminNote(rows)}
+                  </p>
+                ) : null}
                 <p className="xs muted">Each person signs in on their own phone. What they log is marked with their role, and the app warns when someone else just logged the same thing.</p>
               </>
             ) : (

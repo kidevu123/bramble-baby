@@ -144,6 +144,7 @@ function EditPersonForm({ person, people, canManage, available }: { person: Pers
         ) : null}
 
         {canManage && !person.you && person.active ? <ScreenField person={person} people={people} /> : null}
+        {canManage && !person.you && person.active ? <AdminField person={person} people={people} available={!unavailableNow} /> : null}
 
         {person.active ? (
           <form className="stack people-form people-section" onSubmit={savePassword} noValidate>
@@ -204,6 +205,45 @@ function EditPersonForm({ person, people, canManage, available }: { person: Pers
         {person.you ? <p className="xs muted">You cannot remove yourself; another admin can, or use the Baby Buddy admin pages.</p> : null}
       </div>
     </>
+  )
+}
+
+/**
+ * A second admin (admins only, never for yourself): an admin can add and remove people and set anyone's password,
+ * which is how a household gets back in when one of them forgets theirs.
+ */
+function AdminField({ person, people, available }: { person: Person; people: People; available: boolean }) {
+  const [saved, setSaved] = useState(false)
+  const simple = person.screen === 'simple'
+  const label = `${person.label} is an admin`
+  return (
+    <div className="stack people-form people-section" data-testid="admin-field">
+      <h3 className="field-group-title">Admin</h3>
+      <label className="row-between screen-action">
+        <span>Can manage people and reset passwords</span>
+        <Toggle
+          checked={person.staff}
+          disabled={people.update.isPending || !available || (simple && !person.staff)}
+          onChange={(on) => {
+            setSaved(false)
+            people.update.mutate({ username: person.username, body: { admin: on } }, { onSuccess: () => setSaved(true) })
+          }}
+          label={label}
+        />
+      </label>
+      <p className="xs muted">
+        {!available
+          ? 'This is changed in Baby Buddy, which this server cannot reach yet (see the note on the People screen).'
+          : simple && !person.staff
+            ? 'Their phone shows the simple screen, which has no Settings. Give them the full app first.'
+            : `An admin can add and remove people and set anyone's password, yours included. With two admins, one forgotten password is not a lockout.`}
+      </p>
+      {saved ? (
+        <p className="small people-saved" role="status">
+          {person.staff ? `Saved. ${person.label} can now reset a forgotten password from Settings › People.` : `Saved. ${person.label} is no longer an admin.`}
+        </p>
+      ) : null}
+    </div>
   )
 }
 

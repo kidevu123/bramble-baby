@@ -302,6 +302,49 @@ const unavailable = await phone('unavailable')
   await shot('people-unavailable-edit')
 }
 
+// ---------------------------------------------------------------- a second admin: Mom resets Dad's forgotten password
+{
+  const DAD_NEW = 'cedar-lantern-58'
+  const closeTop = async (ph) => { await ph.sheet().locator('.sheet-head').first().getByLabel('Close').click(); await ph.settle(300) }
+  await dad.openPeople(BASE)
+  dad.ok('the only admin is told so, and what to do', /You are the only admin.*turn on Admin/.test(squash(await dad.sheet().getByTestId('lone-admin').innerText().catch(() => ''))))
+  await dad.row('admin').locator('button').click()
+  await dad.settle(600)
+  dad.ok('your own row has no Admin switch', (await dad.sheet().getByTestId('admin-field').count()) === 0)
+  await closeTop(dad)
+  await dad.row('mom').locator('button').click()
+  await dad.settle(600)
+  const field = dad.sheet().getByTestId('admin-field')
+  await field.scrollIntoViewIfNeeded()
+  dad.ok('Mom’s row has an Admin switch, off, saying what an admin can do', (await field.getByRole('switch').getAttribute('aria-checked')) === 'false' && /set anyone's password, yours included/.test(await field.innerText()))
+  await field.getByRole('switch').click()
+  await dad.settle(2500)
+  dad.ok('turning it on is saved and says what she can do now', (await field.getByRole('switch').getAttribute('aria-checked')) === 'true' && /Mom can now reset a forgotten password/.test(squash(await field.innerText())), squash(await field.innerText()))
+  await dad.shot('people-second-admin')
+  await closeTop(dad)
+  dad.ok('Mom is marked admin in the list and the only-admin line is gone', (await dad.row('mom').locator('.people-pill', { hasText: 'admin' }).count()) === 1 && (await dad.sheet().getByTestId('lone-admin').count()) === 0)
+
+  await mom.openPeople(BASE)
+  mom.ok('Mom can now add people and open Dad’s row', (await mom.sheet().getByRole('button', { name: 'Add a person' }).count()) === 1 && (await mom.row('Dad').locator('button').count()) === 1)
+  await mom.row('Dad').locator('button').click()
+  await mom.settle(600)
+  await mom.sheet().getByLabel(/^New password for Dad/).fill(DAD_NEW)
+  await mom.sheet().getByRole('button', { name: 'Change password' }).click()
+  await mom.settle(2500)
+  mom.ok('Mom sets a new password for Dad', /Password changed\. Dad signs in with it from now on/.test(squash(await mom.sheet().innerText())))
+  await mom.shot('people-mom-resets-dad')
+
+  await dad.page.goto(BASE + '/')
+  await dad.page.waitForURL(/\/signin/, { timeout: 15000 }).catch(() => null)
+  dad.ok('Dad’s phone, with the forgotten password, is signed out', dad.page.url().includes('/signin'), dad.page.url())
+  await dad.signIn(BASE, 'admin', 'admin')
+  await dad.settle(1200)
+  dad.ok('the old password no longer works', dad.page.url().includes('/signin'))
+  await dad.signIn(BASE, 'admin', DAD_NEW)
+  await dad.page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 15000 }).catch(() => null)
+  dad.ok('Dad is back in with the password Mom set', !dad.page.url().includes('/signin'), dad.page.url())
+}
+
 await browser.close()
 const failed = checks.filter((c) => !c.ok)
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed (${SCHEME}); screenshots in ${dir}`)

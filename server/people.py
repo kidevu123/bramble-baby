@@ -299,8 +299,12 @@ def label(person: dict) -> str:
 
 def screen_of(person: dict) -> dict:
     """What a phone signed in as this person shows: the screen set for them, else the simple one for a
-    grandparent and the full app for everyone else; the simple screen's actions, else all of them."""
+    grandparent and the full app for everyone else; the simple screen's actions, else all of them.
+    An admin always has the full app: the simple screen has no Settings, so an admin who picked Grandpa as
+    their own role would have had no way back (and nobody else could have let them out)."""
     screen = person.get("screen") if person.get("screen") in SCREENS else ("simple" if person.get("role") in SIMPLE_ROLES else "full")
+    if person.get("staff"):
+        screen = "full"
     actions = person.get("simple_actions") or list(SIMPLE_ACTIONS)
     return {"screen": screen, "simpleActions": [a for a in SIMPLE_ACTIONS if a in actions]}
 
@@ -563,6 +567,8 @@ class People:
         if screen and not caller.get("is_staff"):
             # The simple screen is a limit set for someone, so only an admin changes it (a grandparent cannot leave it).
             raise PeopleError("Only an admin can change which screen a person sees.", 403)
+        if screen.get("screen") == "simple" and not is_self and (self.get(username) or {}).get("staff") and data.get("admin") is not False:
+            raise PeopleError("An admin needs Settings, which the simple screen does not have. Take their admin rights away first.")
         if screen.get("screen") == "simple" and is_self:
             # The simple screen has no Settings: an admin putting their own phone on it could not get back.
             raise PeopleError("You cannot put your own phone on the simple screen: it has no Settings to come back from.", 403)
@@ -573,6 +579,18 @@ class People:
             # An admin resetting someone else's password is usually about a lost phone: that phone's token goes too.
             # Changing your own keeps this phone signed in.
             django_req["rotate_token"] = not is_self
+        if "admin" in data:
+            # A second admin is how a household gets back in when one forgets a password: an admin can reset
+            # anyone's. Only an admin grants it, and never to or from themselves, so the one acting always remains.
+            if not isinstance(data["admin"], bool):
+                raise PeopleError("admin must be true or false.")
+            if not caller.get("is_staff"):
+                raise PeopleError("Only an admin can make someone an admin.", 403)
+            if is_self:
+                raise PeopleError("You cannot change your own admin rights. Another admin can.", 403)
+            if data["admin"] and screen_of({**(self.get(username) or {}), **fields})["screen"] == "simple":
+                raise PeopleError("Their phone shows the simple screen, which has no Settings. Give them the full app first.")
+            django_req["is_staff"] = data["admin"]
         if "active" in data:
             if is_self:
                 raise PeopleError("You cannot remove yourself. Another admin can, or use the Baby Buddy admin pages.", 403)

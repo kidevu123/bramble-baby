@@ -72,6 +72,23 @@ People screen shows the same sentence: put `BABYBUDDY_HOME=/path/to/babybuddy` (
 `BABYBUDDY_USER`, `DJANGO_SETTINGS_MODULE`) in `/opt/bramble-server/data/env` and run the installer again. Until then
 roles and names still work for logins that already exist.
 
+### A forgotten password
+
+Bramble's logins are Baby Buddy's. From a phone that is still signed in, a person changes their own password in
+Settings → Household → People → their own row (the old one is not asked for), and an admin sets anyone's the same way.
+Make a second person an admin there (People → that person → Admin) so that one forgotten password is never a lockout.
+
+With nobody signed in who can do it, reset it on the server, as root where Baby Buddy runs (the paths are the usual
+ones; use your own if they differ):
+
+```
+cd /opt/babybuddy
+sudo -u www-data env DJANGO_SETTINGS_MODULE=babybuddy.settings.production .venv/bin/python manage.py changepassword <username>
+```
+
+It asks for the new password twice (at least 8 characters, not only digits). Phones already signed in stay signed in.
+A fresh Baby Buddy starts with the login `admin` / `admin`: change it before anyone else can reach the server.
+
 ### If notifications don't arrive
 
 Open Settings → Notifications → "Notification checks" on the phone. Each row is one link in the chain (HTTPS, installed

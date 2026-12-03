@@ -14,6 +14,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.81.0',
+    date: 'Dec 2',
+    items: [
+      'A second admin. In Settings › Household › People, an admin can open another person and turn on Admin. An admin can add and remove people and set anyone’s password, so if one of you forgets a password, the other resets it from their phone.',
+      'If you are the only admin, the People screen now says so. Only an admin can change this, and never for themselves.',
+      'Fixed: an admin who picked Grandma or Grandpa as their own role was put on the simple screen, with no way back to Settings. An admin now always has the full app.',
+    ],
+  },
+  {
     version: '1.80.0',
     date: 'Nov 30',
     // The preterm growth chart needs its table, which not every copy of the app has (science/fenton.ts).

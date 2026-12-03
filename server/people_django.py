@@ -13,10 +13,12 @@ Operations (`op`):
                            Create a regular Baby Buddy user (Baby Buddy's own convention: a user who can log
                            everything is `is_superuser=True`, `is_staff=False`; only staff can manage users)
                            and make sure its API token exists. The token never leaves Django.
-  update   caller, username, [first_name], [password], [is_active], [rotate_token]
+  update   caller, username, [first_name], [password], [is_active], [is_staff], [rotate_token]
                            Change a person. Staff may change anyone; a person may change their own name and
                            password; nobody can deactivate themselves. `rotate_token` with a password set by
                            someone else retires the person's API token (their old phone is signed out).
+                           `is_staff` makes a person an admin or takes it away: staff only, never for yourself
+                           (so the household always keeps the admin who is acting), and only for an active login.
 
 `caller` is the Baby Buddy user id the companion authenticated (via /api/profile). The rule that only a
 staff user manages people is enforced here as well as in the companion.
@@ -130,6 +132,14 @@ def op_update(req):
         if self_change:
             return _fail("not_allowed", "You cannot remove yourself. Ask another admin, or use the Baby Buddy admin pages.")
         changes["is_active"] = bool(req["is_active"])
+    if "is_staff" in req and req["is_staff"] is not None:
+        if not caller.is_staff:
+            return _fail("not_allowed", "Only an admin can make someone an admin.")
+        if self_change:
+            return _fail("not_allowed", "You cannot change your own admin rights. Another admin can.")
+        if bool(req["is_staff"]) and not (changes.get("is_active", target.is_active)):
+            return _fail("not_allowed", "Bring this person back before making them an admin.")
+        changes["is_staff"] = bool(req["is_staff"])
     password = req.get("password")
     if password is not None:
         if not isinstance(password, str) or not password or len(password) > PASSWORD_MAX:

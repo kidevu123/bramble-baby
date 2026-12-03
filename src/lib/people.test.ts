@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Person } from './api/companion'
 import { ApiError } from './api/client'
-import { capitalise, isUnavailableError, labelsFor, peopleErrorText, peopleSummary, personLabel, sortPeople, validateNewPerson, withTaggedLogins } from './people'
+import { capitalise, isUnavailableError, labelsFor, peopleErrorText, peopleSummary, personLabel, sortPeople, validateNewPerson, withTaggedLogins, loneAdminNote } from './people'
 
 const person = (over: Partial<Person>): Person => ({ username: 'x', role: null, name: '', user_id: null, active: true, staff: false, label: '', you: false, screen: 'full', simpleActions: ['bottle', 'diaper'], ...over })
 
@@ -69,5 +69,20 @@ describe('sorting', () => {
   it('puts you first, removed people last, and roles in household order', () => {
     const rows = sortPeople([person({ username: 'old', role: 'nanny', label: 'Nanny', active: false }), person({ username: 'mom', role: 'mom', label: 'Mom' }), person({ username: 'jo', role: 'other', label: 'Auntie Jo' }), person({ username: 'admin', role: 'dad', label: 'Dad', you: true }), person({ username: 'new', role: null, label: 'New' })])
     expect(rows.map((p) => p.username)).toEqual(['admin', 'mom', 'jo', 'new', 'old'])
+  })
+})
+
+describe('the only admin', () => {
+  const p = (staff: boolean, you = false, active = true) => ({ staff, you, active })
+  it('is told so while there is someone else to make an admin', () => {
+    expect(loneAdminNote([p(true, true), p(false)])).toMatch(/only admin/)
+    // Alone in the household there is nobody to give it to; with a second admin there is nothing to say.
+    expect(loneAdminNote([p(true, true)])).toBeNull()
+    expect(loneAdminNote([p(true, true), p(true)])).toBeNull()
+    // A removed admin does not count as the second one, and a removed person is nobody to give it to.
+    expect(loneAdminNote([p(true, true), p(true, false, false), p(false)])).toMatch(/only admin/)
+    expect(loneAdminNote([p(true, true), p(false, false, false)])).toBeNull()
+    // Someone who is not an admin is never told.
+    expect(loneAdminNote([p(false, true), p(true)])).toBeNull()
   })
 })

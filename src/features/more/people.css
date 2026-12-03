@@ -213,3 +213,9 @@
   font-size: var(--text-md, 16px);
   font-weight: 600;
 }
+
+/* The only admin: said once, in the warm ink, above the small print. */
+.people-lone-admin {
+  color: var(--orange-text);
+  font-weight: var(--w-label);
+}

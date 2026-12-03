@@ -102,3 +102,13 @@ export function sortPeople(people: Person[]): Person[] {
   const order = (p: Person) => (p.role ? ROLES.indexOf(p.role) : ROLES.length)
   return [...people].sort((a, b) => Number(b.you) - Number(a.you) || Number(b.active) - Number(a.active) || order(a) - order(b) || a.label.localeCompare(b.label))
 }
+
+/**
+ * The line an admin sees while they are the household's only one: a forgotten password is then a lockout nobody can
+ * undo from a phone. Null when there is a second active admin, or nobody else to make one.
+ */
+export function loneAdminNote(people: Pick<Person, 'active' | 'staff' | 'you'>[]): string | null {
+  const active = people.filter((p) => p.active)
+  if (active.filter((p) => p.staff).length !== 1 || !active.some((p) => p.you && p.staff) || active.length < 2) return null
+  return 'You are the only admin. If you forget your password, nobody can reset it from a phone: open someone you trust and turn on Admin.'
+}

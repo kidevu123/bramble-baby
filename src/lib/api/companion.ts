@@ -596,8 +596,9 @@ export const companion = {
     list: (fresh = false) => api<PeopleListing>(`${COMPANION}/people`, { query: fresh ? { fresh: 1 } : undefined }),
     /** Admin only. Creates the Baby Buddy login and its API token on the server; the password is used once there. */
     add: (body: { username: string; password: string; role: Role; name: string }) => api<Person>(`${COMPANION}/people`, { method: 'POST', body: JSON.stringify(body) }),
-    /** Role and name are Bramble's own; `password` goes to Baby Buddy; `active: false` removes, `true` brings back. */
-    update: (username: string, body: { role?: Role; name?: string; password?: string; active?: boolean; screen?: Screen; simpleActions?: SimpleAction[] }) =>
+    /** Role and name are Bramble's own; `password` goes to Baby Buddy; `active: false` removes, `true` brings back;
+     *  `admin` makes the person an admin or takes it away (an admin's choice, never about themselves). */
+    update: (username: string, body: { role?: Role; name?: string; password?: string; active?: boolean; admin?: boolean; screen?: Screen; simpleActions?: SimpleAction[] }) =>
       api<Person>(`${COMPANION}/people/${encodeURIComponent(username)}`, { method: 'PATCH', body: JSON.stringify(body) }),
     remove: (username: string) => api<Person>(`${COMPANION}/people/${encodeURIComponent(username)}`, { method: 'DELETE' }),
   },

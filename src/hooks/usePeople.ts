@@ -35,7 +35,7 @@ export function usePeople() {
   const refreshFresh = () => qc.fetchQuery({ queryKey: PEOPLE_KEY, queryFn: () => companion.people.list(true), staleTime: 0 }).catch(() => undefined)
 
   const add = useMutation({ mutationFn: (body: { username: string; password: string; role: Role; name: string }) => companion.people.add(body), onSuccess: put, onSettled: refresh })
-  const update = useMutation({ mutationFn: (v: { username: string; body: { role?: Role; name?: string; password?: string; active?: boolean; screen?: Screen; simpleActions?: SimpleAction[] } }) => companion.people.update(v.username, v.body), onSuccess: put, onSettled: refresh })
+  const update = useMutation({ mutationFn: (v: { username: string; body: { role?: Role; name?: string; password?: string; active?: boolean; admin?: boolean; screen?: Screen; simpleActions?: SimpleAction[] } }) => companion.people.update(v.username, v.body), onSuccess: put, onSettled: refresh })
   const remove = useMutation({ mutationFn: (username: string) => companion.people.remove(username), onSuccess: put, onSettled: refresh })
 
   return { listing: query.data, people, names, isLoading: query.isLoading, error: query.error, refetch: query.refetch, refreshFresh, add, update, remove }

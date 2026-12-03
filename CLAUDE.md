@@ -10,6 +10,11 @@ installing and deploying; `README.md` is the public front page (screenshots from
 - **Devices and accounts Bramble signs in to live under Settings › Integrations**: one entry in `useIntegrations` and one sheet in
   `IntegrationsSheet`, never a row of their own on the Settings page. Each reports a state (`off`, `on`, `attention`) so the one Settings
   row can say which needs a person.
+- **Who is an admin is Baby Buddy's `is_staff`, changed only through People's `admin`** (`People.change`, `people_django.py`): an admin's
+  choice, never about themselves, so the admin who is acting always remains. An admin always has the full app (`screen_of`): the simple
+  screen has no Settings. Never add a way for someone who is not an admin to reset another person's password: roles are self-chosen in
+  People, so it would make every login an admin. A forgotten password with no second admin is reset on the server
+  (`manage.py changepassword`, docs/SELF-HOSTING.md).
 - **Configuration lives in Settings.** Daily-use screens (log sheets, label sheet, Home) never carry their own
   settings panels or unit toggles. Settings is a grouped list of rows that open focused sheets (`MorePage.tsx`).
   When a daily-use screen needs one of those sheets, it renders the same shared sheet component nested in

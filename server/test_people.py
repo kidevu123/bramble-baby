@@ -309,6 +309,69 @@ class PeopleTest(unittest.TestCase):
         proc = self._script({"op": "update", "caller": self.users()["mom"]["id"], "username": "admin", "is_active": False})
         self.assertEqual((proc["ok"], proc["error"]), (False, "not_allowed"))
 
+    def test_an_admin_makes_a_second_admin_who_can_then_reset_a_forgotten_password(self):
+        self.add_mom()
+        mom_token = self.users()["mom"]["token"]
+        # Not an admin yet: Mom cannot touch the admin's password, nor make herself (or anyone) an admin.
+        self.assertEqual(self.call("PATCH", "/people/admin", {"password": "mom-tries-anyway-1"}, token=mom_token)[0], 403)
+        self.assertEqual(self.call("PATCH", "/people/mom", {"admin": True}, token=mom_token)[0], 403)
+        self.assertEqual(self.users()["mom"]["is_staff"], False)
+        # The admin cannot change their own rights (so the one acting always remains), and it is a yes or no.
+        status, body = self.call("PATCH", "/people/admin", {"admin": False})
+        self.assertEqual(status, 403)
+        self.assertIn("your own admin rights", body["detail"])
+        self.assertEqual(self.call("PATCH", "/people/mom", {"admin": "yes"})[0], 400)
+        self.assertEqual(self.users()["admin"]["is_staff"], True)
+        # Granted: Mom's phone stays signed in, she is listed as an admin and may manage people.
+        status, body = self.call("PATCH", "/people/mom", {"admin": True})
+        self.assertEqual((status, body["staff"]), (200, True))
+        self.assertEqual(self.users()["mom"]["is_staff"], True)
+        self.assertEqual(self.users()["mom"]["token"], mom_token)
+        status, listing = self.call("GET", "/people", token=mom_token)
+        self.assertEqual((status, listing["canManage"]), (200, True))
+        # The lost password: Mom sets a new one for the admin. The admin's old phone is signed out and the new password is theirs.
+        status, _ = self.call("PATCH", "/people/admin", {"password": "back-in-again-42"}, token=mom_token)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.users()["admin"]["password"], "back-in-again-42")
+        self.assertNotEqual(self.users()["admin"]["token"], ADMIN_TOKEN)
+        self.assertEqual(self.call("GET", "/people")[0], 401)
+        admin_token = self.users()["admin"]["token"]
+        # Taken away again by the other admin; Mom is back to her own row only.
+        status, body = self.call("PATCH", "/people/mom", {"admin": False}, token=admin_token)
+        self.assertEqual((status, body["staff"]), (200, False))
+        self.assertEqual(self.call("PATCH", "/people/admin", {"password": "not-any-more-77"}, token=mom_token)[0], 403)
+        # The Django script enforces it on its own, whatever the companion sends.
+        proc = self._script({"op": "update", "caller": self.users()["mom"]["id"], "username": "mom", "is_staff": True})
+        self.assertEqual((proc["ok"], proc["error"]), (False, "not_allowed"))
+        proc = self._script({"op": "update", "caller": self.users()["admin"]["id"], "username": "admin", "is_staff": False})
+        self.assertEqual((proc["ok"], proc["error"]), (False, "not_allowed"))
+
+    def test_an_admin_is_never_on_the_simple_screen(self):
+        # The admin calls himself Grandpa: the role's default screen is the simple one, but not for an admin.
+        status, body = self.call("PATCH", "/people/admin", {"role": "grandpa"})
+        self.assertEqual((status, body["role"], body["screen"]), (200, "grandpa", "full"))
+        me = next(p for p in self.call("GET", "/people")[1]["people"] if p["you"])
+        self.assertEqual(me["screen"], "full")
+        self.call("POST", "/people", {"username": "nana", "password": "garden-kettle-31", "role": "grandma", "name": "Nana"})
+        # Grandma starts on the simple screen, which has no Settings: she cannot be made an admin there.
+        status, body = self.call("PATCH", "/people/nana", {"admin": True})
+        self.assertEqual(status, 400)
+        self.assertIn("simple screen", body["detail"])
+        self.assertEqual(self.users()["nana"]["is_staff"], False)
+        # On the full app she can; and an admin is not put back on the simple screen while she is one.
+        self.assertEqual(self.call("PATCH", "/people/nana", {"screen": "full", "admin": True})[0], 200)
+        self.assertEqual(self.users()["nana"]["is_staff"], True)
+        status, body = self.call("PATCH", "/people/nana", {"screen": "simple"})
+        self.assertEqual(status, 400)
+        self.assertIn("admin rights", body["detail"])
+        self.assertEqual(self.call("PATCH", "/people/nana", {"screen": "simple", "admin": False})[0], 200)
+        self.assertEqual(self.users()["nana"]["is_staff"], False)
+        # A removed login is not made an admin.
+        self.call("PATCH", "/people/nana", {"screen": "full"})
+        self.call("DELETE", "/people/nana")
+        proc = self._script({"op": "update", "caller": self.users()["admin"]["id"], "username": "nana", "is_staff": True})
+        self.assertEqual((proc["ok"], proc["error"]), (False, "not_allowed"))
+
     def test_roles_and_names_are_bramble_data_and_the_timeline_label_follows_them(self):
         status, body = self.call("PATCH", "/people/admin", {"role": "dad"})
         self.assertEqual((status, body["role"], body["label"], body["you"]), (200, "dad", "Dad", True))
