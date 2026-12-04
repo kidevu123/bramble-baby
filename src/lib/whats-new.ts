@@ -14,6 +14,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.82.1',
+    date: 'Dec 4',
+    items: [
+      'Pouring premade bottles from two batches is simpler: there is no “Both batches” button any more. Each batch is its own button under Pour from, and you tap the ones to pour from. Both start picked; tap one to leave it out, tap it again to put it back.',
+    ],
+  },
+  {
     version: '1.82.0',
     date: 'Dec 3',
     items: [

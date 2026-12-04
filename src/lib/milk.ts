@@ -395,14 +395,33 @@ export function liveBatches(bags: MilkBag[], now: Date = new Date()): MilkBag[] 
 }
 
 /**
- * The batches that may fill one bottle together: every live batch, when there are two or more and they are all the
- * same strength (the last of yesterday's topping up a bottle of today's). Soonest to run out first, so the older
- * one is poured first. Batches of different strengths never share a bottle: none are offered together then.
+ * Whether two batches can be poured into one bottle: only when they are one strength (both fortified to the same
+ * calories, or both plain), as the last of yesterday's tops up a bottle of today's. Batches of different strengths
+ * never share a bottle: the calories logged for it would be a guess.
  */
-export function poolableBatches(batches: MilkBag[]): MilkBag[] {
-  if (batches.length < 2) return []
-  const strength = batches[0].kcal_per_oz ?? null
-  return batches.every((b) => (b.kcal_per_oz ?? null) === strength) ? batches : []
+export function sameStrength(a: MilkBag, b: MilkBag): boolean {
+  return (a.kcal_per_oz ?? null) === (b.kcal_per_oz ?? null)
+}
+
+/**
+ * The batches Make premade bottles opens on (`batches` as `liveBatches` gives them): the one it was opened from, else
+ * the one that runs out first with every other of its strength. The older is poured first, so while it holds enough
+ * nothing differs from pouring from it alone.
+ */
+export function batchesToStartOn(batches: MilkBag[], opened: number | null = null): number[] {
+  if (opened !== null && batches.some((b) => b.id === opened)) return [opened]
+  return batches.filter((b) => sameStrength(b, batches[0])).map((b) => b.id)
+}
+
+/**
+ * A tap on a batch under "Pour from": one that is in comes out (the last one stays: something has to be poured from),
+ * one that is out goes in beside those of its strength. Picked batches of another strength step out for it.
+ */
+export function tapBatch(picked: number[], id: number, batches: MilkBag[]): number[] {
+  if (picked.includes(id)) return picked.length > 1 ? picked.filter((x) => x !== id) : picked
+  const tapped = batches.find((b) => b.id === id)
+  if (!tapped) return picked
+  return [...picked.filter((x) => batches.some((b) => b.id === x && sameStrength(b, tapped))), id]
 }
 
 /**

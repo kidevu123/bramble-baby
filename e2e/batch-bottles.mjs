@@ -3,6 +3,7 @@
  * Stash › Make premade bottles opens on the batch when there is one ("Pour from"): nothing is added, each bottle has
  * the batch's strength and keeps exactly as long as the batch does, and what is poured comes out of the batch. The
  * batch's own sheet opens the same sheet ("Fill premade bottles from it"). A bottle undone goes back in the batch.
+ * With two batches of one strength their pills are picked together by a tap (no separate "both" choice).
  *   MOCK_BB=http://127.0.0.1:<bb-port> node e2e/batch-bottles.mjs <out-dir> <base-url> [light|dark]
  * Start from a fresh mock stack.
  */
@@ -88,16 +89,18 @@ check('the batch is there to pour from', mixedBatch?.kind === 'batch' && Math.ab
 await openStash()
 await block().getByRole('button', { name: 'Make premade bottles' }).click()
 await settle(800)
-const from = () => sheet().getByRole('radiogroup', { name: 'Pour from' })
-check('"Pour from" offers the batch and the bags, the batch chosen', (await from().getByRole('radio', { name: 'The batch · 368 mL' }).getAttribute('aria-checked')) === 'true' && (await from().getByRole('radio', { name: 'Bags' }).count()) === 1, squash(await from().innerText().catch(() => 'no group')))
+const from = () => sheet().getByRole('group', { name: 'Pour from' })
+const pill = (name) => from().getByRole('button', { name })
+const on = async (name) => (await pill(name).getAttribute('aria-pressed')) === 'true'
+check('"Pour from" offers the batch and the bags, the batch chosen', (await on('The batch · 368 mL')) && (await pill('Bags').count()) === 1 && !(await on('Bags')), squash(await from().innerText().catch(() => 'no group')))
 const note = async () => squash(await sheet().getByTestId('from-batch-note').innerText())
 check('it says nothing is added and the bottles keep as long as the batch', /^Already mixed, 24 kcal\/oz: nothing is added\. Each bottle keeps as long as the batch does, until .+\. Pouring does not start a new day\.$/.test(await note()), await note())
 check('no fortify choice, no mixing steps, no bag list', (await sheet().getByRole('tab', { name: /Fortified/ }).count()) === 0 && (await sheet().getByTestId('batch-steps').count()) === 0 && (await sheet().locator('.night-source').count()) === 0)
 // the bags are still one tap away, with their own choices
-await from().getByRole('radio', { name: 'Bags' }).click()
+await pill('Bags').click()
 await settle(300)
 check('Bags brings back the fortify choice and the bags to pour from', (await sheet().getByRole('tab', { name: 'Fortified · 24' }).count()) === 1 && (await sheet().locator('.night-source').count()) === 1 && (await sheet().getByTestId('from-batch-note').count()) === 0)
-await from().getByRole('radio', { name: 'The batch · 368 mL' }).click()
+await pill('The batch · 368 mL').click()
 await settle(300)
 const size = sheet().getByRole('spinbutton', { name: 'Each bottle in mL' })
 await size.fill('74')
@@ -150,7 +153,7 @@ check('its history lists the four pours', uses.length === 4 && uses.every((u) =>
 check('undo of the batch is not offered while bottles hold its milk', (await sheet().getByRole('button', { name: 'Undo this batch' }).count()) === 0)
 await sheet().getByTestId('batch-to-bottles').click()
 await settle(800)
-check('"Fill premade bottles from it" opens Make premade bottles on that batch', (await sheet().getByRole('heading', { name: 'Make premade bottles' }).count()) === 1 && (await from().getByRole('radio', { name: 'The batch · 72 mL' }).getAttribute('aria-checked')) === 'true')
+check('"Fill premade bottles from it" opens Make premade bottles on that batch', (await sheet().getByRole('heading', { name: 'Make premade bottles' }).count()) === 1 && (await on('The batch · 72 mL')))
 await sheet().getByRole('spinbutton', { name: 'Each bottle in mL' }).fill('72')
 await settle(300)
 check('the one free spot takes the rest', (await rows()).length === 1 && /^5 Spot 5 · 72 mL from the batch/.test((await rows())[0]), JSON.stringify(await rows()))
@@ -186,8 +189,21 @@ const newer = (await companion('POST', '/milk/batch', { child: child.id, takes: 
 await openStash()
 await block().getByRole('button', { name: 'Make premade bottles' }).click()
 await settle(800)
-const both = from().getByRole('radio', { name: 'Both batches · 279 mL' })
-check('with two batches of one strength, "Both batches" is offered and chosen, each batch still on its own', (await both.getAttribute('aria-checked')) === 'true' && (await from().getByRole('radio', { name: `Batch ${older.code} · 74 mL` }).count()) === 1 && (await from().getByRole('radio', { name: `Batch ${newer.code} · 205 mL` }).count()) === 1, squash(await from().innerText().catch(() => 'no group')))
+const oldPill = `Batch ${older.code} · 74 mL`
+const newPill = `Batch ${newer.code} · 205 mL`
+const hint = async () => squash(await sheet().locator('.field-group:has(> .pill-choice[role=group]) > .field-group-hint').innerText().catch(() => ''))
+check('with two batches of one strength, both are picked and there is no third "Both batches" pill', (await on(oldPill)) && (await on(newPill)) && (await from().getByRole('button', { name: /^Batch / }).count()) === 2 && (await from().getByRole('button', { name: /Both|All/ }).count()) === 0 && !(await on('Bags')), squash(await from().innerText().catch(() => 'no group')))
+check('the hint says what is picked together', (await hint()) === '279 mL together. Tap a batch to leave it out.', await hint())
+// a tap takes one out, another puts it back; the last one stays
+await pill(oldPill).click()
+await settle(300)
+check('a tap on a picked batch leaves it out: the newer alone', !(await on(oldPill)) && (await on(newPill)) && /Each bottle keeps as long as the batch does/.test(await note()) && (await hint()) === 'Tap another batch to pour from both.', `${await note()} | ${await hint()}`)
+await pill(newPill).click()
+await settle(300)
+check('the last picked batch stays picked', (await on(newPill)) && !(await on(oldPill)))
+await pill(oldPill).click()
+await settle(300)
+check('a tap on the other batch picks both again', (await on(oldPill)) && (await on(newPill)))
 check('it says which batch runs out first and that it is poured first', new RegExp(`^Already mixed, 24 kcal/oz: nothing is added\\. Batch ${older.code} runs out first \\(.+\\), so it is poured first\\. A bottle with any of its milk keeps only until then; each bottle says until when\\. Pouring does not start a new day\\.$`).test(await note()), await note())
 await size.fill('85')
 await sheet().getByRole('radiogroup', { name: 'How many' }).getByRole('radio', { name: '3', exact: true }).click()

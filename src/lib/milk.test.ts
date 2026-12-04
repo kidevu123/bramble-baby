@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MilkBag } from './api/companion'
-import { batchAfter, evenSplit, liveBatches, poolableBatches, pumpsNotInStash, batchStrength, isBatch, isMadeAhead, planBatch, lateFeedNote, pastTheirTime, freeSpots, nightBottleSources, planNightBottles, stashItemName, bagAmountIn, bagStamp, sectionPreview, stashSections, bagLeft, bagState, bagVolume, describeUse, expectedExpiry, formatMl, formatTimeLeft, giveBackCopy, intakeProblem, isPartlyUsed, placeNote, newClientKey, nextIntakeDraft, parseQrPayload, planTakes, planUse, pumpedWhen, qrPayload, stashHint, stashOrder, summarizeStash, takesCopy, toMl, takeCopy, windowLabel, type IntakeDraft } from './milk'
+import { batchAfter, evenSplit, batchesToStartOn, liveBatches, sameStrength, tapBatch, pumpsNotInStash, batchStrength, isBatch, isMadeAhead, planBatch, lateFeedNote, pastTheirTime, freeSpots, nightBottleSources, planNightBottles, stashItemName, bagAmountIn, bagStamp, sectionPreview, stashSections, bagLeft, bagState, bagVolume, describeUse, expectedExpiry, formatMl, formatTimeLeft, giveBackCopy, intakeProblem, isPartlyUsed, placeNote, newClientKey, nextIntakeDraft, parseQrPayload, planTakes, planUse, pumpedWhen, qrPayload, stashHint, stashOrder, summarizeStash, takesCopy, toMl, takeCopy, windowLabel, type IntakeDraft } from './milk'
 
 const now = new Date('2026-09-30T12:00:00Z')
 const bag = (over: Partial<MilkBag>): MilkBag => ({
@@ -411,15 +411,33 @@ describe('a batch mixed ahead in one container', () => {
     expect(plan.every((p) => p.takes.length === 1 && p.takes[0].bag.id === 7)).toBe(true)
   })
 
-  it('offers batches together only when they are all one strength, the one that runs out first leading', () => {
+  it('picks batches together by a tap, only those of one strength, the one that runs out first leading', () => {
     const old = batch(1, 47, { expires_at: '2026-10-01T06:00:00+00:00', kcal_per_oz: 24 })
     const fresh = batch(2, 328, { expires_at: '2026-10-01T22:00:00+00:00', kcal_per_oz: 24 })
+    const weaker = batch(3, 100, { expires_at: '2026-10-01T23:00:00+00:00', kcal_per_oz: 22 })
+    const plain = batch(4, 100, { expires_at: '2026-10-01T23:30:00+00:00', kcal_per_oz: null })
     const live = liveBatches([fresh, old], now)
-    expect(poolableBatches(live).map((x) => x.id)).toEqual([1, 2])
-    expect(poolableBatches([old])).toEqual([])
-    expect(poolableBatches([old, batch(3, 100, { kcal_per_oz: 22 })])).toEqual([])
-    expect(poolableBatches([old, batch(4, 100, { kcal_per_oz: null })])).toEqual([])
-    expect(poolableBatches([batch(5, 100, { kcal_per_oz: null }), batch(6, 100, { kcal_per_oz: null })])).toHaveLength(2)
+    expect(live.map((x) => x.id)).toEqual([1, 2])
+    expect(sameStrength(old, fresh)).toBe(true)
+    expect(sameStrength(old, weaker)).toBe(false)
+    expect(sameStrength(old, plain)).toBe(false)
+    expect(sameStrength(plain, batch(5, 100, { kcal_per_oz: null }))).toBe(true)
+    // Opens on every batch of the first one's strength; from one batch's own sheet, on that batch.
+    expect(batchesToStartOn(live)).toEqual([1, 2])
+    expect(batchesToStartOn([old, fresh, weaker])).toEqual([1, 2])
+    expect(batchesToStartOn([weaker, old, fresh])).toEqual([3])
+    expect(batchesToStartOn(live, 2)).toEqual([2])
+    expect(batchesToStartOn(live, 99)).toEqual([1, 2])
+    expect(batchesToStartOn([])).toEqual([])
+    // A tap takes one out or puts it in; the last one stays; another strength replaces what was picked.
+    const three = [old, fresh, weaker]
+    expect(tapBatch([1, 2], 1, three)).toEqual([2])
+    expect(tapBatch([2], 2, three)).toEqual([2])
+    expect(tapBatch([2], 1, three)).toEqual([2, 1])
+    expect(tapBatch([], 1, three)).toEqual([1])
+    expect(tapBatch([1, 2], 3, three)).toEqual([3])
+    expect(tapBatch([3], 1, three)).toEqual([1])
+    expect(tapBatch([1], 99, three)).toEqual([1])
     // 2026-12-03, the owner's evening: four bottles of 85 mL from 47 mL of yesterday's batch and 328 mL of today's.
     const plan = planNightBottles(live, 85, 4, [1, 2, 3, 4])
     expect(plan.map((p) => p.takes.map((t) => [t.bag.id, t.ml]))).toEqual([[[1, 47], [2, 38]], [[2, 85]], [[2, 85]], [[2, 85]]])

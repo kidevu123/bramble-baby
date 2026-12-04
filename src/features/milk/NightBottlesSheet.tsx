@@ -1,14 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../components/ui/Button'
-import { FieldGroup, PillChoice } from '../../components/ui/Field'
+import { FieldGroup, PillChoice, PillToggles } from '../../components/ui/Field'
 import { Segmented } from '../../components/ui/Segmented'
 import { Sheet } from '../../components/ui/Sheet'
 import { useInvalidateMilk, useMilkWindows } from '../../hooks/useMilk'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag } from '../../lib/api/companion'
 import type { Id } from '../../lib/api/types'
-import { bagStamp, batchAfter, batchStrength, evenSplit, expectedExpiry, formatMl, freeSpots, liveBatches, newClientKey, NIGHT_SPOTS, nightBottleSources, planNightBottles, poolableBatches, toMl } from '../../lib/milk'
+import { bagStamp, batchAfter, batchesToStartOn, batchStrength, evenSplit, expectedExpiry, formatMl, freeSpots, liveBatches, newClientKey, NIGHT_SPOTS, nightBottleSources, planNightBottles, sameStrength, tapBatch, toMl } from '../../lib/milk'
 import { parseDate } from '../../lib/time'
 import { convertVolume, volumeLabel, type VolumeUnit } from '../../lib/units'
 import { RecipeFold } from './Recipe'
@@ -25,8 +25,8 @@ import './milk.css'
  * With a batch mixed ahead in the stash, the bottles are poured from it instead (the family mixes one batch and
  * splits it): nothing is added, and each bottle has the batch's strength and keeps exactly as long as the batch
  * does, since pouring is not mixing again. A bottle never takes a batch and bags together. Two batches of the same
- * strength can be poured from together (the last of one tops up a bottle of the next): the older one goes first, and
- * a bottle with milk from both keeps only as long as the older.
+ * strength can be poured from together (the last of one tops up a bottle of the next): their pills are picked
+ * together by a tap, the older one goes first, and a bottle with milk from both keeps only as long as the older.
  */
 export function NightBottlesSheet({ open, child, bags, unit, now, typical, fortify = null, fromBatch = null, onClose }: { open: boolean; child: Id; bags: MilkBag[]; unit: VolumeUnit; now: Date; /** A usual bottle in the phone unit (recent breast-milk bottles), for the size field. */ typical: number | null; /** The household's fortification (Settings › Calories & fortifying): offered, and on by default. */ fortify?: FortifySettings | null; /** Opened from a batch's own sheet: that batch is what the bottles are poured from. */ fromBatch?: Id | null; onClose: () => void }) {
   const invalidate = useInvalidateMilk()
@@ -34,11 +34,10 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
   const spots = useMemo(() => freeSpots(bags), [bags])
   const all = useMemo(() => nightBottleSources(bags, now), [bags, now])
   const batches = useMemo(() => liveBatches(bags, now), [bags, now])
-  const pool = useMemo(() => poolableBatches(batches), [batches])
-  // What the bottles are poured from: the bags, one batch, or every batch together (`all`, when they are one
-  // strength). A batch there is the likelier one (it was mixed to be poured), so the sheet opens on the batches; the
-  // pills switch.
-  const [from, setFrom] = useState<'bags' | 'all' | Id>('bags')
+  // What the bottles are poured from: the batches picked (a tap on a batch's pill puts it in or takes it out; only
+  // batches of one strength are in together), or the bags when none is. A batch there is the likelier one (it was
+  // mixed to be poured), so the sheet opens on the batches.
+  const [picked, setPicked] = useState<Id[]>([])
   const frozen = bags.some((b) => b.status === 'stored' && b.location === 'freezer')
   const [sizeText, setSizeText] = useState('')
   const [count, setCount] = useState(1)
@@ -53,12 +52,9 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
     if (!open) return
     const size = typical && typical > 0 ? typical : unit === 'oz' ? 2 : 60
     setSizeText(String(size))
-    const opened = fromBatch !== null ? batches.find((b) => b.id === fromBatch) : undefined
-    // Opened from one batch's own sheet: that batch. Otherwise every batch together when they can share a bottle
-    // (the older is poured first, so with enough in it nothing changes), else the one that runs out first.
-    const start: 'bags' | 'all' | Id = opened ? opened.id : pool.length ? 'all' : batches.length ? batches[0].id : 'bags'
-    setFrom(start)
-    const total = (start === 'bags' ? all : start === 'all' ? pool : batches.filter((b) => b.id === start)).reduce((s, b) => s + b.remaining_ml, 0)
+    const start = batchesToStartOn(batches, fromBatch)
+    setPicked(start)
+    const total = (start.length ? batches.filter((b) => start.includes(b.id)) : all).reduce((s, b) => s + b.remaining_ml, 0)
     setCount(Math.max(1, Math.min(spots.length, Math.floor(total / Math.max(1, toMl(size, unit))) || 1)))
     setLeft(new Set())
     setFortified(fortify ? 'fortified' : 'plain')
@@ -68,21 +64,32 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The batches the bottles are poured from, the one to run out first leading; null when they are poured from bags
-   *  (or the batch picked has gone). */
-  const fromBatches: MilkBag[] | null = from === 'bags' ? null : from === 'all' ? (pool.length ? pool : null) : batches.filter((b) => b.id === from).slice(0, 1)
-  const batchSources = fromBatches && fromBatches.length ? fromBatches : null
+   *  (or the batches picked have gone). */
+  const fromBatches = batches.filter((b) => picked.includes(b.id))
+  const batchSources = fromBatches.length ? fromBatches : null
   /** One of them, for what they all share (the strength). */
   const batchSource = batchSources ? batchSources[0] : null
   const several = (batchSources?.length ?? 0) > 1
   const sources = batchSources ?? all.filter((b) => !left.has(b.id))
   const sizeMl = toMl(Number(sizeText) || 0, unit)
   const pickFrom = (value: string) => {
-    const next: 'bags' | 'all' | Id = value === 'bags' || value === 'all' ? value : Number(value)
-    setFrom(next)
-    // As many bottles as the new source fills, up to the free spots.
-    const total = (next === 'bags' ? all : next === 'all' ? pool : batches.filter((b) => b.id === next)).reduce((s, b) => s + b.remaining_ml, 0)
+    const next = value === 'bags' ? [] : tapBatch(picked, Number(value), batches)
+    setPicked(next)
+    // As many bottles as what is now picked fills, up to the free spots.
+    const total = (next.length ? batches.filter((b) => next.includes(b.id)) : all).reduce((s, b) => s + b.remaining_ml, 0)
     setCount(Math.max(1, Math.min(spots.length, Math.floor(total / Math.max(1, sizeMl)) || 1)))
   }
+  /** Under "Pour from" with more than one batch: what a tap does, and what is picked together. */
+  const fromHint =
+    batches.length < 2
+      ? undefined
+      : several
+        ? `${formatMl(batchSources!.reduce((s, b) => s + b.remaining_ml, 0), unit)} together. Tap a batch to leave it out.`
+        : batchSource && batches.some((b) => b.id !== batchSource.id && sameStrength(b, batchSource))
+          ? 'Tap another batch to pour from both.'
+          : batches.some((b) => !sameStrength(b, batches[0]))
+            ? 'Batches of different strengths are not poured into one bottle.'
+            : undefined
   const plan = sizeMl > 0 ? planNightBottles(sources, sizeMl, count, spots) : []
   const holds = sources.reduce((s, b) => s + b.remaining_ml, 0)
   // Poured from a batch (or several): what these bottles take out and what stays, kept in view above the button
@@ -179,13 +186,12 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
             <ValueField label="Each bottle" unit={volumeLabel(unit)} name={`Each bottle in ${volumeLabel(unit)}`} type="number" inputMode="decimal" min={0} step={unit === 'oz' ? 0.5 : 5} value={sizeText} onChange={(e) => setSizeText(e.target.value)} />
           </div>
           {batches.length ? (
-            <FieldGroup title="Pour from">
-              <PillChoice
+            <FieldGroup title="Pour from" hint={fromHint}>
+              <PillToggles
                 tone="orange"
-                value={several ? 'all' : batchSource ? String(batchSource.id) : 'bags'}
-                onChange={pickFrom}
+                values={batchSources ? batchSources.map((b) => String(b.id)) : ['bags']}
+                onToggle={pickFrom}
                 options={[
-                  ...(pool.length ? [{ value: 'all', label: `${pool.length === 2 ? 'Both batches' : `All ${pool.length} batches`} · ${formatMl(pool.reduce((s, b) => s + b.remaining_ml, 0), unit)}` }] : []),
                   ...batches.map((b) => ({ value: String(b.id), label: `${batches.length === 1 ? 'The batch' : `Batch ${b.code}`} · ${formatMl(b.remaining_ml, unit)}` })),
                   ...(all.length ? [{ value: 'bags', label: 'Bags' }] : []),
                 ]}
