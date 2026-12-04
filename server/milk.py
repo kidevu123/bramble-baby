@@ -685,10 +685,12 @@ class MilkStore:
         fresh = self.get(bag_id)
         self.sync_reminders(fresh)  # type: ignore[arg-type]
         if "mixed_at" in updates and bag.get("kind") == "batch":
-            # The bottles poured from it were mixed when it was: they follow its corrected mixing time.
-            mixed = self.parse_iso(updates["mixed_at"])
+            # The bottles poured from it were mixed when it was: they follow its corrected mixing time (a bottle
+            # filled from two batches goes by the older of the two).
             for row in self.store.q("SELECT DISTINCT b.id FROM milk_uses u JOIN milk_bags b ON b.id=u.into_bag WHERE u.bag=? AND u.kind='combined' AND b.status='stored' AND b.mixed_at IS NOT NULL", (bag_id,)):
                 bottle = self.get(row["id"])
+                times = self.store.q("SELECT s.mixed_at FROM milk_uses u JOIN milk_bags s ON s.id=u.bag WHERE u.into_bag=? AND u.kind='combined' AND s.kind='batch' AND s.mixed_at IS NOT NULL", (row["id"],))
+                mixed = min(self.parse_iso(t["mixed_at"]) for t in times)
                 until = min(self._milk_keeps(bottle, windows), mixed + FORTIFIED_WINDOW)  # type: ignore[arg-type]
                 self.store.x("UPDATE milk_bags SET mixed_at=?, expires_at=? WHERE id=?", (_iso(mixed), _iso(until), row["id"]))
                 self.sync_reminders(self.get(row["id"]))  # type: ignore[arg-type]
@@ -998,18 +1000,22 @@ class MilkStore:
                     need[bag_id] = round(need.get(bag_id, 0.0) + amount, 2)
             self._check_sources(child, need, now, "A premade bottle cannot be poured into another bottle.", batch_ok=True)
             # A bottle poured from a batch is that batch's milk as it stands: already mixed, so nothing is added and
-            # nothing else goes in with it (a plain bag would thin it; another batch has its own strength and clock).
-            poured: list[dict | None] = []
+            # no bag goes in with it (plain milk would thin it). Several batches may fill one bottle when they are the
+            # same strength (the last of one topped up from the next): the bottle then goes by the older one's clock.
+            poured: list[list[dict]] = []
             for spot, parsed, _, _, _, _ in todo:
                 batches = [b for b in (self.get(bag_id) for bag_id, _ in parsed) if b and b.get("kind") == "batch"]
-                if batches and len(parsed) > 1:
-                    raise MilkError(f"The bottle for spot {spot} is poured from a batch, so it takes from that batch only: the batch is already mixed.")
-                poured.append(batches[0] if batches else None)
-            for (spot, parsed, key, location, kcal, added), batch in zip(todo, poured):
-                if batch:
-                    # The batch's strength and its mixing time go with the milk: pouring does not start a new day.
-                    kcal, added = batch.get("kcal_per_oz"), 0.0
-                made.append(self._pour_ahead(child, parsed, key, kcal, added, user_id, windows, now, "bottle", spot, f"The bottle for spot {spot} has no milk in it.", mixed_from=batch))
+                if batches and len(batches) != len(parsed):
+                    raise MilkError(f"The bottle for spot {spot} is poured from a batch, so it takes from batches only: a bag of plain milk would thin what is already mixed.")
+                if len({b.get("kcal_per_oz") for b in batches}) > 1:
+                    names = " and ".join(f"{b['code']} ({_kcal_text(b['kcal_per_oz']) + ' kcal/oz' if b.get('kcal_per_oz') else 'plain milk'})" for b in batches)
+                    raise MilkError(f"The bottle for spot {spot} would mix batches of different strengths: {names}. Pour each into its own bottles.")
+                poured.append(batches)
+            for (spot, parsed, key, location, kcal, added), batches in zip(todo, poured):
+                if batches:
+                    # The batches' strength and mixing time go with the milk: pouring does not start a new day.
+                    kcal, added = batches[0].get("kcal_per_oz"), 0.0
+                made.append(self._pour_ahead(child, parsed, key, kcal, added, user_id, windows, now, "bottle", spot, f"The bottle for spot {spot} has no milk in it.", mixed_from=batches or None))
             return made
 
     def _check_sources(self, child: int, need: dict[int, float], now: datetime, made_ahead: str, batch_ok: bool = False) -> None:
@@ -1034,11 +1040,11 @@ class MilkStore:
             if amount > bag["remaining_ml"] + OVER_TOLERANCE_ML:
                 raise MilkError(f"Only {describe_ml(bag['remaining_ml'])} is left in {item_name(bag, capital=False)}.")
 
-    def _pour_ahead(self, child: int, parsed: list[tuple[int, float]], key: str | None, kcal: float | None, added: float, user_id: int | None, windows: dict | None, now: datetime, kind: str, spot: int | None, empty: str, mixed_from: dict | None = None) -> dict:
+    def _pour_ahead(self, child: int, parsed: list[tuple[int, float]], key: str | None, kcal: float | None, added: float, user_id: int | None, windows: dict | None, now: datetime, kind: str, spot: int | None, empty: str, mixed_from: list[dict] | None = None) -> dict:
         """One premade bottle or one batch, poured from checked bags inside the caller's transaction: the milk leaves
         the bags as `combined` uses (`into_bag` the new item), which is dated from its oldest milk and earliest thaw,
-        and from now when formula goes in. `mixed_from` is the batch a bottle is poured from: it was mixed then, so the
-        bottle keeps the batch's mixing time and never outlives the batch."""
+        and from now when formula goes in. `mixed_from` is the batch (or batches) a bottle is poured from: it was mixed
+        then, so the bottle keeps the mixing time of the oldest of them and never outlives any of them."""
         sources = [(self.get(bag_id), amount) for bag_id, amount in parsed]
         pours = [(bag, round(min(amount, bag["remaining_ml"]), 2)) for bag, amount in sources if bag]  # type: ignore[index]
         pours = [(bag, ml) for bag, ml in pours if ml > 0]
@@ -1061,7 +1067,8 @@ class MilkStore:
         if kcal is not None:
             # Fortified: a day from mixing, never longer than its milk keeps. Poured from a batch, it was mixed when
             # the batch was.
-            mixed_at = self.parse_iso(mixed_from["mixed_at"]) if mixed_from and mixed_from.get("mixed_at") else now
+            mixed_times = [self.parse_iso(b["mixed_at"]) for b in (mixed_from or []) if b.get("mixed_at")]
+            mixed_at = min(mixed_times) if mixed_times else now
             expires = min(expires, mixed_at + FORTIFIED_WINDOW)
         code = self._fresh_code()
         notes = "From " + ", ".join(f"{describe_ml(ml)} of {item_name(bag, capital=False)}" for bag, ml in pours)

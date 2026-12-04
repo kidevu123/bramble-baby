@@ -395,6 +395,17 @@ export function liveBatches(bags: MilkBag[], now: Date = new Date()): MilkBag[] 
 }
 
 /**
+ * The batches that may fill one bottle together: every live batch, when there are two or more and they are all the
+ * same strength (the last of yesterday's topping up a bottle of today's). Soonest to run out first, so the older
+ * one is poured first. Batches of different strengths never share a bottle: none are offered together then.
+ */
+export function poolableBatches(batches: MilkBag[]): MilkBag[] {
+  if (batches.length < 2) return []
+  const strength = batches[0].kcal_per_oz ?? null
+  return batches.every((b) => (b.kcal_per_oz ?? null) === strength) ? batches : []
+}
+
+/**
  * The bottle size (the phone's unit) at which `count` bottles finish what a batch holds. Rounded up a hair (a tenth
  * of a millilitre, a hundredth of an ounce), so the last bottle takes what is left instead of a sip staying behind.
  */

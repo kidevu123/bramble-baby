@@ -2410,7 +2410,7 @@ class ServerTest(unittest.TestCase):
         # nothing else goes in with a batch's milk, more than it holds is refused, and a batch is not poured into a batch
         status, body = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 3, "takes": [{"bag": batch["id"], "amount_ml": 40}, {"bag": b["id"], "amount_ml": 20}]}]})
         self.assertEqual(status, 400)
-        self.assertIn("that batch only", body["detail"])
+        self.assertIn("takes from batches only", body["detail"])
         status, body = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 3, "takes": [{"bag": batch["id"], "amount_ml": 400}]}]})
         self.assertEqual(status, 400)
         self.assertIn(f"left in batch {batch['code']}", body["detail"])
@@ -2435,6 +2435,58 @@ class ServerTest(unittest.TestCase):
         # a feed takes the bottle whole, as any premade bottle
         self.assertEqual(self.call("PUT", "/milk/feeding/9960", {"takes": [{"bag": made[0]["id"], "amount_ml": 74}]})[0], 200)
         self.assertEqual(self.call("GET", f"/milk/{made[0]['id']}")[1]["status"], "used")
+
+    def test_a_bottle_is_filled_from_two_batches_of_one_strength_and_goes_by_the_older(self):
+        """2026-12-03: 47 mL left of yesterday's batch and 328 mL of today's, four bottles of 85 wanted. The last of the
+        old batch tops up a bottle of the new one: same strength, and that bottle goes by the older batch's clock."""
+        now = datetime.now(timezone.utc)
+        pumped = (now - timedelta(hours=30)).isoformat(timespec="seconds")
+        a, b = self._bag(60, pumped_at=pumped), self._bag(340, pumped_at=pumped)
+        old = self.call("POST", "/milk/batch", {"child": 1, "takes": [{"bag": a["id"], "amount_ml": 46}], "kcal_per_oz": 24, "added_ml": 1})[1]
+        new = self.call("POST", "/milk/batch", {"child": 1, "takes": [{"bag": b["id"], "amount_ml": 320}], "kcal_per_oz": 24, "added_ml": 8})[1]
+        old = self.call("PATCH", f"/milk/{old['id']}", {"mixed_at": (now - timedelta(hours=20)).isoformat(timespec="seconds")})[1]
+        new = self.call("PATCH", f"/milk/{new['id']}", {"mixed_at": (now - timedelta(hours=2)).isoformat(timespec="seconds")})[1]
+        self.assertLess(old["expires_at"], new["expires_at"])
+        # spot 1: the 47 mL of the old batch and 38 of the new; spot 2: 85 of the new alone
+        status, made = self.call(
+            "POST",
+            "/milk/bottles",
+            {"child": 1, "bottles": [
+                {"spot": 1, "takes": [{"bag": old["id"], "amount_ml": 47}, {"bag": new["id"], "amount_ml": 38}], "kcal_per_oz": 30, "added_ml": 9},
+                {"spot": 2, "takes": [{"bag": new["id"], "amount_ml": 85}]},
+            ]},
+        )
+        self.assertEqual(status, 201)
+        mixed, alone = made
+        # nothing is added and the strength is the batches' own, whatever the request named
+        self.assertEqual((mixed["volume_ml"], mixed["kcal_per_oz"], alone["volume_ml"], alone["kcal_per_oz"]), (85, 24, 85, 24))
+        # the topped-up bottle goes by the older batch; the other by the newer one
+        self.assertEqual((mixed["mixed_at"], mixed["expires_at"]), (old["mixed_at"], old["expires_at"]))
+        self.assertEqual((alone["mixed_at"], alone["expires_at"]), (new["mixed_at"], new["expires_at"]))
+        self.assertIn(f"of batch {old['code']}", mixed["notes"])
+        self.assertIn(f"of batch {new['code']}", mixed["notes"])
+        gone, left = self.call("GET", f"/milk/{old['id']}")[1], self.call("GET", f"/milk/{new['id']}")[1]
+        self.assertEqual((gone["status"], gone["remaining_ml"], left["remaining_ml"]), ("used", 0, 205))
+        # the newer batch's mixing time corrected: its own bottle follows, the topped-up one stays on the older batch
+        moved = self.call("PATCH", f"/milk/{new['id']}", {"mixed_at": (now - timedelta(hours=1)).isoformat(timespec="seconds")})[1]
+        self.assertEqual(self.call("GET", f"/milk/{alone['id']}")[1]["expires_at"], moved["expires_at"])
+        still = self.call("GET", f"/milk/{mixed['id']}")[1]
+        self.assertEqual((still["mixed_at"], still["expires_at"]), (old["mixed_at"], old["expires_at"]))
+        # undone, each batch has its own milk back
+        self.assertEqual(self.call("POST", f"/milk/{mixed['id']}/unmake", {})[0], 200)
+        back = self.call("GET", f"/milk/{old['id']}")[1]
+        self.assertEqual((back["status"], back["remaining_ml"], self.call("GET", f"/milk/{new['id']}")[1]["remaining_ml"]), ("stored", 47, 243))
+        # batches of different strengths never share a bottle, and a plain bag never goes in with a batch
+        c = self._bag(100, pumped_at=pumped)
+        plain = self.call("POST", "/milk/batch", {"child": 1, "takes": [{"bag": c["id"], "amount_ml": 80}]})[1]
+        status, body = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 3, "takes": [{"bag": new["id"], "amount_ml": 40}, {"bag": plain["id"], "amount_ml": 40}]}]})
+        self.assertEqual(status, 400)
+        self.assertIn("different strengths", body["detail"])
+        self.assertIn("plain milk", body["detail"])
+        status, body = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 3, "takes": [{"bag": new["id"], "amount_ml": 40}, {"bag": c["id"], "amount_ml": 10}]}]})
+        self.assertEqual(status, 400)
+        self.assertIn("takes from batches only", body["detail"])
+        self.assertEqual(self.call("GET", f"/milk/{new['id']}")[1]["remaining_ml"], 243)
 
     def test_the_last_of_a_batch_poured_into_bottles_empties_it_and_a_plain_batch_pours_plain_bottles(self):
         bag = self._bag(150)

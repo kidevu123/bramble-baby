@@ -14,6 +14,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.82.0',
+    date: 'Dec 3',
+    items: [
+      'Premade bottles can be poured from two batches at once. When the batches are the same strength, Make premade bottles offers “Both batches”: the older one is poured first, and the last of it is topped up from the newer one.',
+      'A bottle with milk from both keeps only as long as the older batch; each bottle says until when before you make it.',
+      'Batches of different strengths still go into their own bottles, and a bag of plain milk never goes in with a batch.',
+    ],
+  },
+  {
     version: '1.81.0',
     date: 'Dec 2',
     items: [

@@ -176,6 +176,38 @@ check('and shows again on the Stash tab', (await row().count()) === 1 && /^74 mL
 check('no overflow on the Stash tab', !(await overflow()))
 await shot('after', true)
 
+// ---- two batches of one strength: the last of the older tops up a bottle of the newer
+// Free the spots, then a second batch: 205 mL at 24 kcal/oz, mixed after the first (so the first runs out sooner).
+for (const b of (await stash()).filter((x) => x.kind === 'bottle' && x.status === 'stored')) await companion('PATCH', `/milk/${b.id}`, { status: 'discarded' })
+const extra = (await companion('POST', '/milk', { child: child.id, pumped_at: new Date(Date.now() - 3 * HOUR).toISOString(), volume_ml: 220, location: 'fridge', client_key: `bb-c-${Date.now()}` })).body
+const older = (await stash()).find((b) => b.kind === 'batch' && b.status === 'stored')
+await companion('PATCH', `/milk/${older.id}`, { mixed_at: new Date(Date.now() - 5 * HOUR).toISOString() })
+const newer = (await companion('POST', '/milk/batch', { child: child.id, takes: [{ bag: extra.id, amount_ml: 200 }], kcal_per_oz: 24, added_ml: 5, client_key: `bb-batch2-${Date.now()}` })).body
+await openStash()
+await block().getByRole('button', { name: 'Make premade bottles' }).click()
+await settle(800)
+const both = from().getByRole('radio', { name: 'Both batches · 279 mL' })
+check('with two batches of one strength, "Both batches" is offered and chosen, each batch still on its own', (await both.getAttribute('aria-checked')) === 'true' && (await from().getByRole('radio', { name: `Batch ${older.code} · 74 mL` }).count()) === 1 && (await from().getByRole('radio', { name: `Batch ${newer.code} · 205 mL` }).count()) === 1, squash(await from().innerText().catch(() => 'no group')))
+check('it says which batch runs out first and that it is poured first', new RegExp(`^Already mixed, 24 kcal/oz: nothing is added\\. Batch ${older.code} runs out first \\(.+\\), so it is poured first\\. A bottle with any of its milk keeps only until then; each bottle says until when\\. Pouring does not start a new day\\.$`).test(await note()), await note())
+await size.fill('85')
+await sheet().getByRole('radiogroup', { name: 'How many' }).getByRole('radio', { name: '3', exact: true }).click()
+await settle(300)
+const two = await rows()
+check('the first bottle takes the last of the older batch and is topped up from the newer', two.length === 3 && new RegExp(`^1 Spot 1 · 85 mL 74 mL of batch ${older.code} \\+ 11 mL of batch ${newer.code} · good until `).test(two[0]) && new RegExp(`^2 Spot 2 · 85 mL 85 mL of batch ${newer.code} · good until `).test(two[1]), JSON.stringify(two))
+check('the strip counts both batches', JSON.stringify(await live()) === JSON.stringify(['255 mL', '24 mL']) && /Left in the batches/.test(squash(await sheet().getByTestId('batch-live').innerText())), JSON.stringify(await live()))
+check('one tap finishes both with this many bottles', squash(await sheet().getByTestId('batch-even').innerText()) === 'Finish the batches: 3 bottles of 93 mL', squash(await sheet().getByTestId('batch-even').innerText().catch(() => 'no offer')))
+check('no overflow with the longer rows', !(await overflow()))
+await shot('both-batches')
+await sheet().getByRole('button', { name: 'Make 3 bottles' }).click()
+await settle(1500)
+bags = await stash()
+const three = bags.filter((b) => b.kind === 'bottle' && b.status === 'stored').sort((a, b) => a.spot - b.spot)
+const olderNow = bags.find((b) => b.id === older.id)
+const newerNow = bags.find((b) => b.id === newer.id)
+check('three bottles of 85 mL at 24 kcal/oz', three.length === 3 && three.every((b) => b.volume_ml === 85 && b.kcal_per_oz === 24), JSON.stringify(three.map((b) => [b.spot, b.volume_ml, b.kcal_per_oz])))
+check('the topped-up bottle keeps only as long as the older batch, the others as long as the newer', three[0].expires_at === olderNow.expires_at && three[1].expires_at === newerNow.expires_at && three[2].expires_at === newerNow.expires_at && olderNow.expires_at < newerNow.expires_at, JSON.stringify([three.map((b) => b.expires_at), olderNow.expires_at, newerNow.expires_at]))
+check('the older batch is finished and the newer keeps the rest', olderNow.status === 'used' && Math.abs(newerNow.remaining_ml - 24) < 0.5, JSON.stringify([olderNow.status, newerNow.remaining_ml]))
+
 await browser.close()
 for (const p of problems) console.log('problem:', p)
 console.log(`\n${fails} failures, ${problems.length} problems (${SCHEME}); screenshots in ${OUT}`)
