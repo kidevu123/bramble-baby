@@ -250,8 +250,11 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
     const sorted = [...growth.weights].sort((a, b) => growthAt(a).getTime() - growthAt(b).getTime()).filter((w) => growthAt(w) <= windowEnd)
     // The weighing the window starts from: the latest on or before its first day, as long as it is recent (the visit's
     // own weighing, or one within the week before); else the first inside the window.
-    const before = sorted.filter((w) => growthAt(w) <= endOfDay(from) && growthAt(w) >= addDays(from, -ANCHOR_DAYS))
-    const anchor = before.length ? before[before.length - 1] : sorted.find((w) => growthAt(w) >= from) ?? null
+    // Two weighings on the visit's own day (the office's and the scale at home) start from the first of them: the
+    // later one as the start put the earlier one after it, so the line ran backwards and the table read as a loss.
+    const onDay = sorted.filter((w) => growthAt(w) >= from && growthAt(w) <= endOfDay(from))
+    const before = sorted.filter((w) => growthAt(w) < from && growthAt(w) >= addDays(from, -ANCHOR_DAYS))
+    const anchor = onDay.length ? onDay[0] : before.length ? before[before.length - 1] : sorted.find((w) => growthAt(w) >= from) ?? null
     const latest = sorted.length ? sorted[sorted.length - 1] : null
     const inWindow = sorted.filter((w) => growthAt(w) >= from && (!anchor || w.id !== anchor.id))
     const point = (w: GrowthEntry & { weight: number }): ChartPoint => ({ at: growthAt(w), value: w.weight })
@@ -307,7 +310,9 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
   })
 
   // ---- the daily pattern: each of the latest days as a row of 24 hours
-  const hourOf = (t: Date, day: Date) => (t.getTime() - day.getTime()) / 3_600_000
+  // The hour on the clock, not the hours since midnight: on the two days a year the clocks change those differ, and
+  // an 11:30 PM feed was drawn at 24.5, off the end of its row.
+  const hourOf = (t: Date, day: Date, next: Date) => (t <= day ? 0 : t >= next ? 24 : t.getHours() + t.getMinutes() / 60 + t.getSeconds() / 3600)
   const pattern: ReportPatternDay[] = dayList.slice(-PATTERN_DAYS).map((day) => {
     const next = addDays(day, 1)
     const sleep: [number, number][] = []
@@ -315,11 +320,11 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
       const a = parseDate(sl.start)
       const b = parseDate(sl.end)
       if (b <= day || a >= next) continue
-      sleep.push([Math.max(0, hourOf(a, day)), Math.min(24, hourOf(b, day))])
+      sleep.push([hourOf(a, day, next), hourOf(b, day, next)])
     }
     const on = (t: string) => {
       const d = parseDate(t)
-      return d >= day && d < next ? hourOf(d, day) : null
+      return d >= day && d < next ? hourOf(d, day, next) : null
     }
     const hours = (list: (number | null)[]) => list.filter((h): h is number => h !== null).sort((x, y) => x - y)
     return {

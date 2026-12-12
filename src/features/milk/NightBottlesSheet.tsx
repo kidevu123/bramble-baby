@@ -46,7 +46,9 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
   // Fortified bottles are mixed as one batch unless told otherwise: all the milk in one container, the formula measured
   // once, then poured into the bottles. One larger measure is easier to get right than five small ones.
   const [how, setHow] = useState<'together' | 'each'>('together')
-  // One key per spot for this sitting: a retry (a dropped answer, a second tap) returns the bottles already made.
+  // One key per bottle of this sitting, by its place in the plan (first, second…), not by its spot: a retry (a dropped
+  // answer, a second tap) returns the bottles already made. Keyed by spot, a retry after the stash had been read again
+  // planned onto the spots still free, under new keys, and poured a second set.
   const keys = useRef<Map<number, string>>(new Map())
   useEffect(() => {
     if (!open) return
@@ -116,8 +118,8 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
         child,
         windows,
         bottles: plan.map((p, i) => {
-          if (!keys.current.has(p.spot)) keys.current.set(p.spot, newClientKey())
-          const base = { spot: p.spot, client_key: keys.current.get(p.spot)!, takes: p.takes.map((t) => ({ bag: t.bag.id, amount_ml: t.ml })) }
+          if (!keys.current.has(i)) keys.current.set(i, newClientKey())
+          const base = { spot: p.spot, client_key: keys.current.get(i)!, takes: p.takes.map((t) => ({ bag: t.bag.id, amount_ml: t.ml })) }
           if (!mix) return base
           // What the formula adds to this bottle: its share of the batch, or its own measure when mixed one by one.
           const holds = batch ? batch.pours[i] : recipeFor(p.ml, mix).ml

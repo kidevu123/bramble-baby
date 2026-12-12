@@ -14,6 +14,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.82.2',
+    date: 'Dec 12',
+    items: [
+      'Fixed: a sleep that opens with both its times already filled in (typed as a range under Type it, like “nap 1:30-2:15”) no longer shows the “Just now · 15 min ago” buttons or the timer. A tap on one moved the whole sleep to end now.',
+      'Tummy time and other activities typed with a length now end now and start earlier, instead of running into the future. Picking a time on an old weight keeps the day it was measured.',
+      'On the simple screen, when a bottle did not finish saving and another bottle or another answer is tapped, the half-saved feed is taken back first, so one feed is never on the timeline twice. A bottle someone else already used says so instead of asking to try again.',
+      'Milk out on the counter no longer reads as expired after its pumping time is corrected, and one milk reminder is no longer sent twice after a pour.',
+      'Picking Grandma or Grandpa as your own role keeps your phone on the full app, and so does losing admin rights.',
+      'A setting changed while offline no longer undoes a newer change made on the other phone. The pediatrician report starts from the visit day’s first weighing and counts the night that ran into its first day.',
+    ],
+  },
+  {
     version: '1.82.1',
     date: 'Dec 4',
     items: [

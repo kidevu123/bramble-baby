@@ -33,6 +33,14 @@ export function GrowthSheet({ child, editing, initial, prefill, onClose }: { chi
   const [diaperOn, setDiaperOn] = useState(() => (editing ? note.diaperGrams !== null : Boolean(prefill?.diaperOn && diaperSetting)))
   const diaperGrams = editing && note.diaperGrams !== null ? note.diaperGrams : diaperSetting
   const [time, setTime] = useState<Date | null>(() => (editing ? growthEntryTime(editing.entry) : prefill?.at ?? new Date()))
+  // An older entry has a day and no clock, and an empty picker opens on today: the first time picked for it is the
+  // clock only, placed on the entry's own day (picking 9:00 AM must not move an October weighing to today).
+  const pickTime = (d: Date) => {
+    if (!editing || time !== null) return setTime(d)
+    const day = parseDate(editing.entry.date)
+    const placed = new Date(day.getFullYear(), day.getMonth(), day.getDate(), d.getHours(), d.getMinutes())
+    setTime(placed.getTime() > Date.now() ? new Date() : placed)
+  }
   const [initialValue] = useState(() => {
     if (!editing) return prefill?.value !== undefined ? String(prefill.value) : ''
     const e = editing.entry as Weight & Height & HeadCircumference
@@ -127,7 +135,7 @@ export function GrowthSheet({ child, editing, initial, prefill, onClose }: { chi
       ) : kind === 'weight' && !editing ? (
         <p className="xs muted">Weighed with a diaper on? Set its dry weight in Settings › Weighing and it comes off by itself.</p>
       ) : null}
-      <TimeField label="Time:" value={time} onChange={setTime} max={new Date()} placeholder={editing ? `${format(parseDate(editing.entry.date), 'MMM d, yyyy')} · add a time` : undefined} quick={editing ? undefined : setTime} />
+      <TimeField label="Time:" value={time} onChange={pickTime} max={editing && time === null ? undefined : new Date()} future={Boolean(editing && time === null)} placeholder={editing ? `${format(parseDate(editing.entry.date), 'MMM d, yyyy')} · add a time` : undefined} quick={editing ? undefined : setTime} />
       {editing ? (
         <p className="xs muted">
           Editing the {GROWTH_LABEL[kind].toLowerCase()} logged on {format(parseDate(editing.entry.date), 'MMM d, yyyy')}.{' '}

@@ -85,4 +85,24 @@ describe('useChildSettings.update', () => {
     expect(put).toHaveBeenLastCalledWith(14, { weightGoalGPerDay: 20 })
     await waitFor(() => expect(again.current.settings).toMatchObject({ stashGoalDays: 7, weightGoalGPerDay: 20 }))
   })
+  it('a change made offline gives way to a newer one made on another phone in the meantime', async () => {
+    // Mom's phone, no connection: the strength set to 22 does not go out.
+    get.mockResolvedValue({ fortify: { kcalPerOz: 20, with: 'powder' }, stashGoalDays: 3 })
+    put.mockRejectedValueOnce(new Error('offline'))
+    const { result } = renderHook(() => useChildSettings(15), { wrapper })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    act(() => result.current.update({ fortify: { kcalPerOz: 22, with: 'powder' } as never, stashGoalDays: 6 }))
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    // Dad's phone sets 24 at home. When Mom's phone reads again, 24 stands; her other change, untouched elsewhere, goes out.
+    get.mockResolvedValue({ fortify: { with: 'powder', kcalPerOz: 24 }, stashGoalDays: 3 })
+    const { result: again } = renderHook(() => useChildSettings(15), { wrapper })
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+    expect(put).toHaveBeenLastCalledWith(15, { stashGoalDays: 6 })
+    await waitFor(() => expect(again.current.settings).toMatchObject({ fortify: { kcalPerOz: 24 }, stashGoalDays: 6 }))
+    // and nothing is left waiting to undo it later
+    put.mockClear()
+    renderHook(() => useChildSettings(15), { wrapper })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(put).not.toHaveBeenCalled()
+  })
 })

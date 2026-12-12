@@ -140,7 +140,7 @@ describe('buildDoctorReport', () => {
     expect(rep.averages.find((a) => a.key === 'kcal')?.value).toBe('108 kcal')
   })
   it('runs from the last visit to this one, with the gain the doctor compares and the chart against the goal', () => {
-    const visit = buildDoctorReport(events, growth, child, DEFAULT_UNITS, 'female', 20, { lastVisit: new Date('2026-10-01'), thisVisit: new Date('2026-10-09') }, now)
+    const visit = buildDoctorReport(events, growth, child, DEFAULT_UNITS, 'female', 20, { lastVisit: new Date('2026-10-01T00:00:00'), thisVisit: new Date('2026-10-09T00:00:00') }, now)
     expect(visit.range.visit).toEqual({ last: new Date('2026-10-01T00:00:00'), this: new Date('2026-10-09T00:00:00') })
     expect(visit.range.days).toBe(9)
     // the weighing on the visit day is the one it starts from: 5.0 → 5.35 lb is +159 g over 8 days = 20 g/day
@@ -153,21 +153,21 @@ describe('buildDoctorReport', () => {
     expect(reportText(visit)).toContain('Since the visit on Oct 1')
     expect(reportText(visit)).toContain('Since the last visit: 5 lb (Oct 1) → 5 lb 6 oz (Oct 9), +159 g over 8 days = 20 g/day, on the doctor\'s 20 g/day')
     // a goal missed by more than a tenth says by how much
-    expect(buildDoctorReport(events, growth, child, DEFAULT_UNITS, 'female', 30, { lastVisit: new Date('2026-10-01'), thisVisit: new Date('2026-10-09') }, now).visitGain?.vsGoal).toBe("10 g/day short of the doctor's 30")
+    expect(buildDoctorReport(events, growth, child, DEFAULT_UNITS, 'female', 30, { lastVisit: new Date('2026-10-01T00:00:00'), thisVisit: new Date('2026-10-09T00:00:00') }, now).visitGain?.vsGoal).toBe("10 g/day short of the doctor's 30")
     // no sex: no curves, the rest stands
-    expect(buildDoctorReport(events, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-10-01'), thisVisit: new Date('2026-10-09') }, now).chart?.curves).toEqual([])
+    expect(buildDoctorReport(events, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-10-01T00:00:00'), thisVisit: new Date('2026-10-09T00:00:00') }, now).chart?.curves).toEqual([])
   })
 
   it('never runs past today nor longer than a page holds', () => {
-    const future = buildDoctorReport(events, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-10-01'), thisVisit: new Date('2026-10-20') }, now)
+    const future = buildDoctorReport(events, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-10-01T00:00:00'), thisVisit: new Date('2026-10-20T00:00:00') }, now)
     expect(future.range.to).toEqual(new Date('2026-10-09T00:00:00'))
-    const long = buildDoctorReport(events, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-01-01'), thisVisit: new Date('2026-10-09') }, now)
+    const long = buildDoctorReport(events, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-01-01T00:00:00'), thisVisit: new Date('2026-10-09T00:00:00') }, now)
     expect(long.range.days).toBe(MAX_VISIT_DAYS)
     expect(long.weeks.length).toBe(13)
   })
 
   it('folds a long window into weeks averaged over the days logged, with the latest weighing of each', () => {
-    const r = buildDoctorReport(events, growth, child, DEFAULT_UNITS, 'female', 20, { lastVisit: new Date('2026-09-18'), thisVisit: new Date('2026-10-09') }, now)
+    const r = buildDoctorReport(events, growth, child, DEFAULT_UNITS, 'female', 20, { lastVisit: new Date('2026-09-18T00:00:00'), thisVisit: new Date('2026-10-09T00:00:00') }, now)
     expect(r.weeks.map((w) => [w.from.getDate(), w.to.getDate(), w.loggedDays])).toEqual([[18, 24, 0], [25, 1, 0], [2, 8, 1]])
     const last = r.weeks[2]
     expect(last.feeds).toBe(1) // Oct 8 alone: one bottle (the solid food is not a feed); Oct 9 is today, still in progress
@@ -223,6 +223,33 @@ describe('buildDoctorReport', () => {
       ['5 lb', null, null, true],
       ['5 lb 6 oz', 159, 20, true],
     ])
+  })
+
+  it('starts from the first weighing of the visit day and keeps that day in order', () => {
+    // The office's weight in the morning and the scale at home that evening: both on the last-visit day.
+    const two = {
+      weights: [
+        { id: 1, child: 1, date: '2026-10-01', weight: 5.0, notes: '9:00 AM', tags: [] },
+        { id: 2, child: 1, date: '2026-10-01', weight: 5.05, notes: '6:00 PM', tags: [] },
+        { id: 3, child: 1, date: '2026-10-05', weight: 5.2, notes: '9:00 AM', tags: [] },
+        { id: 4, child: 1, date: '2026-10-09', weight: 5.35, notes: '9:00 AM', tags: [] },
+      ],
+      heights: [],
+      heads: [],
+    } as never
+    const v = buildDoctorReport(empty, two, child, DEFAULT_UNITS, 'female', 20, { lastVisit: new Date('2026-10-01T00:00:00'), thisVisit: new Date('2026-10-09T00:00:00') }, now)
+    const times = v.chart!.weights.map((w) => w.at.getTime())
+    expect(times).toEqual([...times].sort((a, b) => a - b))
+    expect(times).toHaveLength(4)
+    expect(v.weighings.every((w) => w.grams === null || w.grams > 0)).toBe(true)
+    expect(v.visitGain?.from.value).toBe('5 lb')
+  })
+
+  it('places a late feed inside its row on the day the clocks change', () => {
+    // 11:30 PM on Nov 1, 2026: where clocks go back that day, 24.5 hours after its midnight.
+    const feedings = [{ id: 1, child: 1, start: iso('2026-11-01T23:30:00'), end: iso('2026-11-01T23:30:00'), type: 'breast milk', method: 'bottle', amount: 2, duration: '00:00:00', notes: '', tags: [] }] as EventSets['feedings']
+    const rep = buildDoctorReport({ ...empty, feedings }, undefined, child, DEFAULT_UNITS, null, null, 3, new Date('2026-11-02T10:00:00'))
+    expect(rep.pattern[1].feeds).toEqual([23.5])
   })
 
   it('lays the latest days out hour by hour for the daily pattern', () => {

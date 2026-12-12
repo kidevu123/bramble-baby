@@ -24,6 +24,9 @@ export function SleepSheet({ child, editing, prefill, onClose }: { child: Child;
   const [notes, setNotes] = useState(editing?.notes ?? prefill?.notes ?? '')
   const { run, busy, error } = useSaver(child.id, onClose)
   const invalid = end.getTime() <= start.getTime()
+  // A sleep that arrives with both its times (a session handed in by a sleep sensor, a typed range) is a finished sleep
+  // at those times: no timer to start in its place, and no "woke up N min ago" chips, which move the whole sleep to today.
+  const given = !editing && prefill?.start !== undefined && prefill.end !== undefined
   /** "Woke up 30 min ago": the whole sleep moves, its length stays. */
   const wokeAt = (at: Date) => {
     const moved = sessionEndingAt(start, end, at)
@@ -35,9 +38,9 @@ export function SleepSheet({ child, editing, prefill, onClose }: { child: Child;
   const body = { child: child.id, start: toIso(start), end: toIso(end), nap: kind === 'nap', notes }
   return (
     <>
-      {!editing ? <TimerLaunch child={child} name="sleep" tone="sleep" label="Start sleep timer" /> : null}
+      {!editing && !given ? <TimerLaunch child={child} name="sleep" tone="sleep" label="Start sleep timer" /> : null}
       <Segmented label="Sleep type" options={[{ value: 'nap', label: 'Nap' }, { value: 'night', label: 'Night sleep' }]} value={kind} onChange={setPicked} />
-      <TimePair startLabel="Fell asleep:" endLabel="Woke up:" start={start} end={end} onStart={setStart} onEnd={(d) => { setPrefillCapped(false); setEnd(d) }} quick={editing ? undefined : wokeAt}>
+      <TimePair startLabel="Fell asleep:" endLabel="Woke up:" start={start} end={end} onStart={setStart} onEnd={(d) => { setPrefillCapped(false); setEnd(d) }} quick={editing || given ? undefined : wokeAt}>
         {prefillCapped ? <span className="time-field-note" role="status">That wake time was still to come · set to now</span> : null}
         {invalid ? <p className="small text-health">Wake time must be after fall-asleep time.</p> : null}
       </TimePair>

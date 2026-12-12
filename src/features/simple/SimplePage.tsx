@@ -10,7 +10,7 @@ import { usePeople } from '../../hooks/usePeople'
 import { usePrefs } from '../../hooks/usePrefs'
 import { useUnitBoundary } from '../../hooks/useStorageUnits'
 import { logout } from '../../lib/api/auth'
-import { describeApiError } from '../../lib/api/client'
+import { ApiError, describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag, type SimpleAction } from '../../lib/api/companion'
 import { changes as changesApi, feedings as feedingsApi } from '../../lib/api/endpoints'
 import { kcalTag } from '../../lib/calories'
@@ -54,7 +54,7 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
   // A bottle whose feeding was written but whose stash step failed: tapping again finishes it, never writes twice.
-  const pending = useRef<{ bottle: number; feeding: Feeding } | null>(null)
+  const pending = useRef<{ bottle: number; left: BottleLeft; feeding: Feeding } | null>(null)
   const { prefs } = usePrefs()
   const unit = prefs.units.volume
   const units = useUnitBoundary(child?.id ?? null)
@@ -90,21 +90,49 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
     invalidateMilk(child.id)
   }
 
+  /** A feed written whose bottle never left its spot: its milk (if any was taken) goes back, then the feed goes. */
+  const takeBack = async (feeding: Feeding) => {
+    await companion.milk.setTakes(feeding.id, [])
+    await feedingsApi.remove(feeding.id)
+  }
+
   const giveBottle = (bottle: MilkBag, left: BottleLeft) =>
     run(async () => {
       const drank = drankMl(bottle.remaining_ml, left)
       const amount = Math.round(convertVolume(drank, 'ml', unit) * (unit === 'oz' ? 10 : 1)) / (unit === 'oz' ? 10 : 1)
       const at = new Date()
-      let feeding = pending.current?.bottle === bottle.id ? pending.current.feeding : null
+      // The same bottle and the same answer again finishes the feed already written. Another bottle or another answer
+      // is another feed: the half-saved one is taken back first, or it would stay on the timeline beside the new one.
+      const held = pending.current
+      if (held && (held.bottle !== bottle.id || held.left !== left)) {
+        await takeBack(held.feeding)
+        pending.current = null
+      }
+      let feeding = pending.current?.feeding ?? null
       if (!feeding) {
         // A bottle mixed to a strength is fortified milk and keeps that strength on the feeding (calories in Reports).
         const fortified = bottle.kcal_per_oz ? { type: 'fortified breast milk', tags: [kcalTag(bottle.kcal_per_oz)] } : { type: 'breast milk' }
         const body = { child: child.id, start: toIso(at), end: toIso(at), method: 'bottle', amount, notes: bottleNote(bottle.spot, left), ...fortified }
         feeding = await feedingsApi.create(units.toStorage('feeding', body))
-        pending.current = { bottle: bottle.id, feeding }
+        pending.current = { bottle: bottle.id, left, feeding }
       }
       // A premade bottle leaves its spot whole: what she does not finish is thrown away.
-      await companion.milk.setTakes(feeding.id, [{ bag: bottle.id, amount_ml: bottle.remaining_ml }])
+      try {
+        await companion.milk.setTakes(feeding.id, [{ bag: bottle.id, amount_ml: bottle.remaining_ml }])
+      } catch (err) {
+        // The stash answered and said no (the bottle was fed or thrown out from another phone a moment ago): tapping
+        // again cannot help, so the feed just written comes off and the list of bottles is read again. A dropped
+        // connection is different: the feed is kept, and the same tap again finishes it.
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+          await takeBack(feeding)
+          pending.current = null
+          refresh()
+          go({ kind: 'bottle' })
+          setError(`Bottle ${bottle.spot} is not in the fridge list any more, so nothing was saved. Pick the bottle you are holding.`)
+          return
+        }
+        throw err
+      }
       pending.current = null
       refresh()
       const saved = feeding

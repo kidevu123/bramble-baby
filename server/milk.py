@@ -564,6 +564,15 @@ class MilkStore:
                 out = moved_at or datetime.now(timezone.utc)
                 updates["out_at"] = _iso(out)
                 expires = min(self.parse_iso(bag["expires_at"]), expiry_for(out, "room", thawed, since=out if thawed else None, windows=windows))
+            elif location == "room" and bag["location"] == "room" and bag.get("out_at") and "pumped_at" in updates:
+                # A corrected pumped time on milk that came out of the fridge: its room hours still count from when
+                # it came out, not from the pump (ten minutes' correction on a 20-hour-old bag read as 20 hours on
+                # the counter: expired, no way back to the fridge, reminders gone). It never keeps longer than
+                # it would have where it was, by the corrected pump.
+                out = max(self.parse_iso(bag["out_at"]), pumped)
+                came_frozen = thawed and thawed_at is not None and abs((thawed_at - out).total_seconds()) < 60
+                was = expiry_for(pumped, "freezer", False, windows=windows) if came_frozen else expiry_for(pumped, "fridge", thawed, since=thawed_at, windows=windows)
+                expires = min(was, expiry_for(out, "room", thawed, since=out if thawed else None, windows=windows))
             if bag.get("kind") in MADE_AHEAD and location == "fridge":
                 expires = min(expires, self._milk_keeps({**bag, **{k: updates[k] for k in ("pumped_at", "thawed_at") if k in updates}, "thawed": thawed}, windows))
             if bag.get("mixed_at"):
@@ -898,6 +907,9 @@ class MilkStore:
             updates.update(remaining_ml=0.0, status="used", used_at=bag["used_at"] or now, used_by=bag["used_by"] if bag["status"] == "used" else user_id)
         else:
             updates.update(remaining_ml=remaining, status="stored", used_at=None, used_by=None)
+            if bag["status"] == "used" and bag.get("kind") == "bottle":
+                # A fed bottle back in the stash (its take set to nothing): never into a spot a newer bottle is in.
+                updates["spot"] = self._free_spot(bag["child"], bag.get("spot"), bag_id)
         sets = ", ".join(f"{k}=?" for k in updates)
         self.store.x(f"UPDATE milk_bags SET {sets} WHERE id=?", [*updates.values(), bag_id])
 
@@ -1243,7 +1255,9 @@ class MilkStore:
         for at, title, body in rows:
             # One removed from the Inbox stays removed while the bag's deadline is the same (a pour from the bag
             # rewrites its reminders); a move to another place gives a new deadline and new reminders.
-            if self.store.q("SELECT 1 FROM reminders WHERE tag=? AND at=? AND skipped=1 LIMIT 1", (tag, _iso(at))):
+            # Nor one already sent for that moment: reminders that fall together go out as one push a few minutes
+            # before the later bag's own moment, and a pour from that bag in between wrote its reminder again.
+            if self.store.q("SELECT 1 FROM reminders WHERE tag=? AND at=? AND sent=1 LIMIT 1", (tag, _iso(at))):
                 continue
             self.store.x(
                 "INSERT INTO reminders (child, at, title, body, tag, source, sent, created) VALUES (?,?,?,?,?,'milk',0,?)",

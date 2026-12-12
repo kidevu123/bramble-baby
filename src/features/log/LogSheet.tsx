@@ -72,7 +72,7 @@ export function LogSheet({ request, child, recentFeedings = [], recent = [], nam
   if (request && kind) {
     switch (kind) {
       case 'sleep':
-        body = <SleepSheet child={child} editing={editing?.raw as Sleep | null} prefill={pre?.kind === 'sleep' ? pre : undefined} onClose={onClose} />
+        body = <SleepSheet child={child} editing={(editing?.raw as Sleep | undefined) ?? null} prefill={pre?.kind === 'sleep' ? pre : undefined} onClose={onClose} />
         break
       case 'feeding':
       case 'nursing':
@@ -85,13 +85,13 @@ export function LogSheet({ request, child, recentFeedings = [], recent = [], nam
         body = <SolidsSheet child={child} editing={(editing?.raw as Feeding | undefined) ?? null} recentFeedings={recentFeedings} onClose={onClose} />
         break
       case 'diaper':
-        body = <DiaperSheet child={child} initial="diaper" editing={editing?.raw as DiaperChange | null} prefill={pre?.kind === 'diaper' ? pre : undefined} onClose={onClose} />
+        body = <DiaperSheet child={child} initial="diaper" editing={(editing?.raw as DiaperChange | undefined) ?? null} prefill={pre?.kind === 'diaper' ? pre : undefined} onClose={onClose} />
         break
       case 'potty':
-        body = <DiaperSheet child={child} initial="potty" editing={editing?.raw as DiaperChange | null} onClose={onClose} />
+        body = <DiaperSheet child={child} initial="potty" editing={(editing?.raw as DiaperChange | undefined) ?? null} onClose={onClose} />
         break
       case 'pumping':
-        body = <PumpingSheet child={child} editing={editing?.raw as Pumping | null} prefill={pre?.kind === 'pumping' ? pre : undefined} onClose={onClose} />
+        body = <PumpingSheet child={child} editing={(editing?.raw as Pumping | undefined) ?? null} prefill={pre?.kind === 'pumping' ? pre : undefined} onClose={onClose} />
         break
       case 'tummy':
         body = <ActivitySheet child={child} editing={editing ? { kind: 'tummy', entry: editing.raw as TummyTime } : null} tummyPrefill={pre?.kind === 'tummy' ? pre : undefined} onClose={onClose} />
@@ -112,7 +112,7 @@ export function LogSheet({ request, child, recentFeedings = [], recent = [], nam
         body = <HealthSheet child={child} initial="temperature" editing={editing ? { kind: 'temperature', entry: editing.raw as Temperature } : null} prefill={pre?.kind === 'temperature' ? pre : undefined} onClose={onClose} />
         break
       case 'note':
-        body = <NoteSheet child={child} editing={editing?.raw as Note | null} prefill={pre?.kind === 'note' ? pre : undefined} onClose={onClose} />
+        body = <NoteSheet child={child} editing={(editing?.raw as Note | undefined) ?? null} prefill={pre?.kind === 'note' ? pre : undefined} onClose={onClose} />
         break
       case 'contractions':
         body = null

@@ -143,7 +143,7 @@ function EditPersonForm({ person, people, canManage, available }: { person: Pers
           </form>
         ) : null}
 
-        {canManage && !person.you && person.active ? <ScreenField person={person} people={people} /> : null}
+        {canManage && !person.you && person.active ? <ScreenField key={`${person.screen}:${person.simpleActions.join()}`} person={person} people={people} /> : null}
         {canManage && !person.you && person.active ? <AdminField person={person} people={people} available={!unavailableNow} /> : null}
 
         {person.active ? (

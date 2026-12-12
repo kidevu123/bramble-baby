@@ -1080,9 +1080,14 @@ class Nudges:
             if went:
                 # Removed from the Inbox before it went out: not planned again for the same moment.
                 return {"at": None, "note": f"{'Removed from the list' if went[0].get('skipped') else 'Sent'} for the last one · {note}".strip(" ·")}
-            if at < now - LATE_GRACE and not late_ok:
+            # A moment held through quiet hours is due when they end, and is late only from then: judged by its own
+            # time, a 6 AM morning report waiting for quiet hours to end at 8 was dropped as "missed" at 7.
+            due = at
+            if quiet and defer and in_quiet_hours(at.astimezone(self.tz), s["quietStart"], s["quietEnd"]):
+                due = quiet_end_after(at.astimezone(self.tz), s["quietStart"], s["quietEnd"]).astimezone(timezone.utc)
+            if due < now - LATE_GRACE and not late_ok:
                 return {"at": None, "note": f"Missed the last moment · {note}".strip(" ·")}
-            at = max(at, now)
+            at = max(due, now)
             if quiet and in_quiet_hours(at.astimezone(self.tz), s["quietStart"], s["quietEnd"]):
                 if not defer:
                     return {"at": None, "note": f"Quiet hours · {note}".strip(" ·")}

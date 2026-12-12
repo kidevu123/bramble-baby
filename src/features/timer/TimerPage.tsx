@@ -105,6 +105,7 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
   const [notes, setNotes] = useState('')
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
+  const inFlight = useRef(false)
   const [error, setError] = useState<string | null>(null)
   // Local optimistic nursing state, keyed to the server value it was derived from.
   // When another device changes sides, timer.name changes and the server state wins.
@@ -122,6 +123,9 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
   const elapsed = nursing ? nursingTotals(nursing, now).total : (now.getTime() - start.getTime()) / 1000
 
   async function guarded(fn: () => Promise<unknown>) {
+    // A ref, not the busy state: two taps in one frame both read the state as free.
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     setError(null)
     try {
@@ -129,6 +133,7 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
     } catch (err) {
       setError(describeApiError(err))
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }

@@ -71,7 +71,9 @@ export function DoctorReportPage() {
   const range = useMemo(() => {
     const today = startOfDay(now)
     const from = typeof win === 'number' ? addDays(today, -(win - 1)) : addDays(today, -Math.min(MAX_VISIT_DAYS - 1, Math.max(0, differenceInCalendarDays(today, startOfDay(win.lastVisit)))))
-    return { from, to: endOfDay(now) }
+    // A day earlier than the window: Baby Buddy lists a sleep by when it began, so the night that ran into the first
+    // day would be missing from it (the report counts only its own days).
+    return { from: addDays(from, -1), to: endOfDay(now) }
   }, [win, todayKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const events = useChildEvents(child?.id ?? null, range)
   const growth = useGrowth(child?.id ?? null)

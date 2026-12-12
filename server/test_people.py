@@ -372,6 +372,17 @@ class PeopleTest(unittest.TestCase):
         proc = self._script({"op": "update", "caller": self.users()["admin"]["id"], "username": "nana", "is_staff": True})
         self.assertEqual((proc["ok"], proc["error"]), (False, "not_allowed"))
 
+    def test_taking_admin_rights_away_does_not_move_a_phone_to_the_simple_screen(self):
+        """Review 2026-12-08: a second admin whose role is Grandpa had the full app only because he was an admin;
+        taking the rights away dropped his phone onto the simple screen without anyone choosing that."""
+        self.call("POST", "/people", {"username": "walt", "password": "harbor-lantern-58", "role": "dad", "name": "Walt"})
+        self.assertEqual(self.call("PATCH", "/people/walt", {"admin": True})[0], 200)
+        self.assertEqual(self.call("PATCH", "/people/walt", {"role": "grandpa"})[1]["screen"], "full")
+        status, body = self.call("PATCH", "/people/walt", {"admin": False})
+        self.assertEqual((status, body["staff"], body["screen"]), (200, False, "full"))
+        # The simple screen is still an admin's to choose for him, in the same call or later.
+        self.assertEqual(self.call("PATCH", "/people/walt", {"screen": "simple"})[1]["screen"], "simple")
+
     def test_roles_and_names_are_bramble_data_and_the_timeline_label_follows_them(self):
         status, body = self.call("PATCH", "/people/admin", {"role": "dad"})
         self.assertEqual((status, body["role"], body["label"], body["you"]), (200, "dad", "Dad", True))
@@ -381,6 +392,18 @@ class PeopleTest(unittest.TestCase):
         self.assertEqual(self.users()["admin"]["first_name"], "Sam")  # mirrored for Baby Buddy's own pages
         listing = self.call("GET", "/people")[1]
         self.assertEqual([p["username"] for p in listing["people"]][0], "admin")  # you first
+
+    def test_a_role_picked_for_yourself_does_not_move_your_own_phone_to_the_simple_screen(self):
+        self.add_mom()
+        mom_token = self.users()["mom"]["token"]
+        # Mom calls herself Grandma on her own phone: the timeline says Grandma, her phone keeps the full app.
+        status, body = self.call("PATCH", "/people/mom", {"role": "grandma"}, token=mom_token)
+        self.assertEqual((status, body["role"], body["screen"]), (200, "grandma", "full"))
+        me = next(p for p in self.call("GET", "/people", token=mom_token)[1]["people"] if p["you"])
+        self.assertEqual(me["screen"], "full")
+        # An admin giving someone else that role still gets the role's own screen.
+        self.call("POST", "/people", {"username": "june", "password": "clover-meadow-12", "role": "nanny"})
+        self.assertEqual(self.call("PATCH", "/people/june", {"role": "grandma"})[1]["screen"], "simple")
 
     def test_grandparents_get_the_simple_screen_and_only_an_admin_changes_it(self):
         # A grandparent added with no screen named gets the simple one with both buttons; everyone else the full app.

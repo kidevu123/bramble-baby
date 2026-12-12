@@ -31,8 +31,12 @@ type Editing = { kind: 'activity'; entry: Activity } | { kind: 'tummy'; entry: T
 
 export function ActivitySheet({ child, editing, tummyPrefill, onClose }: { child: Child; editing: Editing; tummyPrefill?: Extract<QuickPrefill, { kind: 'tummy' }>; onClose: () => void }) {
   const [type, setType] = useState<Kind>(() => (editing ? (editing.kind === 'tummy' ? 'tummy' : editing.entry.type) : tummyPrefill ? 'tummy' : 'bath'))
-  const [start, setStart] = useState<Date>(() => (editing ? parseDate(editing.entry.start) : new Date((tummyPrefill?.end ?? new Date()).getTime() - (tummyPrefill?.minutes ?? 10) * 60_000)))
-  const [minutes, setMinutes] = useState<string>(() => (editing ? (editing.entry.end ? String(Math.round(secondsBetween(editing.entry.start, editing.entry.end) / 60)) : '0') : String(tummyPrefill?.minutes ?? 10)))
+  // A new activity is anchored on when it finished (just now, until a time is set), so typing a longer duration moves
+  // the start back; anchored on the start, 20 typed over the default 10 "ended in the future" and locked Save. A start
+  // set by hand, or an edited entry, anchors on the start and the finish follows the minutes.
+  const [anchor, setAnchor] = useState<{ on: 'start' | 'end'; at: Date }>(() => (editing ? { on: 'start', at: parseDate(editing.entry.start) } : { on: 'end', at: tummyPrefill?.end ?? new Date() }))
+  // A saved tummy time always has a length: one under half a minute opens as 1, not as 0 with Save off.
+  const [minutes, setMinutes] = useState<string>(() => (editing ? (editing.entry.end ? String(Math.max(editing.kind === 'tummy' ? 1 : 0, Math.round(secondsBetween(editing.entry.start, editing.entry.end) / 60))) : '0') : String(tummyPrefill?.minutes ?? 10)))
   const [notes, setNotes] = useState(() => (editing ? (editing.kind === 'tummy' ? editing.entry.milestone : editing.entry.notes) : ''))
   const invalidateCompanion = useInvalidateCompanion()
   const { run, busy, error } = useSaver(child.id, () => {
@@ -42,9 +46,11 @@ export function ActivitySheet({ child, editing, tummyPrefill, onClose }: { child
 
   const mins = Number(minutes)
   const length = Math.max(0, Number.isFinite(mins) ? mins : 0) * 60_000
-  const end = new Date(start.getTime() + length)
-  /** "Finished 15 min ago": the whole session moves and keeps its length (Baby Buddy refuses a tummy time ending in the future). */
-  const finishedAt = (at: Date) => setStart(new Date(at.getTime() - length))
+  const start = anchor.on === 'start' ? anchor.at : new Date(anchor.at.getTime() - length)
+  const end = anchor.on === 'start' ? new Date(anchor.at.getTime() + length) : anchor.at
+  const setStart = (at: Date) => setAnchor({ on: 'start', at })
+  /** "Finished 15 min ago": the session ends then and keeps its length (Baby Buddy refuses a tummy time ending in the future). */
+  const finishedAt = (at: Date) => setAnchor({ on: 'end', at })
   const endsInFuture = end.getTime() > Date.now() + 60_000
 
   async function save() {

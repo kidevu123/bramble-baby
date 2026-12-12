@@ -10,9 +10,9 @@ import { formatAge } from '../../lib/time'
 import { RiseBedtime } from './RiseBedtime'
 import { useAgeBasis } from '../../hooks/useAgeBasis'
 import { useChildSettings } from '../../hooks/useChildSettings'
-import { ageHold, describeWeeks, holdNote, judgedAge, judgedMonths, normsFrom, postmenstrualDays, whoFrom, type AgeBasis, type AgeHold } from '../../lib/preterm'
+import { ageHold, describeWeeks, holdNote, judgedAge, judgedMonths, normsFrom, postmenstrualDays, type AgeBasis, type AgeHold } from '../../lib/preterm'
 import { describePlaced, percentileAt, referenceAt, type GrowthRef } from '../../lib/growth-reference'
-import { FENTON, describePercentile, diaperNormFor, expectedWeightGain, feedingByWeight, feedingNormFor, feverStatus, judgeByWeight, fToC, percentile, sleepNormFor, type GrowthMetric, type Sex } from '../../lib/science'
+import { FENTON, diaperNormFor, expectedWeightGain, feedingByWeight, feedingNormFor, feverStatus, judgeByWeight, fToC, sleepNormFor, type GrowthMetric, type Sex } from '../../lib/science'
 import { convertLength, convertVolume, convertWeight } from '../../lib/units'
 import { ACTIVITY_LABEL } from '../../lib/events'
 import { isPotty, summarizeDay, type EventSets } from '../../lib/events'
@@ -553,7 +553,6 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
   // before it has no percentile (Settings › Born early).
   const chartFrom = parseDate(normsFrom(age, new Date()))
   const corrected = chartFrom.getTime() !== parseDate(child.birth_date).getTime()
-  const monthsFrom = (from: string, d: Date) => (d.getTime() - parseDate(from).getTime()) / (30.4375 * 86_400_000)
   const whoMetric: GrowthMetric = metric === 'weight' ? 'weight' : metric === 'height' ? 'length' : 'head'
   const toMetricUnit = (v: number) => (metric === 'weight' ? convertWeight(v, unit, 'kg') : convertLength(v, prefs.units.length, 'cm'))
   const fromMetricUnit = (v: number) => (metric === 'weight' ? convertWeight(v, 'kg', unit) : convertLength(v, 'cm', prefs.units.length))
@@ -569,10 +568,6 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
   const fmt = (v: number) => (metric === 'weight' ? formatWeight(v, unit) : formatLength(v, prefs.units.length))
   const formatY = (v: number) => (metric === 'weight' ? weightTick(v, unit) : `${Math.round(v * 10) / 10}`)
   const latest = points[points.length - 1]
-  const pctAt = (p: { x: Date; y: number }) => {
-    const from = sex ? whoFrom(age, p.x) : null
-    return sex && from ? percentile(whoMetric, sex, monthsFrom(from, p.x), toMetricUnit(p.y)) : NaN
-  }
   // Where a measurement sits on its own chart: the preterm chart until 50 weeks for a baby born early, else the WHO
   // standard (growth-reference.ts), the same on the Child tab and the pediatrician report.
   const placedAt = (p: { x: Date; y: number }) => percentileAt(whoMetric, sex, age, p.x, toMetricUnit(p.y))
@@ -614,9 +609,11 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
     const change = metric === 'weight' ? formatGrams(grams(p.y) - grams(prev.y), unit) : `${diff >= 0 ? '+' : '−'}${formatLength(Math.abs(diff), prefs.units.length)}`
     return { value: valueText(p.y), when, change: `${change} since ${since}`, check }
   }
+  // A dot's place is read on its own chart (growth-reference.ts): one from before 50 weeks, also drawn on the WHO view
+  // of a baby born early, still says where it sits on the preterm chart, as the header and the Child tab do.
   const describeAge = (i: number): PointText => {
     const p = points[i]
-    return { value: valueText(p.y), when: `Age ${formatAge(normsFrom(age, p.x), p.x)}${corrected ? ' corrected' : ''} · ${format(p.x, 'MMM d')}`, change: describePercentile(pctAt(p)).split(' · ')[0] || null }
+    return { value: valueText(p.y), when: `Age ${formatAge(normsFrom(age, p.x), p.x)}${corrected ? ' corrected' : ''} · ${format(p.x, 'MMM d')}`, change: describePlaced(placedAt(p)).split(' · ')[0] || null }
   }
   const describeFenton = (i: number): PointText => {
     const p = points[i]

@@ -1,12 +1,13 @@
 import { differenceInCalendarDays, startOfDay, subDays } from 'date-fns'
-import { useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useMemo, useRef, useState } from 'react'
 import { CheckIcon, TummyIcon } from '../../components/icons'
 import { TopBar } from '../../components/nav/TopBar'
 import { About } from '../../components/ui/About'
 import { Button } from '../../components/ui/Button'
 import { useChildren } from '../../hooks/useChildren'
 import { useChildSettings } from '../../hooks/useChildSettings'
-import { useCompanionEvents, useInvalidateCompanion } from '../../hooks/useCompanionEvents'
+import { ck, useCompanionEvents } from '../../hooks/useCompanionEvents'
 import { rangeDays, useChildEvents } from '../../hooks/useEvents'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type Activity } from '../../lib/api/companion'
@@ -32,7 +33,8 @@ export function PlayPage() {
   const logged = useCompanionEvents(child?.id ?? null, since)
   const todayRange = useMemo(() => rangeDays(1, now), [now])
   const events = useChildEvents(child?.id ?? null, todayRange)
-  const invalidate = useInvalidateCompanion()
+  const qc = useQueryClient()
+  const acting = useRef(false)
   const [turn, setTurn] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -64,15 +66,19 @@ export function PlayPage() {
   const tummySeconds = events.tummy.reduce((sum, t) => sum + Math.max(0, secondsBetween(t.start, t.end)), 0)
 
   const act = async (key: string, fn: () => Promise<unknown>) => {
-    if (busy) return
+    // One at a time, and busy until the list has been read again: the card still said "Did it" between the save and
+    // the refetch, so a second tap on a slow connection logged the same idea twice.
+    if (acting.current) return
+    acting.current = true
     setBusy(key)
     setError(null)
     try {
       await fn()
-      invalidate(child.id)
+      await qc.invalidateQueries({ queryKey: ck.all(child.id) })
     } catch (err) {
       setError(describeApiError(err))
     } finally {
+      acting.current = false
       setBusy(null)
     }
   }

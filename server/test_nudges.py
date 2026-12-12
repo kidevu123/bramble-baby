@@ -822,6 +822,27 @@ class NudgeTest(unittest.TestCase):
             self.assertEqual(self.call("PUT", f"/nudges/{CHILD}/guide", bad)[0], 400, bad)
         self.assertEqual(len(self.app.store.q("SELECT 1 FROM nudge_guide WHERE child=?", (CHILD,))), 3)
 
+    def test_a_morning_report_held_through_quiet_hours_is_not_dropped_as_missed(self):
+        # The child's day starts at 6:00 and quiet hours end at 8:00: the report waits two hours, then goes out.
+        source = self.n.night_source
+        try:
+            def night(evening, *figures, **kw):
+                n = self.night(evening, *figures, **kw)
+                n["end"] = iso(datetime.fromisoformat(f"{evening}T18:00:00").replace(tzinfo=TZ) + timedelta(hours=12))
+                return n
+            nights = [night("2026-10-05", 330, 210, 270, 1), night("2026-10-06", 360, 240, 330, 2)]
+            self.n.night_source = lambda child, days, now: list(nights)
+            self.n.save_settings(CHILD, {"quietStart": "22:00", "quietEnd": "08:00"})
+            for hh, mm in ((6, 2), (7, 2), (7, 58)):
+                note = self.n.run_once(datetime(2026, 10, 7, hh, mm, tzinfo=TZ))[CHILD]["morning"]
+                self.assertNotIn("Missed", note["note"], (hh, mm))
+                row = self.rows("nudge:morning", sent=0)[0]
+                self.assertEqual(datetime.fromisoformat(row["at"]).astimezone(TZ).strftime("%H:%M"), "08:00")
+            # Long after quiet hours ended with nothing sent (the server was off), it is missed like any other.
+            self.assertIn("Missed", self.n.run_once(datetime(2026, 10, 7, 9, 30, tzinfo=TZ))[CHILD]["morning"]["note"])
+        finally:
+            self.n.night_source = source
+
     def test_morning_report_sends_last_night_beside_her_usual(self):
         source = self.n.night_source
         try:

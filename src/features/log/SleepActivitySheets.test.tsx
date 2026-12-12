@@ -70,7 +70,46 @@ describe('SleepSheet', () => {
   })
 })
 
+describe('SleepSheet opened on a finished sleep (both times handed in)', () => {
+  beforeEach(() => sleepCreate.mockClear())
+
+  it('offers no timer and no "woke up N min ago" chips, which would move last night to today', async () => {
+    const start = at(21, 2, 2)
+    const end = at(5, 40, 1)
+    wrap(<SleepSheet child={child} editing={null} prefill={{ kind: 'sleep', start, end, notes: 'From a sleep sensor' }} onClose={() => undefined} />)
+    expect(screen.queryByRole('button', { name: 'Just now' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '30 min ago' })).toBeNull()
+    expect(screen.queryByText('Start sleep timer')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await settle()
+    const body = sleepCreate.mock.calls[0][0] as { start: string; end: string }
+    expect(new Date(body.start).getTime()).toBe(start.getTime())
+    expect(new Date(body.end).getTime()).toBe(end.getTime())
+  })
+
+  it('a plain new sleep keeps both', () => {
+    wrap(<SleepSheet child={child} editing={null} onClose={() => undefined} />)
+    expect(screen.getByRole('button', { name: 'Just now' })).toBeTruthy()
+    expect(screen.getByText('Start sleep timer')).toBeTruthy()
+  })
+})
+
 describe('ActivitySheet (tummy time)', () => {
+  beforeEach(() => tummyCreate.mockClear())
+
+  it('a longer duration typed into a new one moves the start back: it does not end in the future', async () => {
+    wrap(<ActivitySheet child={child} editing={null} tummyPrefill={{ kind: 'tummy', minutes: 10 }} onClose={() => undefined} />)
+    fireEvent.change(screen.getByLabelText('Duration (minutes)'), { target: { value: '25' } })
+    expect(screen.queryByText(/would end in the future/)).toBeNull()
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+    fireEvent.click(save)
+    await settle()
+    const body = tummyCreate.mock.calls[0][0] as { start: string; end: string }
+    expect(new Date(body.end).getTime()).toBeLessThanOrEqual(Date.now())
+    expect(new Date(body.end).getTime() - new Date(body.start).getTime()).toBe(25 * 60_000)
+  })
+
   it('"Just now" ends the session now and keeps its length: Baby Buddy refuses an end in the future', async () => {
     wrap(<ActivitySheet child={child} editing={null} tummyPrefill={{ kind: 'tummy', minutes: 10 }} onClose={() => undefined} />)
     fireEvent.click(screen.getByRole('button', { name: 'Just now' }))

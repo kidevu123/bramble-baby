@@ -317,6 +317,29 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(bs.merge_milk([{"at": "a", "title": "Milk expired \u00b7 60 mL (2.0 oz) (J23PFX)"}, {"at": "b", "title": "Milk expired \u00b7 71 mL (2.4 oz) (premade bottle 2)"}])["title"], "Milk expired \u00b7 2 containers")
         self.assertEqual(bs.merge_milk([{"at": "a", "title": "Milk expired \u00b7 60 mL (2.0 oz) (J23PFX)"}, {"at": "b", "title": "Milk expired \u00b7 30 mL (1.0 oz) (ABC234)"}])["title"], "Milk expired \u00b7 2 bags")
 
+    def test_a_milk_reminder_that_left_early_with_another_is_not_sent_again_after_a_pour(self):
+        self.subscribe("https://push/x", child=1)
+        now = datetime.now(timezone.utc)
+
+        def bag(soon_in_min):  # fridge: 4 days, "expiring soon" 12 hours before
+            pumped = now - timedelta(days=4) + timedelta(hours=12) + timedelta(minutes=soon_in_min)
+            return self.call("POST", "/milk", {"child": 1, "pumped_at": pumped.isoformat(timespec="seconds"), "volume_ml": 120, "location": "fridge"})[1]
+
+        bag(0.5)
+        later = bag(5)
+        # The first bag's moment has come; the second's is four minutes off, so it leaves in the same push.
+        at = now + timedelta(seconds=40)
+        self.assertEqual(self.delivery.run_once(at), 2)
+        self.assertEqual([p["title"] for _, p in self.sent], ["Milk expiring soon \u00b7 2 bags"])
+        # A bottle is poured from the second bag before its own moment: its reminders are written again.
+        self.assertEqual(self.call("PUT", "/milk/feeding/900", {"takes": [{"bag": later["id"], "amount_ml": 30}]})[0], 200)
+        self.assertEqual(self.delivery.run_once(at + timedelta(minutes=6)), 0)
+        self.assertEqual(len(self.sent), 1)
+        # Its "expired" reminder, not yet sent, is still planned, for what is left in it.
+        waiting = [r["title"] for r in self.app.store.q("SELECT title FROM reminders WHERE tag=? AND sent=0", (f"milk:{later['id']}",))]
+        self.assertEqual(len(waiting), 1)
+        self.assertTrue(waiting[0].startswith("Milk expired \u00b7 90 mL"), waiting)
+
     def test_a_reminder_removed_from_the_inbox_stays_out_and_is_found_under_a_new_id(self):
         self.subscribe("https://push/x", child=1)
         now = datetime.now(timezone.utc)
@@ -2563,6 +2586,48 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((status, undone["status"], undone["spot"]), (200, "stored", None))
         spots = [b["spot"] for b in self.call("GET", "/milk?child=1&status=stored")[1] if b["kind"] == "bottle" and b["spot"]]
         self.assertEqual(sorted(spots), [1, 2, 3, 4, 5])
+
+    def test_a_fed_bottle_brought_back_by_a_take_of_nothing_never_shares_a_spot(self):
+        """Review 2026-12-08: the same through a take set to 0 (not the empty list): the old bottle came back into
+        spot 1 beside the new one."""
+        bag = self._bag(600)
+
+        def bottle(key):
+            return self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 1, "takes": [{"bag": bag["id"], "amount_ml": 60}], "client_key": key}]})[1][0]
+
+        first = bottle("zero-take-00000001")
+        self.assertEqual(self.call("PUT", "/milk/feeding/9960", {"takes": [{"bag": first["id"], "amount_ml": 60}]})[0], 200)
+        second = bottle("zero-take-00000002")
+        self.assertEqual(self.call("PUT", "/milk/feeding/9960", {"takes": [{"bag": first["id"], "amount_ml": 0}]})[0], 200)
+        back = self.call("GET", f"/milk/{first['id']}")[1]
+        self.assertEqual((back["status"], back["spot"]), ("stored", 2))
+        self.assertEqual(self.call("GET", f"/milk/{second['id']}")[1]["spot"], 1)
+
+    def test_a_corrected_pumped_time_keeps_the_room_hours_of_milk_that_came_out_of_the_fridge(self):
+        """Review 2026-12-08: a 20-hour-old fridge bag put on the counter, then its pumping entry's time corrected by
+        ten minutes (the pumping sheet PATCHes the bag): the room hours counted from the pump again, so the bag read
+        as expired, could not go back to the fridge and lost its reminders."""
+        now = datetime.now(timezone.utc)
+        bag = self._bag(120, pumped_at=(now - timedelta(hours=20)).isoformat(timespec="seconds"))
+        status, out = self.call("PATCH", f"/milk/{bag['id']}", {"location": "room"})
+        self.assertEqual(status, 200)
+        status, fixed = self.call("PATCH", f"/milk/{bag['id']}", {"pumped_at": (now - timedelta(hours=20, minutes=10)).isoformat(timespec="seconds")})
+        self.assertEqual(status, 200)
+        self.assertEqual(fixed["expires_at"], out["expires_at"])
+        self.assertGreater(datetime.fromisoformat(fixed["expires_at"]), now + timedelta(hours=3))
+        self.assertEqual(self.call("PATCH", f"/milk/{bag['id']}", {"location": "fridge"})[0], 200)
+        # The corrected pump still bounds it: milk that turns out to be nearly four days old keeps only that long.
+        old = self._bag(60, pumped_at=(now - timedelta(hours=30)).isoformat(timespec="seconds"))
+        self.assertEqual(self.call("PATCH", f"/milk/{old['id']}", {"location": "room"})[0], 200)
+        status, fixed = self.call("PATCH", f"/milk/{old['id']}", {"pumped_at": (now - timedelta(days=4) + timedelta(hours=1)).isoformat(timespec="seconds")})
+        self.assertEqual(status, 200)
+        left = datetime.fromisoformat(fixed["expires_at"]) - now
+        self.assertTrue(timedelta(minutes=55) < left < timedelta(minutes=65), left)
+        # Milk pumped straight onto the counter has no move: it still counts from the pump.
+        fresh = self._bag(60, location="room", pumped_at=(now - timedelta(hours=1)).isoformat(timespec="seconds"))
+        status, fixed = self.call("PATCH", f"/milk/{fresh['id']}", {"pumped_at": (now - timedelta(hours=2)).isoformat(timespec="seconds")})
+        left = datetime.fromisoformat(fixed["expires_at"]) - now
+        self.assertTrue(timedelta(hours=1, minutes=55) < left < timedelta(hours=2, minutes=5), left)
 
     def test_requests_the_app_never_sends_do_not_bend_the_stash(self):
         """Review 2026-11-24, API only: two bottles under one key answered 500; a batch deleted outright left its

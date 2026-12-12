@@ -573,6 +573,13 @@ class People:
             # The simple screen has no Settings: an admin putting their own phone on it could not get back.
             raise PeopleError("You cannot put your own phone on the simple screen: it has no Settings to come back from.", 403)
         fields.update(screen)
+        if is_self and "role" in fields and "screen" not in fields:
+            # A role chosen for yourself names you on the timeline; it does not move your own phone to another
+            # screen. Someone on the full app who picks Grandma would land on the simple screen, which has no
+            # Settings to come back from: the screen they have now is kept, and only an admin changes it.
+            mine = self.get(username) or {}
+            if mine.get("screen") not in SCREENS:
+                fields["screen"] = screen_of(mine)["screen"]
         django_req: dict = {}
         if data.get("password") is not None:
             django_req["password"] = self._password(data["password"])
@@ -591,6 +598,12 @@ class People:
             if data["admin"] and screen_of({**(self.get(username) or {}), **fields})["screen"] == "simple":
                 raise PeopleError("Their phone shows the simple screen, which has no Settings. Give them the full app first.")
             django_req["is_staff"] = data["admin"]
+            theirs = self.get(username) or {}
+            if not data["admin"] and theirs.get("staff") and "screen" not in fields and theirs.get("screen") not in SCREENS:
+                # An admin whose own role is Grandma or Grandpa has the full app only because they are an admin:
+                # taking the rights away would have moved their phone to the simple screen without anyone
+                # choosing that. The screen they have is kept; an admin picks the simple one on purpose.
+                fields["screen"] = "full"
         if "active" in data:
             if is_self:
                 raise PeopleError("You cannot remove yourself. Another admin can, or use the Baby Buddy admin pages.", 403)

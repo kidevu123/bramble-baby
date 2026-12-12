@@ -9,22 +9,54 @@ const LOCAL_KEY = (child: Id) => `bramble.child-settings.${child}`
  *  the next good read, so a refetch never quietly undoes them. */
 const PENDING_KEY = (child: Id) => `bramble.child-settings-pending.${child}`
 
-function readPending(child: Id): Partial<ChildSettings> | null {
+/** A change waiting to go out, with what this phone last knew the shared value of each key to be when it was made. */
+type Pending = { patch: Partial<ChildSettings>; base: Partial<ChildSettings> | null }
+
+function readPending(child: Id): Pending | null {
   try {
     const raw = localStorage.getItem(PENDING_KEY(child))
-    return raw ? (JSON.parse(raw) as Partial<ChildSettings>) : null
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { v?: number; patch?: Partial<ChildSettings>; base?: Partial<ChildSettings> } & Partial<ChildSettings>
+    // Before 1.82.2 the patch was stored bare, with no record of what it replaced.
+    return parsed.v === 2 && parsed.patch ? { patch: parsed.patch, base: parsed.base ?? {} } : { patch: parsed, base: null }
   } catch {
     return null
   }
 }
 
-function writePending(child: Id, patch: Partial<ChildSettings> | null) {
+function writePending(child: Id, pending: Pending | null) {
   try {
-    if (patch) localStorage.setItem(PENDING_KEY(child), JSON.stringify(patch))
+    if (pending && Object.keys(pending.patch).length) localStorage.setItem(PENDING_KEY(child), JSON.stringify({ v: 2, patch: pending.patch, base: pending.base ?? {} }))
     else localStorage.removeItem(PENDING_KEY(child))
   } catch {
     /* ignore */
   }
+}
+
+/** The same value whatever order its keys were written in. */
+function same(a: unknown, b: unknown): boolean {
+  const flat = (v: unknown): string =>
+    v === undefined || v === null
+      ? 'null'
+      : Array.isArray(v)
+        ? `[${v.map(flat).join(',')}]`
+        : typeof v === 'object'
+          ? `{${Object.keys(v as object).sort().map((k) => `${k}:${flat((v as Record<string, unknown>)[k])}`).join(',')}}`
+          : JSON.stringify(v)
+  return flat(a) === flat(b)
+}
+
+/**
+ * What of a waiting change may still go out, given the shared copy as it is now. A key the shared copy still holds
+ * as this phone last knew it (or already as the change wants it) goes; one that has changed since was changed on
+ * another phone after this one lost its connection, and that newer change stands (a strength set to 22 offline must
+ * not come back hours later over the doctor's 24).
+ */
+export function stillWanted(pending: Pending, shared: ChildSettings): Partial<ChildSettings> {
+  if (!pending.base) return pending.patch
+  const base = pending.base as Record<string, unknown>
+  const now = shared as unknown as Record<string, unknown>
+  return Object.fromEntries(Object.entries(pending.patch).filter(([k, v]) => same(now[k], base[k]) || same(now[k], v))) as Partial<ChildSettings>
 }
 
 function readLocal(child: Id): ChildSettings {
@@ -47,13 +79,17 @@ async function fetchSettings(id: Id): Promise<ChildSettings> {
     if (typeof shared !== 'object' || Array.isArray(shared)) throw new Error('bad settings')
     const pending = readPending(id)
     if (pending) {
-      try {
-        await companion.settings.put(id, pending)
-        writePending(id, null)
-      } catch {
-        /* still not taken: keep showing it and try again on the next read */
-      }
-      shared = { ...shared, ...pending }
+      const patch = stillWanted(pending, shared)
+      if (Object.keys(patch).length) {
+        try {
+          await companion.settings.put(id, patch)
+          writePending(id, null)
+        } catch {
+          /* still not taken: keep showing it and try again on the next read */
+          writePending(id, { patch, base: pending.base })
+        }
+        shared = { ...shared, ...patch }
+      } else writePending(id, null)
     }
     consulted.add(id)
     writeLocal(id, shared)
@@ -93,19 +129,22 @@ export function useChildSettings(child: Id | null) {
   const current = useCallback((): ChildSettings => qc.getQueryData<ChildSettings>(key(id)) ?? readLocal(id), [qc, id])
   const save = useMutation({
     mutationFn: async (patch: Partial<ChildSettings>) => {
+      // The local copy still holds what this phone knew before this change: what the change replaces.
+      const before = readLocal(id) as unknown as Record<string, unknown>
       writeLocal(id, current())
+      const without = (o: Partial<ChildSettings> | null) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => !(k in patch))) as Partial<ChildSettings>
       try {
         // Only what changed: the companion merges it over the shared copy.
         await companion.settings.put(id, patch)
         // An older change to the same keys that never went out is overtaken: sent later, it would undo this one.
         const waiting = readPending(id)
-        if (waiting) {
-          const rest = Object.fromEntries(Object.entries(waiting).filter(([k]) => !(k in patch))) as Partial<ChildSettings>
-          writePending(id, Object.keys(rest).length ? rest : null)
-        }
+        if (waiting) writePending(id, { patch: without(waiting.patch), base: waiting.base ? without(waiting.base) : null })
       } catch {
-        // Offline or the companion restarting: the change stays on this phone and goes out on the next good read.
-        writePending(id, { ...(readPending(id) ?? {}), ...patch })
+        // Offline or the companion restarting: the change stays on this phone and goes out on the next good read,
+        // unless the shared copy has moved on by then (stillWanted). A key changed twice keeps its first "before".
+        const waiting = readPending(id)
+        const replaced = Object.fromEntries(Object.keys(patch).map((k) => [k, before[k] ?? null])) as Partial<ChildSettings>
+        writePending(id, { patch: { ...(waiting?.patch ?? {}), ...patch }, base: waiting && !waiting.base ? null : { ...replaced, ...(waiting?.base ?? {}) } })
       }
       return patch
     },
