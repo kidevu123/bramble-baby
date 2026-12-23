@@ -81,7 +81,7 @@ async function tour(base) {
     await settle(900)
     await take(name)
     if (path === '/reports') {
-      await page.getByRole('tab', { name: 'Summary' }).click()
+      await page.getByRole('tab', { name: /^(Trends|Summary)$/ }).click() // Summary in a reference build before 2.1
       for (const c of ['Overview', 'Sleep', 'Feeding', 'Diapers', 'Pumping', 'Growth']) { await page.getByRole('button', { name: c, exact: true }).click(); await settle(500); await take(`reports ${c}`) }
     }
     if (path === '/milk') {

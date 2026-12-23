@@ -2,7 +2,7 @@
  * Calories and fortified breast milk. Settings › Calories & fortifying takes the doctor's goal (kcal per kg a day) and
  * the fortification (22 kcal/oz with Bobbie); the recipe chart is folded into the sheets where milk is mixed (not the
  * Stash tab); premade bottles can be made fortified (24 hours from mixing, the strength on the spot); a fortified bottle logged from the
- * bottle sheet says its calories and keeps its strength as a `kcal:24` tag; Reports › Feeding leads with the calories
+ * bottle sheet says its calories and keeps its strength as a `kcal:24` tag; History › Trends › Feeding leads with the calories
  * a day and per kg against the goal.
  *   MOCK_BB=http://127.0.0.1:<bb-port> node e2e/fortify.mjs <out-dir> <base-url> [light|dark]
  * Start from a fresh mock stack.
@@ -76,14 +76,14 @@ await companion('PUT', `/settings/${child.id}`, { caloriesOn: null, calorieGoal:
 // 6 lb (2.72 kg) weighed three days ago; yesterday five 90 mL bottles fortified to 24 kcal/oz (365 kcal, 134 kcal/kg)
 await api('POST', '/api/weight/', { child: child.id, weight: 6, date: ymd(daysAgo(3)), notes: '9:00 AM' })
 // The mock child's day starts at 7 AM: before then the report's "today" began yesterday morning, so the full day
-// before it (what Reports averages, and "Previous day" shows) is the calendar day before that.
+// before it (what History averages, and "Previous day" shows) is the calendar day before that.
 const yesterday = (h) => { const d = daysAgo(new Date().getHours() < 7 ? 2 : 1); d.setHours(h, 0, 0, 0); return d.toISOString() }
 for (const h of [9, 11, 13, 15, 17]) await api('POST', '/api/feedings/', { child: child.id, start: yesterday(h), end: yesterday(h), type: 'fortified breast milk', method: 'bottle', amount: 90, notes: '', tags: ['kcal:24'] })
 
 const openFeeding = async () => {
   await page.goto(BASE + '/reports')
   await settle(1000)
-  await page.getByRole('tab', { name: 'Summary' }).click()
+  await page.getByRole('tab', { name: 'Trends' }).click()
   await settle(500)
   await page.getByRole('button', { name: 'Feeding', exact: true }).click()
   await settle(1200)
@@ -91,7 +91,7 @@ const openFeeding = async () => {
 
 // ---- off by default: no calories anywhere
 await openFeeding()
-check('calories are off by default: no calorie tiles in Reports › Feeding', (await page.getByTestId('by-weight-band').count()) === 1 && (await page.getByTestId('kcal-per-day').count()) === 0 && (await page.getByTestId('kcal-per-kg').count()) === 0)
+check('calories are off by default: no calorie tiles in History › Trends › Feeding', (await page.getByTestId('by-weight-band').count()) === 1 && (await page.getByTestId('kcal-per-day').count()) === 0 && (await page.getByTestId('kcal-per-kg').count()) === 0)
 await page.goto(BASE + '/')
 await settle(1000)
 await page.getByRole('button', { name: /^Bottle/ }).first().click()
@@ -136,7 +136,7 @@ await shot('settings-sheet')
 check('the sheet folds its research and safety notes away', (await sheet().locator('details:not([open])').count()) >= 1 && /CDC advises liquid rather than powdered formula/.test(await sheet().locator('details').first().textContent()))
 await sheet().getByRole('button', { name: 'Save', exact: true }).click()
 await settle(1000)
-check('the row now says on, the strength, the powder and the goal', /On · 22 kcal\/oz · Bobbie · goal 150 kcal\/kg/.test(squash(await row.innerText())), squash(await row.innerText()))
+check('the row now says on, the strength, the powder and the goal', /22 kcal\/oz · Bobbie · goal 150 kcal\/kg/.test(squash(await row.innerText())), squash(await row.innerText()))
 const stored = (await companion('GET', `/settings/${child.id}`)).body
 check('… shared on the server for every phone', stored.caloriesOn === true && stored.formulaKcalPerOz === 22 && stored.calorieGoal === 150 && stored.fortify?.kcalPerOz === 22 && stored.fortify?.powder === 'bobbie' && stored.fortify?.with === 'powder', JSON.stringify(stored.fortify))
 
@@ -278,7 +278,7 @@ const formulaFeed = (await api('GET', `/api/feedings/?child=${child.id}`)).body.
 check('… and keeps it as its tag', formulaFeed?.tags.includes('kcal:22'), JSON.stringify(formulaFeed?.tags))
 check('the timeline names the strength', /fortified 22/.test(squash(await page.locator('.tl-row', { hasText: 'fortified' }).first().innerText())), squash(await page.locator('.tl-row', { hasText: 'Bottle' }).first().innerText()))
 
-// ---- Reports › Day: the day's total
+// ---- History › Day: the day's total
 await page.goto(BASE + '/reports')
 await settle(1200)
 await page.getByRole('tab', { name: 'Day', exact: true }).click()
@@ -286,17 +286,17 @@ await settle(600)
 await page.getByRole('button', { name: 'Previous day' }).click()
 await settle(1200)
 const dayRow = page.getByTestId('extra-calories')
-check("Reports › Day has yesterday's total calories", (await dayRow.count()) === 1 && /^Calories 365 kcal 5 bottles · 134 kcal\/kg of the doctor's 150$/.test(squash(await dayRow.innerText())), (await dayRow.count()) ? squash(await dayRow.innerText()) : 'missing')
+check("History › Day has yesterday's total calories", (await dayRow.count()) === 1 && /^Calories 365 kcal 5 bottles · 134 kcal\/kg of the doctor's 150$/.test(squash(await dayRow.innerText())), (await dayRow.count()) ? squash(await dayRow.innerText()) : 'missing')
 await shot('reports-day')
 
-// ---- Reports › Feeding leads with the calories against the goal
+// ---- History › Trends › Feeding leads with the calories against the goal
 await openFeeding()
 const names = (await page.locator('section.card', { has: page.getByTestId('kcal-per-day') }).locator(':scope > .stat-grid .stat-name').allInnerTexts()).map(squash)
 check('the Feeding tiles lead with the calories while fortifying', JSON.stringify(names.slice(0, 2)) === JSON.stringify(['Calories / day', 'kcal / kg / day']), names.join(', '))
 check('… 365 kcal a day, 73 a bottle', /^Calories \/ day 365 kcal about 73 a bottle$/.test(squash(await page.getByTestId('kcal-per-day').innerText())), squash(await page.getByTestId('kcal-per-day').innerText()))
 check('… 134 kcal/kg against the doctor goal of 150, marked under', /^kcal \/ kg \/ day 134 goal 150$/.test(squash(await page.getByTestId('kcal-per-kg').innerText())) && (await page.getByTestId('kcal-per-kg').evaluate((e) => e.classList.contains('is-missed'))), squash(await page.getByTestId('kcal-per-kg').innerText()))
-check('… the verdict says how much a day reaches it', /^Bottles give 134 kcal per kg a day, under the doctor's 150\. At 24 kcal\/oz that goal is about 50\d mL a day at 6 lb\.$/.test(squash(await page.getByTestId('kcal-verdict').innerText())), squash(await page.getByTestId('kcal-verdict').innerText()))
-check('nothing wider than the screen on Reports', !(await overflow()))
+check('… the verdict says how much a day reaches it', /^Under the doctor's goal\. At 24 kcal\/oz, 150 kcal\/kg is about 50\d mL a day at 6 lb\.$/.test(squash(await page.getByTestId('kcal-verdict').innerText())), squash(await page.getByTestId('kcal-verdict').innerText()))
+check('nothing wider than the screen on History', !(await overflow()))
 await shot('reports-feeding')
 
 // ---- the pediatrician report carries it

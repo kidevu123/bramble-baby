@@ -25,7 +25,7 @@ comes. This module decides what should be in that table, from what the household
   * supply  – pumping is down: each of the last three full days came in under 85 % of the daily average
               of the eleven days before (days with nothing logged are missing, not zero, so a forgotten day
               never reads as a drop). Sent to the pumper's phone, deferred through quiet hours, and at most
-              once every three days while it stays low; the tap opens Reports.
+              once every three days while it stays low; the tap opens History.
   * milk    – the expiry reminders milk.py already schedules; this module only routes their tap to the
               Stash tab and honours the on/off switch. A feed nudge names the bag to use first when one
               expires within the day, so there is no separate "use first" push.

@@ -3,7 +3,7 @@
  * for the age beside it. The Child tab's card is the one way in and opens on the child's own period; the strip and
  * the arrows browse the others; each period's lines and its sources; the checklist leads with what is seen and the
  * line to act on, a tap marks an item through the ordinary milestone sheet, an entry logged under an old name
- * counts, the hearing follow-up after a NICU stay; the Home sheet's chips come from the same list; Reports ›
+ * counts, the hearing follow-up after a NICU stay; the Home sheet's chips come from the same list; History ›
  * Milestones keeps what was logged and says where the checklist is.
  *   node e2e/milestones.mjs <out-dir> <base-url> [light|dark]
  * Start from a fresh mock stack (the script creates the child).
@@ -176,14 +176,14 @@ await sheet().getByRole('button', { name: 'Save', exact: true }).click()
 await settle(1200)
 check('done, with the day', /Hearing follow-up done · \w{3} \d+/.test(squash(await page.getByTestId('ms-hearing').innerText())), await page.getByTestId('ms-hearing').innerText())
 await shot('marked')
-// ---- Reports › Milestones keeps what was logged, and points to the Child tab
+// ---- History › Trends › Milestones keeps what was logged, and points to the Child tab
 await page.goto(BASE + '/reports')
 await settle(900)
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(400)
 await page.getByRole('button', { name: 'Milestones', exact: true }).click()
 await settle(700)
-check('Reports lists the three logged, and no second checklist', (await page.locator('.plain-row-btn').count()) === 3 && (await page.getByTestId('milestone-checklist').count()) === 0 && /on the Child tab/.test(await page.getByTestId('milestones-pointer').innerText()))
+check('History lists the three logged, and no second checklist', (await page.locator('.plain-row-btn').count()) === 3 && (await page.getByTestId('milestone-checklist').count()) === 0 && /on the Child tab/.test(await page.getByTestId('milestones-pointer').innerText()))
 await page.locator('.plain-row-btn').first().click()
 await settle(500)
 check('a logged row opens its entry', /Edit milestone/.test(await sheet().innerText()))

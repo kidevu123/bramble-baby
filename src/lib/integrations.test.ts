@@ -11,11 +11,11 @@ describe('the Integrations row', () => {
     expect(listed(['A', 'B', 'C'])).toBe('A, B and C')
   })
 
-  it('names what is there until the server has answered, and says so when nothing is connected', () => {
-    expect(integrationsSummary(items('loading', 'loading', 'loading'))).toBe('Hatch scale, Night light and Thermometer')
-    expect(integrationsSummary(items('off', 'loading', 'off'))).toBe('Hatch scale, Night light and Thermometer')
-    expect(integrationsSummary(items('off', 'off', 'off'))).toBe('Nothing connected · Hatch scale, Night light and Thermometer')
-    expect(integrationsSummary(items('off'))).toBe('Nothing connected · Hatch scale')
+  it('waits for the server before it says nothing is connected', () => {
+    expect(integrationsSummary(items('loading', 'loading', 'loading'))).toBe('Checking…')
+    expect(integrationsSummary(items('off', 'loading', 'off'))).toBe('Checking…')
+    expect(integrationsSummary(items('off', 'off', 'off'))).toBe('Nothing connected yet')
+    expect(integrationsSummary(items('off'))).toBe('Nothing connected yet')
   })
 
   it('says what is connected', () => {

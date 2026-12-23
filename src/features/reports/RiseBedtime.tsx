@@ -2,14 +2,16 @@ import { addDays, format, startOfDay } from 'date-fns'
 import type { Sleep } from '../../lib/api/types'
 import { observedWakeWindows, ageWakeWindow } from '../../lib/nap-window'
 import { formatDurationShort, parseDate } from '../../lib/time'
-import { hourTick } from './format'
+import type { AgeHold } from '../../lib/preterm'
+import { sleepNormFor } from '../../lib/science'
+import { clockRange, hourTick } from './format'
 import './charts.css'
 
 /**
  * A "Rise and Bedtime" report: wake-up and bedtime per day,
  * wake window averages, and how the child's windows compare with the age-based nap window range.
  */
-export function RiseBedtime({ sleeps, days, now, ageMonths }: { sleeps: Sleep[]; days: Date[]; now: Date; ageMonths: number }) {
+export function RiseBedtime({ sleeps, days, now, ageMonths, hold }: { sleeps: Sleep[]; days: Date[]; now: Date; ageMonths: number; /** In the NICU or before the due date: the times, without the age's. */ hold: AgeHold }) {
   const rows = days.map((d) => {
     const dayStart = startOfDay(d)
     const dayEnd = addDays(dayStart, 1)
@@ -31,12 +33,15 @@ export function RiseBedtime({ sleeps, days, now, ageMonths }: { sleeps: Sleep[];
   const avgWindow = avg(windows)
   const age = ageWakeWindow(ageMonths)
 
-  // Chart: y from 5am (300) to 10pm (1320)
+  // Nothing slept at night in the range: three dashes and an empty chart say nothing.
+  if (avgWake === null && avgBed === null) return null
+
+  // Chart: y from 5 AM to midnight, so a late bedtime stays above the days' letters.
   const W = 320
   const H = 200
   const padL = 36
   const top = 300
-  const bottom = 22 * 60
+  const bottom = 24 * 60
   const sy = (m: number) => 8 + ((m - top) / (bottom - top)) * (H - 30)
   const colW = (W - padL - 8) / rows.length
 
@@ -45,26 +50,26 @@ export function RiseBedtime({ sleeps, days, now, ageMonths }: { sleeps: Sleep[];
       <h3>Rise and Bedtime</h3>
       <div className="stat-grid">
         <div className="stat">
-          <span className="stat-name">Typical wake-up</span>
+          <span className="stat-name">Usual wake-up</span>
           <span className="stat-value">{fmtMin(avgWake)}</span>
         </div>
         <div className="stat">
-          <span className="stat-name">Typical bedtime</span>
+          <span className="stat-name">Usual bedtime</span>
           <span className="stat-value">{fmtMin(avgBed)}</span>
+          {hold ? null : <span className="stat-detail">typical {clockRange(sleepNormFor(ageMonths).typicalBedtime)}</span>}
         </div>
         <div className="stat">
-          <span className="stat-name">Avg wake window</span>
+          <span className="stat-name">Awake window</span>
           <span className="stat-value">{avgWindow ? formatDurationShort(avgWindow * 60) : '—'}</span>
-        </div>
-        <div className="stat">
-          <span className="stat-name">Wake window for age</span>
-          <span className="stat-value">
-            {formatDurationShort(age.minMinutes * 60)}–{formatDurationShort(age.maxMinutes * 60)}
-          </span>
+          {hold ? null : (
+            <span className="stat-detail">
+              typical {formatDurationShort(age.minMinutes * 60)}–{formatDurationShort(age.maxMinutes * 60)}
+            </span>
+          )}
         </div>
       </div>
       <svg className="bars" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Wake-up and bedtime by day">
-        {[6, 8, 10, 12, 14, 16, 18, 20].map((h) => (
+        {[6, 9, 12, 15, 18, 21, 24].map((h) => (
           <g key={h}>
             <line x1={padL} x2={W - 8} y1={sy(h * 60)} y2={sy(h * 60)} className="bars-grid" />
             <text x={padL - 6} y={sy(h * 60) + 3} className="bars-tick" textAnchor="end">
@@ -97,7 +102,7 @@ export function RiseBedtime({ sleeps, days, now, ageMonths }: { sleeps: Sleep[];
           <i style={{ background: 'var(--teal-light)' }} /> Awake day
         </span>
       </div>
-      {avgWindow ? (
+      {avgWindow && !hold ? (
         <p className="small muted">
           {avgWindow < age.minMinutes
             ? 'Wake windows run shorter than typical for this age. If naps are short, try stretching each window by 10–15 minutes.'

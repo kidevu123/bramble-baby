@@ -94,13 +94,13 @@ await page.getByRole('button', { name: 'Stop and save' }).click(); await page.wa
 // Customize
 await page.getByRole('button', { name: 'Customize home' }).click(); await settle(); await shot('16-customize'); await inDialog().getByRole('button', { name: 'Save' }).click(); await settle()
 
-// Reports
-await page.getByRole('link', { name: 'Reports' }).click(); await settle(1500); await shot('17-reports-day')
+// History
+await page.getByRole('link', { name: 'History' }).click(); await settle(1500); await shot('17-reports-day')
 await page.getByRole('tab', { name: 'Week' }).click(); await settle(); await shot('18-reports-week')
-await page.getByRole('tab', { name: 'List' }).click(); await settle(); await shot('19-reports-list')
-await page.getByRole('tab', { name: 'Summary' }).click(); await settle(); await shot('20-reports-summary')
+await page.getByRole('button', { name: /^Open / }).nth(5).click(); await settle(); await shot('19-reports-week-day')
+await page.getByRole('tab', { name: 'Trends' }).click(); await settle(); await shot('20-reports-summary')
 await page.getByRole('button', { name: 'Solids', exact: true }).click(); await settle(); await shot('21-reports-solids')
-await page.getByRole('button', { name: 'Reports settings' }).click(); await settle(); await shot('22-reports-settings'); await inDialog().getByRole('button', { name: 'Apply' }).click(); await settle()
+await page.getByRole('button', { name: 'History settings' }).click(); await settle(); await shot('22-reports-settings'); await inDialog().getByRole('button', { name: 'Apply' }).click(); await settle()
 
 // Sleep plans
 await page.getByRole('button', { name: 'Settings', exact: true }).click(); await settle(900); await page.getByRole('button', { name: /^Sleep plan/ }).click(); await settle(1000); await shot('23-plans-questionnaire')
@@ -111,7 +111,7 @@ for (const opt of ['Crib in own room', 'Fed to sleep', '1–2', 'Feed', 'Short n
 await page.getByRole('button', { name: 'Build my plan' }).click(); await settle(1000); await shot('24-plan')
 
 // Insights (the sleep plan is a Back page now, with no top-bar buttons: leave it first)
-await page.getByRole('link', { name: 'Reports' }).click(); await settle(800)
+await page.getByRole('link', { name: 'History' }).click(); await settle(800)
 await page.getByRole('button', { name: 'Insights' }).click(); await settle(1000); await shot('25-insights')
 await page.getByRole('button', { name: 'The science' }).click(); await settle(800); await shot('26a-science')
 await page.getByRole('button', { name: 'Miniplans' }).click(); await settle(); await shot('26-miniplans')

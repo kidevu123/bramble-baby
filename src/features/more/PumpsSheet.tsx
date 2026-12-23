@@ -9,7 +9,7 @@ import './pumps.css'
 
 /**
  * Settings › Pumps: the household's breast pumps, each with the length of a usual session. The pumping
- * sheet and the timer offer these as one-tap choices; Reports › Summary › Pumping compares them. Shared per
+ * sheet and the timer offer these as one-tap choices; History › Trends › Pumping compares them. Shared per
  * child, like the home tiles.
  */
 export function PumpsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -52,7 +52,7 @@ function PumpsEditor({ saved, savedGoal, onSave }: { saved: PumpSpec[]; savedGoa
   return (
     <div className="stack">
       <p className="muted small" style={{ margin: 0 }}>
-        Each pump with its usual session length. The pumping sheet and the timer offer them in one tap and set the length; Reports compares them.
+        Each pump with its usual session length. The pumping sheet and the timer offer them in one tap and set the length; History compares them.
       </p>
       <ul className="pump-list" aria-label="Pumps">
         {draft.map((p, i) => (

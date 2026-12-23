@@ -21,9 +21,9 @@ export function IntegrationsSheet({ open, items, onClose }: { open: boolean; ite
     <Sheet open={open} title="Integrations" onClose={onClose}>
       <div className="stack">
         <p className="small muted">Devices and accounts Bramble reads from. Each one signs in once and then keeps itself up to date.</p>
-        <div className="settings-list integrations-list">
+        <div className="settings-list card">
           {items.map((item) => (
-            <SettingsRow key={item.id} icon={ICONS[item.id]} title={item.title} value={item.value} onClick={() => setShown(item.id)} />
+            <SettingsRow key={item.id} icon={ICONS[item.id]} title={item.title} value={item.value} attention={item.state === 'attention'} onClick={() => setShown(item.id)} />
           ))}
         </div>
         <HatchSheet open={shown === 'hatch'} onClose={back} />

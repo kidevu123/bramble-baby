@@ -1,5 +1,5 @@
 /**
- * Which growth chart a measurement is read against, and where it sits on it: the one rule Reports, the Child tab and
+ * Which growth chart a measurement is read against, and where it sits on it: the one rule History, the Child tab and
  * the pediatrician report share.
  *
  *  - A baby born early (Settings › Born early) is on the Fenton preterm chart, by postmenstrual age, until 50 weeks:
@@ -63,7 +63,7 @@ function position(p: number): { text: string; short: string } {
 }
 
 /**
- * "29th percentile (Fenton)" / "64th percentile (WHO)", and for the WHO standard's far ends the advice Reports folds
+ * "29th percentile (Fenton)" / "64th percentile (WHO)", and for the WHO standard's far ends the advice History folds
  * away ("… · below the typical range; worth discussing at the next visit"). The preterm chart's place is given
  * without advice: a baby on it is under a care team that plots the same chart, and before the due date nothing is
  * judged by age.

@@ -44,7 +44,7 @@ export function TimerPage() {
   // Set when the user leaves on purpose (Back, Stop, Discard), so the redirect below never fires a
   // second navigation once the timers refetch no longer finds this timer.
   const leaving = useRef(false)
-  // Back to where the timer was started from (Home, Reports…). A stopped pumping timer goes Home
+  // Back to where the timer was started from (Home, History…). A stopped pumping timer goes Home
   // instead: Home is the page that opens the milk label for the entry just saved.
   const leave = (to: 'back' | 'home') => {
     leaving.current = true

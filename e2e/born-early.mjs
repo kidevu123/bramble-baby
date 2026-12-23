@@ -1,8 +1,8 @@
 /**
  * Settings › Born early: the weeks at birth and the NICU stay, two facts the app works from. Before they are set the
  * entries already logged are judged by age; once set (no re-entry, nothing migrated): Home's band says where things
- * stand instead of predicting a nap, the Child page shows the weeks and the due date, Reports shows the numbers with no
- * age verdicts, Reports › Pumping's tiles read Mom's sessions and volume against NICU targets, and the Stash takes bags to
+ * stand instead of predicting a nap, the Child page shows the weeks and the due date, History shows the numbers with no
+ * age verdicts, History › Trends › Pumping's tiles read Mom's sessions and volume against NICU targets, and the Stash takes bags to
  * the NICU (colostrum tagged, no runway or premade bottles). Came home keeps the
  * hold until the due date; clearing both puts everything back.
  *   node e2e/born-early.mjs <out-dir> <base-url> [light|dark]
@@ -86,17 +86,17 @@ for (const h of [9, 15]) await post('/api/changes/', { time: at(1, h).toISOStrin
 // ---- before: judged by the real age
 await page.goto(BASE + '/reports')
 await settle(1000)
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(400)
 await page.getByRole('button', { name: 'Feeding', exact: true }).click()
 await settle(1000)
-check('before Born early is set, Feeding compares with the real age', /Typical for this age/.test(squash(await page.locator('main').innerText())))
+check('before Born early is set, Feeding compares with the real age', /typical \d/.test(squash(await page.getByTestId('feeds-per-day').innerText())))
 
 // ---- Settings › Born early
 await page.goto(BASE + '/settings')
 await settle(1000)
 const row = page.getByRole('button', { name: /Born early/ })
-check('Settings › Tracking has a Born early row, off by default', (await row.count()) === 1 && /Corrected age and the NICU stay/.test(squash(await row.innerText())), squash(await row.innerText()))
+check('Settings has a Born early row, off by default', (await row.count()) === 1 && /Corrected age and the NICU stay/.test(squash(await row.innerText())), squash(await row.innerText()))
 await row.click()
 await settle(600)
 const sheet = page.locator('dialog[open]')
@@ -131,7 +131,7 @@ check('Child page: the weeks and the due date beside the real age', (await corre
 check('… and says in the NICU', /in the NICU/.test(squash(await page.locator('.child-hero').innerText())))
 await shot('child')
 
-// ---- Reports: the numbers, no verdicts by age
+// ---- History: the numbers, no verdicts by age
 await page.goto(BASE + '/reports')
 await settle(1000)
 await page.getByRole('tab', { name: 'Day' }).click()
@@ -139,24 +139,24 @@ await settle(400)
 await page.getByRole('button', { name: /Previous day/ }).click().catch(() => {})
 await settle(800)
 const dayText = squash(await page.locator('main').innerText())
-check('Reports › Day: the tiles carry no "typical" range', !/typical \d/.test(dayText), dayText.slice(0, 300))
-await page.getByRole('tab', { name: 'Summary' }).click()
+check('History › Day: the tiles carry no "typical" range', !/typical \d/.test(dayText), dayText.slice(0, 300))
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(400)
 await page.getByRole('button', { name: 'Feeding', exact: true }).click()
 await settle(1000)
 const feedText = squash(await page.locator('main').innerText())
-check('Reports › Feeding: no age row, no amount by weight; says why', !/Typical for this age/.test(feedText) && (await page.getByTestId('by-weight-band').count()) === 0 && /Not compared with age norms while in the NICU\./.test(feedText))
+check('History › Trends › Feeding: no age row, no amount by weight; says why', !/typical \d/.test(feedText) && (await page.getByTestId('by-weight-band').count()) === 0 && /Not compared with age norms while in the NICU\./.test(feedText))
 await page.getByRole('button', { name: 'Diapers', exact: true }).click()
 await settle(800)
 const wet = squash(await page.getByTestId('wet-verdict').innerText())
-check('Reports › Diapers: the wet count without a verdict', /^Wet diapers (average|:)/.test(wet) && /Not compared with age norms while in the NICU\./.test(wet) && !(await page.getByTestId('wet-verdict').evaluate((e) => e.classList.contains('is-low'))), wet)
+check('History › Trends › Diapers: the wet count without a verdict', /^Wet \/ day \d+\.\d$/.test(squash(await page.getByTestId('wet-per-day').innerText())) && /^Not compared with age norms while in the NICU\.$/.test(wet) && !(await page.getByTestId('wet-verdict').evaluate((e) => e.classList.contains('is-low'))), wet)
 
-// ---- Reports › Pumping: NICU targets in the tiles, from what was already logged
+// ---- History › Trends › Pumping: NICU targets in the tiles, from what was already logged
 await page.getByRole('button', { name: 'Pumping', exact: true }).click()
 await settle(1200)
 const sessions = page.getByTestId('pump-sessions-day')
 const volume = page.getByTestId('pump-volume-day')
-check('Reports › Pumping: Sessions / day against 8 with the nights', (await sessions.count()) === 1 && squash(await sessions.innerText()) === 'Sessions / day 7.0 aim 8 a day · 5 of 5 days with one at night', (await sessions.count()) ? squash(await sessions.innerText()) : 'none')
+check('History › Trends › Pumping: Sessions / day against 8 with the nights', (await sessions.count()) === 1 && squash(await sessions.innerText()) === 'Sessions / day 7.0 aim 8 a day · 5 of 5 days with one at night', (await sessions.count()) ? squash(await sessions.innerText()) : 'none')
 check('… Volume / day against full supply after two weeks (420 mL is borderline: said, not marked red)', squash(await volume.innerText()) === 'Volume / day 420 mL borderline (350–500 mL) · full supply is 750 mL' && !(await volume.evaluate((e) => e.classList.contains('is-missed'))), squash(await volume.innerText()))
 check('… nothing wider than the screen', await noOverflow())
 await shot('pumping')

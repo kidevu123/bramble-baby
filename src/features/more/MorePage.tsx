@@ -2,7 +2,7 @@ import { BackButton } from '../../components/nav/BackButton'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BellIcon, BottleIcon, ChartIcon, FaceIcon, GearIcon, HeartIcon, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SlidersIcon, SunIcon, TagIcon } from '../../components/icons'
+import { BellIcon, BottleIcon, HeartIcon, Logo, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SlidersIcon, SunIcon, TagIcon } from '../../components/icons'
 import { Button } from '../../components/ui/Button'
 import { Segmented } from '../../components/ui/Segmented'
 import { Sheet } from '../../components/ui/Sheet'
@@ -58,9 +58,10 @@ type Section = 'units' | 'notifications' | 'labels' | 'integrations' | 'people' 
  * opens LabelSettingsSheet) instead of carrying its own settings or sending the user here.
  *
  * A header that stays put: Back, the person's name, and two round buttons on the other side (Appearance,
- * Sign out). Under it flat rows at full size grouped by what they touch (what Bramble tracks, the
- * household, this phone), each with its state in a few words, and the version line under the list. The
- * list slides in from the right (settings-in); the header does not move.
+ * Sign out). Under it one card a subject: reminders and units first, then the milk, the child, the household.
+ * Each row says its state in a few words, in orange when it needs a person, and its icon carries the colour of
+ * what it is about (tones.css). The version line is under the cards. The list slides in from the right
+ * (settings-in); the header does not move.
  */
 export function MorePage() {
   const { prefs, update } = usePrefs()
@@ -82,6 +83,7 @@ export function MorePage() {
   const nudges = useNudges(child?.id ?? null, open === 'notifications')
   const printer = usePrinterStatus()
   const integrations = useIntegrations()
+  const notified = notificationSummary(notifications.state, nudges.settings)
   const { settings: childSettings } = useChildSettings(child?.id ?? null)
   const pumpNames = (childSettings.pumps ?? DEFAULT_PUMPS).map((p) => p.name)
   const health = useQuery({ queryKey: ['companion-health'], queryFn: () => companion.health().catch(() => null), staleTime: 60_000 })
@@ -192,29 +194,35 @@ export function MorePage() {
           {confirmOut ? <SignOutConfirm username={username} onCancel={() => setConfirmOut(false)} onConfirm={signOut} /> : null}
         </header>
 
-        <SettingsGroup title="Tracking">
-          <SettingsRow icon={<BellIcon />} title="Notifications" value={notificationSummary(notifications.state, nudges.settings)} onClick={() => setOpen('notifications')} />
-          <SettingsRow icon={<TagIcon />} title="Milk labels & printer" value={labelSummary(labelSize(prefs.labels.size).label, printer.data, prefs.labels.autoPrint)} onClick={() => setOpen('labels')} />
-          <SettingsRow icon={<PumpIcon />} title="Pumps" value={pumpSummary} onClick={() => setOpen('pumps')} />
-          <SettingsRow icon={<BottleIcon />} title="Calories & fortifying" value={calorieSummary(calorieTracking(childSettings))} onClick={() => setOpen('calories')} />
-          <SettingsRow icon={<ScaleIcon />} title="Weighing" value={childSettings.diaperGrams ? `Dry diaper ${diaperText(childSettings.diaperGrams, prefs.units.weight)} · taken off a weighing with one on` : 'Take a dry diaper off a weighing'} onClick={() => setOpen('weighing')} />
-          <SettingsRow icon={<HeartIcon />} title="Born early" value={pretermSummary === 'Off' ? 'Corrected age and the NICU stay' : pretermSummary} onClick={() => setOpen('preterm')} />
-          {/* The one way in to the sleep plan: optional, so it sits here and not among the tabs. */}
-          <SettingsRow icon={<MoonIcon />} title="Sleep plan" value={childSettings.sleepPlanAnswers ? 'Built from the questionnaire and the logged sleep' : 'Optional · a short questionnaire builds one'} onClick={() => navigate('/plans')} />
-          <SettingsRow icon={<PlugIcon />} title="Integrations" value={integrationsSummary(integrations)} onClick={() => setOpen('integrations')} />
-        </SettingsGroup>
-
-        <SettingsGroup title="Household">
-          <SettingsRow icon={<FaceIcon />} title="People" value={peopleSummary(people.people)} onClick={() => setOpen('people')} />
-          <SettingsRow icon={<ChartIcon />} title="Export CSV" value={`Everything logged for ${child?.first_name ?? 'your child'}`} onClick={() => setOpen('export')} />
-          <SettingsRow icon={<GearIcon />} title="Baby Buddy admin" value="Raw data, children, site settings" href={adminUrl} />
-        </SettingsGroup>
-
-        <SettingsGroup title="This phone">
+        {/* What a parent comes here for most, with no heading: the reminders and the units this phone reads in. */}
+        <SettingsGroup label="Reminders and units">
+          <SettingsRow icon={<BellIcon />} title="Notifications" value={notified.text} attention={notified.attention} onClick={() => setOpen('notifications')} />
           <SettingsRow icon={<SlidersIcon />} title="Units" value={unitSummary} onClick={() => setOpen('units')} />
         </SettingsGroup>
 
+        <SettingsGroup label="Milk" heading>
+          <SettingsRow tone="pumping" icon={<TagIcon />} title="Milk labels & printer" value={labelSummary(labelSize(prefs.labels.size).label, printer.data, prefs.labels.autoPrint)} onClick={() => setOpen('labels')} />
+          <SettingsRow tone="pumping" icon={<PumpIcon />} title="Pumps" value={pumpSummary} onClick={() => setOpen('pumps')} />
+          <SettingsRow tone="feed" icon={<BottleIcon />} title="Calories & fortifying" value={calorieSummary(calorieTracking(childSettings))} onClick={() => setOpen('calories')} />
+        </SettingsGroup>
+
+        {/* Facts about the child, set once if at all. */}
+        <SettingsGroup label={child?.first_name ?? 'Your child'} heading>
+          <SettingsRow tone="growth" icon={<ScaleIcon />} title="Weighing" value={childSettings.diaperGrams ? `Dry diaper ${diaperText(childSettings.diaperGrams, prefs.units.weight)}` : 'Take a dry diaper off a weighing'} onClick={() => setOpen('weighing')} />
+          <SettingsRow icon={<HeartIcon />} title="Born early" value={pretermSummary === 'Off' ? 'Corrected age and the NICU stay' : pretermSummary} onClick={() => setOpen('preterm')} />
+          {/* The one way in to the sleep plan: optional, so it sits here and not among the tabs. */}
+          <SettingsRow tone="sleep" icon={<MoonIcon />} title="Sleep plan" value={childSettings.sleepPlanAnswers ? 'Built from the questionnaire' : 'Optional · a short questionnaire'} onClick={() => navigate('/plans')} />
+        </SettingsGroup>
+
+        <SettingsGroup label="Household" heading>
+          <SettingsRow icon={<PeopleIcon />} title="People" value={peopleSummary(people.people)} onClick={() => setOpen('people')} />
+          <SettingsRow icon={<PlugIcon />} title="Integrations" value={integrationsSummary(integrations)} attention={integrations.some((i) => i.state === 'attention')} onClick={() => setOpen('integrations')} />
+          <SettingsRow icon={<DownloadIcon />} title="Export CSV" value={`Everything logged for ${child?.first_name ?? 'your child'}`} onClick={() => setOpen('export')} />
+          <SettingsRow icon={<DatabaseIcon />} title="Baby Buddy admin" value="Raw data, children, site settings" href={adminUrl} />
+        </SettingsGroup>
+
         <footer className="settings-foot">
+          <Logo width={40} height={40} aria-hidden />
           <p className="xs muted version-line" data-testid="version">
             App {BUILD.version} · build {BUILD.sha} ({BUILD.date}) · server {health.data?.version ?? '…'}
             {updateReady ? (
@@ -226,24 +234,26 @@ export function MorePage() {
               </>
             ) : null}
           </p>
-          <button type="button" className="settings-news" onClick={() => setNews(true)}>
-            What’s new in {BUILD.version}
-          </button>
-          <details className="credits">
-            <summary>About · photo credits</summary>
-            <p className="xs muted">Bramble · self-hosted · no subscriptions, no ads, no upsells.</p>
-            <p className="xs muted">Food photos are public domain / CC0 from rawpixel and Wikimedia Commons via Openverse.</p>
-            <ul className="credits-list">
-              {Object.entries(foodCredits as unknown as Record<string, { title: string | null; creator: string | null; license: string; source: string; url: string }>).map(([id, c]) => (
-                <li key={id} className="xs muted">
-                  <a href={c.url} target="_blank" rel="noreferrer">
-                    {id}
-                  </a>
-                  {c.creator ? ` · ${c.creator}` : ''} · {c.license} · {c.source}
-                </li>
-              ))}
-            </ul>
-          </details>
+          <div className="settings-foot-links">
+            <button type="button" className="settings-news" onClick={() => setNews(true)}>
+              What’s new in {BUILD.version}
+            </button>
+            <details className="credits">
+              <summary>About · photo credits</summary>
+              <p className="xs muted">Bramble · self-hosted · no subscriptions, no ads, no upsells.</p>
+              <p className="xs muted">Food photos are public domain / CC0 from rawpixel and Wikimedia Commons via Openverse.</p>
+              <ul className="credits-list">
+                {Object.entries(foodCredits as unknown as Record<string, { title: string | null; creator: string | null; license: string; source: string; url: string }>).map(([id, c]) => (
+                  <li key={id} className="xs muted">
+                    <a href={c.url} target="_blank" rel="noreferrer">
+                      {id}
+                    </a>
+                    {c.creator ? ` · ${c.creator}` : ''} · {c.license} · {c.source}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </div>
         </footer>
       </main>
 
@@ -314,16 +324,19 @@ const shortClock = (hhmm: string) => clockLabel(hhmm).replace(':00', '')
 
 const NUDGE_KINDS: NudgeKind[] = ['feed', 'pump', 'diaper', 'summary', 'weight', 'supply', 'activity']
 
-/** The Notifications row: whether this phone gets them, and if so how many reminders and the quiet hours. */
-function notificationSummary(state: PushState | undefined, nudges: NudgeSettingsValue): string {
-  if (!state) return 'Checking…'
-  if (state.permission === 'denied') return 'Blocked in the iPhone’s Settings'
-  if (state.support === 'ios-needs-install') return 'Off · needs the Home Screen app'
-  if (state.support !== 'ok') return 'Not available in this browser'
-  if (!state.subscribed || state.permission !== 'granted') return 'Off on this phone'
-  if (state.serverReachable === false || state.serverPush === false || state.registered === false) return 'On · needs attention'
+/**
+ * The Notifications row: whether this phone gets them, and if so how many reminders and the quiet hours.
+ * `attention` is for reminders that are meant to arrive and cannot; off is a choice and stays quiet.
+ */
+function notificationSummary(state: PushState | undefined, nudges: NudgeSettingsValue): { text: string; attention?: boolean } {
+  if (!state) return { text: 'Checking…' }
+  if (state.permission === 'denied') return { text: 'Blocked in the iPhone’s Settings', attention: true }
+  if (state.support === 'ios-needs-install') return { text: 'Off · needs the Home Screen app' }
+  if (state.support !== 'ok') return { text: 'Not available in this browser' }
+  if (!state.subscribed || state.permission !== 'granted') return { text: 'Off on this phone' }
+  if (state.serverReachable === false || state.serverPush === false || state.registered === false) return { text: 'On · needs attention', attention: true }
   const on = NUDGE_KINDS.filter((k) => nudges[k]).length + (nudges.milk ? 1 : 0)
-  return `On · ${on} reminder${on === 1 ? '' : 's'} · quiet ${shortClock(nudges.quietStart)}–${shortClock(nudges.quietEnd)}`
+  return { text: `${on} reminder${on === 1 ? '' : 's'} · quiet ${shortClock(nudges.quietStart)}–${shortClock(nudges.quietEnd)}` }
 }
 
 const PRINTER_NAMES: Record<string, string> = { zebra: 'Zebra', brother_ql: 'Brother QL', niimbot: 'Niimbot', bridge: 'Bluetooth printer', file: 'File printer' }
@@ -336,11 +349,12 @@ function labelSummary(size: string, printer: PrinterStatus | undefined, autoPrin
   return `${size} · ${name}${autoPrint ? ' · prints on save' : ''}`
 }
 
-function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+/** Rows about one thing, on one card. The first group has no heading: `label` then only names it for a screen reader. */
+function SettingsGroup({ label, heading = false, children }: { label: string; heading?: boolean; children: ReactNode }) {
   return (
-    <section className="settings-group" aria-label={title}>
-      <h2 className="settings-group-title">{title}</h2>
-      <div className="settings-list">{children}</div>
+    <section className="settings-group" aria-label={label}>
+      {heading ? <h2 className="settings-group-title">{label}</h2> : null}
+      <div className="settings-list card">{children}</div>
     </section>
   )
 }
@@ -405,17 +419,16 @@ function SignOutConfirm({ username, onCancel, onConfirm }: { username: string | 
   )
 }
 
-/** "On · 24 kcal/oz · Similac · goal 120", or Off. */
+/** "24 kcal/oz · Similac · goal 120 kcal/kg", or Off. */
 function calorieSummary(tracking: CalorieTracking | null): string {
   if (!tracking) return 'Off · for babies who need more calories'
-  const parts = ['On']
+  const parts: string[] = []
   if (tracking.fortify) parts.push(`${tracking.fortify.kcalPerOz} kcal/oz · ${tracking.fortify.with === 'concentrate' ? 'concentrate' : powderOf(tracking.fortify).name}`)
   if (tracking.goal) parts.push(`goal ${tracking.goal} kcal/kg`)
-  return parts.join(' · ')
+  return parts.length ? parts.join(' · ') : 'On'
 }
 
-
-/* Three small marks only this page uses, drawn like the shared set (24 grid, 1.8 stroke, round caps). */
+/* Small marks only this page uses, drawn like the shared set (24 grid, 1.8 stroke, round caps). */
 function Glyph({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -436,6 +449,33 @@ function SignOutIcon() {
     <Glyph>
       <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
       <path d="M10 8l-4 4 4 4M6 12h10" />
+    </Glyph>
+  )
+}
+/** The adults who log, not the baby's face of the Child tab. */
+function PeopleIcon() {
+  return (
+    <Glyph>
+      <circle cx="9" cy="8.5" r="3.5" />
+      <path d="M2.5 19.5a6.5 6.5 0 0 1 13 0" />
+      <path d="M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.3" />
+    </Glyph>
+  )
+}
+function DownloadIcon() {
+  return (
+    <Glyph>
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M4.5 19.5h15" />
+    </Glyph>
+  )
+}
+function DatabaseIcon() {
+  return (
+    <Glyph>
+      <ellipse cx="12" cy="6" rx="7.5" ry="2.8" />
+      <path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6" />
+      <path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8" />
     </Glyph>
   )
 }

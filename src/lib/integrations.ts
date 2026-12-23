@@ -30,6 +30,5 @@ export function integrationsSummary(items: Pick<IntegrationItem, 'title' | 'stat
   if (attention.length) parts.push(`${listed(attention)} ${attention.length === 1 ? 'needs' : 'need'} attention`)
   if (on.length) parts.push(`${listed(on)} connected`)
   if (parts.length) return parts.join(' · ')
-  const all = listed(items.map((i) => i.title))
-  return items.some((i) => i.state === 'loading') ? all : `Nothing connected · ${all}`
+  return items.some((i) => i.state === 'loading') ? 'Checking…' : 'Nothing connected yet'
 }

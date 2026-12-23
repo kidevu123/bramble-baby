@@ -14,6 +14,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.1.0',
+    date: 'Dec 23',
+    items: [
+      'The tab called Reports is now History. It has three views: Day, Week and Trends (Trends was called Summary). The List view is gone: it repeated what Day already shows. Tap a day in Week to open it.',
+      'History says each thing once. Day lists every entry on one line under its kind, and Feeding has one chart you switch between bottles, feeds and calories instead of three.',
+      'Fixed: the bell listed milk as “expired” with a date months away. Those were notes planned for that day. It now shows the next 24 hours, one row a bag, with when to use it by. Milk that keeps longer stays on the Stash tab.',
+      'Settings is sorted by what it is about: notifications and units first, then the milk, then {name}, then the household. Everything that was there is still there, with the same names.',
+      'A row in orange needs you: notifications that cannot arrive, or a scale to sign in to again.',
+    ],
+  },
+  {
     version: '2.0.0',
     date: 'Dec 23',
     items: [
@@ -23,7 +34,7 @@ export const RELEASES: Release[] = [
       'The Stash opens on what you feed from: the batch, then the premade bottles standing on their shelf, each filled to what it holds. Tap one to feed it.',
       "Reports has bigger numbers and fewer boxes, and each category has its own colour.",
       'A darker night mode. Everything you logged is exactly as it was.',
-      'A new app icon: a bramble berry in the colours of the tiles. A phone that already has Bramble may keep the old one until you remove it from the Home Screen and add it again. That signs the phone out and turns its notifications off, so only do it if you know your password.',
+      'A new app icon: a bramble berry in the colours of the tiles. A phone that already has Bramble keeps the old one. To get the new one, open Bramble in Safari, add it to the Home Screen again and sign in there; delete the old one only once the new one works. The new one starts with notifications off.',
     ],
   },
   {

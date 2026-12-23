@@ -8,7 +8,7 @@ const HOURS = 24
 const W = 340
 const H = 520
 const PAD_L = 28
-const PAD_T = 22
+const PAD_T = 30
 const innerW = W - PAD_L - 4
 const innerH = H - PAD_T - 4
 
@@ -17,8 +17,8 @@ function y(date: Date, dayStart: Date): number {
   return PAD_T + (Math.min(Math.max(mins, 0), HOURS * 60) / (HOURS * 60)) * innerH
 }
 
-/** The Calendar view: one column per day, 24h tall, sleep as solid bars, other events as marks. */
-export function CalendarView({ events, endDay, days = 7 }: { events: EventSets; endDay: Date; days?: number }) {
+/** The Week: one column per day, 24h tall, sleep as solid bars, other events as marks. A column opens its day. */
+export function CalendarView({ events, endDay, days = 7, onDay }: { events: EventSets; endDay: Date; days?: number; /** A tap on a day's column. */ onDay: (day: Date) => void }) {
   const first = startOfDay(addDays(endDay, -(days - 1)))
   const cols = Array.from({ length: days }, (_, i) => addDays(first, i))
   const colW = innerW / days
@@ -26,8 +26,8 @@ export function CalendarView({ events, endDay, days = 7 }: { events: EventSets; 
 
   return (
     <div className="cal-wrap card">
-      <svg viewBox={`0 0 ${W} ${H}`} className="cal" role="img" aria-label={`${days}-day calendar of sleep, feeds and diapers`}>
-        {Array.from({ length: HOURS / 2 + 1 }, (_, i) => i * 2).map((h) => {
+      <svg viewBox={`0 0 ${W} ${H}`} className="cal" role="group" aria-label={`${days}-day calendar of sleep, feeds and diapers`}>
+        {Array.from({ length: HOURS / 3 + 1 }, (_, i) => i * 3).map((h) => {
           const yy = PAD_T + (h / HOURS) * innerH
           return (
             <g key={h}>
@@ -44,10 +44,10 @@ export function CalendarView({ events, endDay, days = 7 }: { events: EventSets; 
           const isToday = isSameDay(day, today)
           return (
             <g key={i}>
-              <text x={x + colW / 2} y={9} className={isToday ? 'cal-day cal-day-today' : 'cal-day'} textAnchor="middle">
+              <text x={x + colW / 2} y={11} className={isToday ? 'cal-day cal-day-today' : 'cal-day'} textAnchor="middle">
                 {format(day, 'EEE')}
               </text>
-              <text x={x + colW / 2} y={18} className="cal-tick" textAnchor="middle">
+              <text x={x + colW / 2} y={23} className="cal-tick" textAnchor="middle">
                 {format(day, 'd')}
               </text>
               {events.sleep.map((s) => {
@@ -74,6 +74,22 @@ export function CalendarView({ events, endDay, days = 7 }: { events: EventSets; 
                 return <circle key={`p${p.id}`} cx={x + 6} cy={y(t, day)} r="2.4" className="cal-pump" />
               })}
               {isToday ? <line x1={x} x2={x + colW} y1={y(today, day)} y2={y(today, day)} className="cal-now" /> : null}
+              <rect
+                x={x}
+                y={0}
+                width={colW}
+                height={H}
+                className="cal-open"
+                role="button"
+                tabIndex={0}
+                aria-label={`Open ${format(day, 'EEEE, MMM d')}`}
+                onClick={() => onDay(day)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  onDay(day)
+                }}
+              />
             </g>
           )
         })}
@@ -88,9 +104,11 @@ export function CalendarView({ events, endDay, days = 7 }: { events: EventSets; 
         <span>
           <i className="cal-feed-dot" /> Feed
         </span>
-        <span>
-          <i className="cal-solid-dot" /> Solids
-        </span>
+        {events.feedings.some((f) => f.type === 'solid food') ? (
+          <span>
+            <i className="cal-solid-dot" /> Solids
+          </span>
+        ) : null}
         <span>
           <i className="cal-pee-dot" /> Wet
         </span>
@@ -101,6 +119,7 @@ export function CalendarView({ events, endDay, days = 7 }: { events: EventSets; 
           <i className="cal-pump-dot" /> Pump
         </span>
       </div>
+      <p className="small muted cal-hint">Tap a day to open it.</p>
     </div>
   )
 }

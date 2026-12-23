@@ -1,4 +1,5 @@
 import {
+  addDays,
   addMonths,
   differenceInMinutes,
   differenceInMonths,
@@ -6,7 +7,6 @@ import {
   differenceInWeeks,
   format,
   isSameDay,
-  isToday,
   isYesterday,
   startOfDay,
 } from 'date-fns'
@@ -76,11 +76,12 @@ export function formatTime(value: string | Date): string {
   return format(parseDate(value), 'h:mm a')
 }
 
-/** "Today, 9:41 AM" · "Yesterday, 7:02 PM" · "Mar 3, 6:15 AM" */
+/** "Today, 9:41 AM" · "Yesterday, 7:02 PM" · "Tomorrow, 7:45 AM" · "Mar 3, 6:15 AM" */
 export function formatWhen(value: string | Date, now: Date = new Date()): string {
   const d = parseDate(value)
-  if (isToday(d)) return `Today, ${format(d, 'h:mm a')}`
-  if (isYesterday(d)) return `Yesterday, ${format(d, 'h:mm a')}`
+  if (isSameDay(d, now)) return `Today, ${format(d, 'h:mm a')}`
+  if (isSameDay(d, addDays(now, -1))) return `Yesterday, ${format(d, 'h:mm a')}`
+  if (isSameDay(d, addDays(now, 1))) return `Tomorrow, ${format(d, 'h:mm a')}`
   if (d.getFullYear() === now.getFullYear()) return format(d, 'MMM d, h:mm a')
   return format(d, 'MMM d yyyy, h:mm a')
 }

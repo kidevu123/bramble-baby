@@ -1,7 +1,7 @@
 /**
- * Reports leads with its answer, in the tiles: Reports › Feeding's tiles put Bottle / day beside what the weight
+ * History leads with its answer, in the tiles: History › Trends › Feeding's tiles put Bottle / day beside what the weight
  * suggests, then Feeds / day with the amount a feed, the gauge and verdict right under them, and no zero Nursing /
- * Solids tiles for a bottle-fed newborn; Reports › Diapers leads with the wet-diaper verdict (one logged day stated,
+ * Solids tiles for a bottle-fed newborn; History › Trends › Diapers leads with the wet-diaper verdict (one logged day stated,
  * not judged). Home has no card above the tiles (the owner chose the tiles, not a Home card, 2026-10-23).
  *   node e2e/feeding-tiles.mjs <out-dir> <base-url> [light|dark]
  * Start from a fresh mock stack (the script creates the child and seeds yesterday's entries).
@@ -74,16 +74,16 @@ check('Home has no card above the tiles', (await page.getByTestId('heads-up').co
 
 await page.goto(BASE + '/reports')
 await settle(1000)
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(500)
 await page.getByRole('button', { name: 'Feeding', exact: true }).click()
 await settle(1200)
 const byWeight = page.getByTestId('by-weight')
 const tiles = (await page.locator('section.card', { has: byWeight }).locator(':scope > .stat-grid .stat-name').allInnerTexts()).map(squash)
-check("Reports › Feeding's tiles lead with the bottles beside what Ada's weight suggests, then feeds a day", JSON.stringify(tiles.slice(0, 3)) === JSON.stringify(['Bottle / day', "Ada's weight suggests", 'Feeds / day']), tiles.join(', '))
+check("History › Trends › Feeding's tiles lead with the bottles beside what Ada's weight suggests, then feeds a day", JSON.stringify(tiles.slice(0, 3)) === JSON.stringify(['Bottle / day', "Ada's weight suggests", 'Feeds / day']), tiles.join(', '))
 check('… the weight tile is the band a day and the weighing', /^Ada's weight suggests 395–475 mL a day · 5 lb 13 oz on/.test(squash(await page.getByTestId('by-weight-band').innerText())), squash(await page.getByTestId('by-weight-band').innerText()))
 check('… Feeds / day says the amount a feed', /about \d+–\d+ mL a feed/.test(squash(await page.getByTestId('feeds-per-day').innerText())), squash(await page.getByTestId('feeds-per-day').innerText()))
-check('… the gauge and verdict sit right under the tiles, orange when under', (await byWeight.evaluate((e) => e.previousElementSibling?.classList.contains('stat-grid'))) && /Bottles average 240 mL a day, under the 395–475 mL/.test(squash(await byWeight.innerText())) && (await byWeight.locator('.typical-line.is-low').count()) === 1, squash(await byWeight.innerText()))
+check('… the gauge and verdict sit right under the tiles, orange when under', (await byWeight.evaluate((e) => e.previousElementSibling?.classList.contains('stat-grid'))) && /Bottles are under what Ada's weight suggests\. Worth raising/.test(squash(await byWeight.innerText())) && (await byWeight.locator('.typical-line.is-low').count()) === 1, squash(await byWeight.innerText()))
 check('no "Nursing / day 0m" or "Solids meals 0" tiles for a bottle-fed newborn', !tiles.some((t) => /Nursing|Solids/.test(t)), tiles.join(', '))
 check('nothing wider than the screen', !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)))
 await shot('feeding')
@@ -91,9 +91,10 @@ await shot('feeding')
 await page.getByRole('button', { name: 'Diapers', exact: true }).click()
 await settle(800)
 const wet = page.getByTestId('wet-verdict')
-check('Reports › Diapers leads with the wet-diaper verdict against the age', (await wet.count()) === 1 && /^Wet diapers/.test(squash(await wet.innerText())) && (await wet.evaluate((e) => e.previousElementSibling?.tagName)) === 'H3', squash((await wet.count()) ? await wet.innerText() : ''))
+const wetTile = squash(await page.getByTestId('wet-per-day').innerText())
+check('History › Trends › Diapers leads with the wet diapers a day against the age', (await page.getByTestId('wet-per-day').evaluate((e) => e === e.parentElement.firstElementChild && e.parentElement.previousElementSibling?.tagName === 'H3')) && /^Wet \/ day 2\.0 typical 6–8$/.test(wetTile), wetTile)
 // One full day logged is not a pattern: the number and the typical range, no warning.
-check('… one logged day is stated, not judged low', /^Wet diapers: 2 on the one full day logged so far; 6–8 a day is typical/.test(squash(await wet.innerText())) && !(await wet.evaluate((e) => e.classList.contains('is-low'))), squash(await wet.innerText()))
+check('… one logged day is stated, not judged low', /^Only one full day logged so far, so this is not judged yet\.$/.test(squash(await wet.innerText())) && !(await wet.evaluate((e) => e.classList.contains('is-low'))), squash(await wet.innerText()))
 await shot('diapers')
 
 await browser.close()

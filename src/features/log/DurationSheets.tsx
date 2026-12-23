@@ -264,7 +264,7 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
           <PillChoice options={pumpOptions} value={pump} onChange={pickPump} />
         </FieldGroup>
       ) : (
-        <p className="log-hint">Add your pumps in Settings › Pumps to compare them in Reports.</p>
+        <p className="log-hint">Add your pumps in Settings › Pumps to compare them in History.</p>
       )}
       {!editing && !bagFromLabel ? (
         <FieldGroup title="Milk goes in" hint={placeHint}>

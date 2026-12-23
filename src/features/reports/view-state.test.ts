@@ -8,7 +8,7 @@ describe('reportToday (sweep 2026-10-21)', () => {
     expect(reportToday(now, 0)).toEqual(new Date(2026, 9, 21))
     expect(reportToday(new Date(2026, 9, 21, 7, 0), 7)).toEqual(new Date(2026, 9, 21))
   })
-  it('Reports opens on that day', () => {
+  it('History opens on that day', () => {
     expect(dayOf({ view: 'day', cat: 'overview', span: 7, day: null }, new Date(2026, 9, 21, 6, 0), 7)).toEqual(new Date(2026, 9, 20))
   })
 })

@@ -50,7 +50,7 @@ describe('supply words', () => {
     expect(supplyVerdict(supplyTrend([...week(80, 4, thisWeek), ...week(80, 6, lastWeek)], 'ml', now), 'ml')).toBe('Down 33% on the week before: 320 mL a day from 480 mL. Fewer sessions a day (4 from 6) explain most of it.')
     expect(supplyVerdict(supplyTrend([...week(80, 7, thisWeek), ...week(80, 6, lastWeek)], 'ml', now), 'ml')).toBe('Up 17% on the week before: 560 mL a day from 480 mL. More sessions a day (7 from 6).')
     expect(supplyVerdict(supplyTrend([...week(95, 6, thisWeek), ...week(80, 6, lastWeek)], 'ml', now), 'ml')).toBe('Up 19% on the week before: 570 mL a day from 480 mL. About as many sessions a day (6), each giving more.')
-    expect(supplyVerdict(supplyTrend([...week(82, 6, thisWeek), ...week(80, 6, lastWeek)], 'ml', now), 'ml')).toBe('Holding steady: about 492 mL a day both weeks.')
+    expect(supplyVerdict(supplyTrend([...week(82, 6, thisWeek), ...week(80, 6, lastWeek)], 'ml', now), 'ml')).toBe('Holding steady against the week before (480 mL a day).')
     expect(supplyVerdict(supplyTrend(week(80, 6, lastWeek), 'ml', now), 'ml')).toBe('Not enough logged days this week to compare yet (3 needed in each).')
     expect(supplyVerdict(supplyTrend([], 'ml', now), 'ml')).toBe('Not enough logged days this week and the week before to compare yet (3 needed in each).')
 

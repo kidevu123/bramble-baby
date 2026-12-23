@@ -20,8 +20,17 @@ installing and deploying; `README.md` is the public front page (screenshots from
   "selected") and never a `tone` prop on a control. Outside a log the accent is green. No coloured side stripes: a tint or a dot says how something stands.
   A sheet's Save is a `SheetFooter`, always at the foot. After a visual change run `e2e/design-audit.mjs` (contrast, 44 px, overflow, and with
   a second build beside it, text that shrank) and look at `e2e/design-tour.mjs` in light, dark and at 320.
+- **History (the tab called Reports until 2.1; its route is still `/reports`) says each thing once**: Day is one day (the tiles hold the counts, the log
+  under them adds none), Week the seven days hour by hour (a tap opens the day), Trends the averages by category. A figure is in one place on a
+  card: the number and what it is read against (the typical range, the goal) in its tile, never again in a sentence, a chart label or a second
+  tile; a sentence only says what to make of it. One chart a card, switched by a tap when there is more than one thing to draw.
+- **The Inbox says what is ahead, never a reminder's own words before it is sent** (`plannedRows` in `src/lib/inbox.ts`): a push's title is written
+  for the moment it arrives ("Milk expired"), so a planned one is said as a deadline ("Use milk by 7:45 AM tomorrow"), one row a container. Only
+  the next 24 hours are listed; milk that keeps longer is one line, since the Stash tab has every date.
 - **Configuration lives in Settings.** Daily-use screens (log sheets, label sheet, Home) never carry their own
-  settings panels or unit toggles. Settings is a grouped list of rows that open focused sheets (`MorePage.tsx`).
+  settings panels or unit toggles. Settings is a list of rows that open focused sheets
+  (`MorePage.tsx`), one card a subject (milk, the child, the household): a new row goes under its subject, says its state in a few words, and is
+  orange (`attention`) only when it needs a person.
   When a daily-use screen needs one of those sheets, it renders the same shared sheet component nested in
   place (the milk label sheet opens `LabelSettingsSheet`), so closing it returns to where the user was; never
   deep-link with a query parameter (`?open=`), which strands the user on another page.
@@ -50,7 +59,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
 - **Which growth chart a measurement is read against is decided in one place, `referenceAt` in `src/lib/growth-reference.ts`**: for a baby
   born early, the Fenton preterm chart by postmenstrual age until 50 weeks (where the copy has the chart's table), then the WHO standard by
   corrected age; born at term, the WHO standard from the birth. Every screen that shows a growth percentile goes through `percentileAt` /
-  `growthPlaced`, never `percentile` or `fentonPercentile` directly (the chart components draw lines, which is different), so Reports, the
+  `growthPlaced`, never `percentile` or `fentonPercentile` directly (the chart components draw lines, which is different), so History, the
   Child tab and the pediatrician report cannot disagree. The place on the preterm chart is stated without advice or a label ("small", "SGA").
   The table (`src/lib/science/fenton-data.ts`) is optional: this public copy has none (`FENTON` is null, and everything reads against the
   WHO standard) because the chart's authors give the numbers out on request. Never commit a table here, and never trace one from the

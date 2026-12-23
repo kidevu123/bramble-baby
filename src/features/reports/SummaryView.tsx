@@ -1,5 +1,5 @@
 import { addDays, format, isSameDay, startOfDay } from 'date-fns'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRightIcon, ClipboardIcon } from '../../components/icons'
 import { Segmented } from '../../components/ui/Segmented'
@@ -12,7 +12,7 @@ import { useAgeBasis } from '../../hooks/useAgeBasis'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import { ageHold, describeWeeks, holdNote, judgedAge, judgedMonths, normsFrom, postmenstrualDays, type AgeBasis, type AgeHold } from '../../lib/preterm'
 import { describePlaced, percentileAt, referenceAt, type GrowthRef } from '../../lib/growth-reference'
-import { FENTON, diaperNormFor, expectedWeightGain, feedingByWeight, feedingNormFor, feverStatus, judgeByWeight, fToC, sleepNormFor, type GrowthMetric, type Sex } from '../../lib/science'
+import { FENTON, diaperNormFor, expectedWeightGain, feedingByWeight, feedingNormFor, feverStatus, judgeByWeight, fToC, sleepNormFor, type GrowthMetric, type NormStatus, type Sex } from '../../lib/science'
 import { convertLength, convertVolume, convertWeight } from '../../lib/units'
 import { ACTIVITY_LABEL } from '../../lib/events'
 import { isPotty, summarizeDay, type EventSets } from '../../lib/events'
@@ -22,12 +22,12 @@ import { formatLength, formatTemp, formatVolume, formatWeight, volumeLabel } fro
 import { FOOD_BY_LABEL, decodeSolidsNotes, foodsTried } from '../../lib/foods'
 import '../log/solids.css'
 import type { Tone } from '../../lib/tone'
-import { ChartKey, Donut, LineChart, StackedBars, type BarDay, type PointText } from './charts'
+import { ChartKey, LineChart, StackedBars, type BarDay, type PointText } from './charts'
 import { GrowthAgeChart } from './GrowthAgeChart'
 import { FentonChart } from './FentonChart'
 import { About } from '../../components/ui/About'
 import { Overview } from './Glance'
-import { growthAt, rangeOverview } from '../../lib/reports'
+import { bandStatus, growthAt, rangeOverview, tidyVolume } from '../../lib/reports'
 import { growthEntryTime } from '../../lib/growth-note'
 import { CAT_OF_GLANCE, type Cat } from './categories'
 import { comparePumps, pumpOf } from '../../lib/pumps'
@@ -40,7 +40,7 @@ import { calorieTracking, dayCalories, judgeCalories, mlForGoal, TYPICAL_KCAL_PE
 import { MILK_KCAL_PER_OZ, strengthText, type FortifySettings } from '../../lib/fortify'
 import { ML_PER_OZ } from '../../lib/units'
 import { nicuPumping } from '../../lib/nicu-pumping'
-import { averagedDays, clockRange, diaperSplit, fullDayAverage, hoursTick, keepToRange, LB_STEPS, ozRange, ozText, volumeRange, weightTick } from './format'
+import { averagedDays, diaperSplit, fullDayAverage, hoursTick, keepToRange, LB_STEPS, ozRange, ozText, volumeRange, weightTick } from './format'
 import '../more/pumps.css'
 import './summary.css'
 
@@ -53,15 +53,18 @@ const CATS: { key: Cat; label: string; filter: string }[] = [
   { key: 'overview', label: 'Overview', filter: '' },
   { key: 'sleep', label: 'Sleep', filter: 'sleep' },
   { key: 'feed', label: 'Feeding', filter: 'feeding' },
-  { key: 'solids', label: 'Solids', filter: 'solids' },
   { key: 'diaper', label: 'Diapers', filter: 'diaper' },
   { key: 'pump', label: 'Pumping', filter: 'pumping' },
-  { key: 'activity', label: 'Activities', filter: 'activity' },
-  { key: 'medicine', label: 'Medicine', filter: 'medicine' },
   { key: 'growth', label: 'Growth', filter: 'growth' },
+  { key: 'solids', label: 'Solids', filter: 'solids' },
+  { key: 'activity', label: 'Activities', filter: 'activity' },
   { key: 'temperature', label: 'Temperature', filter: 'temperature' },
+  { key: 'medicine', label: 'Medicine', filter: 'medicine' },
   { key: 'milestones', label: 'Milestones', filter: 'milestones' },
 ]
+
+/** Solids get a tab from this age (CDC: about 6 months, not before 4), or sooner once a meal is logged. */
+const SOLIDS_FROM_MONTHS = 4
 
 /** The open category's colour: its tab, its range and its choices (tones.css). */
 const CAT_TONE: Partial<Record<Cat, Tone>> = { sleep: 'sleep', feed: 'feed', solids: 'solids', diaper: 'diaper', pump: 'pumping', activity: 'activity', medicine: 'medicine', growth: 'growth', temperature: 'temperature', milestones: 'milestones' }
@@ -78,11 +81,19 @@ export function SummaryView({ events, child, now, span, onSpan, filters, cat, on
   const ctx = judgedAge(age, now)
   // Feeding reads the latest weight too: how much milk her weight suggests.
   const growth = useGrowth(cat === 'growth' || cat === 'feed' ? childId : null)
-  const cats = CATS.filter((c) => !c.filter || filters[c.filter] !== false)
+  const solidsYet = judgedMonths(age, now) >= SOLIDS_FROM_MONTHS || events.feedings.some((f) => f.type === 'solid food')
+  const cats = CATS.filter((c) => (!c.filter || filters[c.filter] !== false) && (c.key !== 'solids' || solidsYet))
   // A hidden category must not stay selected (its tab is gone).
   const activeCat = cats.some((c) => c.key === cat) ? cat : (cats[0]?.key ?? cat)
   // While a wider range loads, the tabs and pills stay and the numbers wait (never a flash of zeros).
   const shown: Cat | null = loading ? null : activeCat
+  // The open category is always whole in its row, whichever way it was opened (a tile, a row, a tap at the edge).
+  const tabs = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const row = tabs.current
+    const tab = row?.querySelector<HTMLElement>('.cat-tab.active')
+    if (row && tab) row.scrollTo?.({ left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2 })
+  }, [activeCat])
 
   const days = Array.from({ length: span }, (_, i) => startOfDay(addDays(now, -(span - 1 - i))))
   const summaries = days.map((d) => summarizeDay(events, d))
@@ -98,7 +109,7 @@ export function SummaryView({ events, child, now, span, onSpan, filters, cat, on
 
   return (
     <div className="stack summary" data-tone={CAT_TONE[activeCat] ?? 'default'}>
-      <nav className="cat-tabs" aria-label="Report category">
+      <nav ref={tabs} className="cat-tabs" aria-label="Category">
         {cats.map((c) => (
           <button key={c.key} type="button" className={c.key === activeCat ? 'cat-tab active' : 'cat-tab'} aria-pressed={c.key === activeCat} onClick={() => onCat(c.key)}>
             {c.label}
@@ -124,25 +135,25 @@ export function SummaryView({ events, child, now, span, onSpan, filters, cat, on
       {shown === 'overview' ? (
         <>
           <Overview rows={rangeOverview(events, child, prefs.units, overviewDays, now, age)} onOpen={(k) => onCat(CAT_OF_GLANCE[k])} />
-          <About label="About these numbers">
-            <p>Daily averages over the full days of the range; today joins once it is over.</p>
-          </About>
           <Link to="/report" className="card card-pad doctor-link" data-testid="doctor-report-link">
             <span className="icon-circle sm tone-growth" aria-hidden>
               <ClipboardIcon />
             </span>
             <span className="grow">
               <span className="strong">Report for the pediatrician</span>
-              <span className="small muted doctor-link-sub">One page since the last visit: growth chart, feeds, diapers, sleep · print to PDF or share</span>
+              <span className="small muted doctor-link-sub">One page since the last visit, to print or share</span>
             </span>
             <ChevronRightIcon className="chev" aria-hidden />
           </Link>
+          <About label="About these numbers">
+            <p>Daily averages over the full days of the range; today joins once it is over.</p>
+          </About>
         </>
       ) : null}
       {shown === 'sleep' ? (
         <>
           <SleepSummary days={days} summaries={summaries} events={events} label={label} ageMonths={ctx.ageMonths} hold={ctx.hold} now={now} />
-          <RiseBedtime sleeps={events.sleep} days={days} now={now} ageMonths={judgedMonths(age, now)} />
+          <RiseBedtime sleeps={events.sleep} days={days} now={now} ageMonths={judgedMonths(age, now)} hold={ctx.hold} />
         </>
       ) : null}
       {shown === 'solids' ? <SolidsSummary events={ranged} /> : null}
@@ -176,7 +187,6 @@ export function SummaryView({ events, child, now, span, onSpan, filters, cat, on
 
 function SleepSummary({ days, summaries, events, label, ageMonths, hold, now }: { days: Date[]; summaries: ReturnType<typeof summarizeDay>[]; events: EventSets; label: (d: Date) => string; ageMonths: number; hold: AgeHold; now: Date }) {
   const norm = sleepNormFor(ageMonths)
-  const sleepTypical = hold ? holdNote(hold) : `Typical for this age: ${norm.totalHours[0]}–${norm.totalHours[1]}h total, ${norm.napsPerDay[0] === norm.napsPerDay[1] ? norm.napsPerDay[0] : `${norm.napsPerDay[0]}–${norm.napsPerDay[1]}`} nap${norm.napsPerDay[1] === 1 ? '' : 's'} (${norm.napHours[0]}–${norm.napHours[1]}h), bedtime ${clockRange(norm.typicalBedtime)}.`
   const bars: BarDay[] = days.map((d, i) => {
     const napSecs = events.sleep.filter((s) => s.nap && startOfDay(parseDate(s.start)).getTime() === d.getTime()).reduce((sum, s) => sum + parseDuration(s.duration), 0)
     const total = summaries[i].sleepSeconds
@@ -188,30 +198,28 @@ function SleepSummary({ days, summaries, events, label, ageMonths, hold, now }: 
   const avgTotal = used.length ? used.reduce((s, i) => s + summaries[i].sleepSeconds, 0) / used.length : 0
   const avgNap = used.length ? (used.reduce((s, i) => s + bars[i].parts[1].value, 0) * 3600) / used.length : 0
   const avgNight = Math.max(0, avgTotal - avgNap)
+  const napDays = used.map((i) => summaries[i].napCount)
+  const napsPerDay = napDays.length ? napDays.reduce((x, n) => x + n, 0) / napDays.length : 0
+  const status = !hold && avgTotal > 0 ? bandStatus(avgTotal / 3600, norm.totalHours, 0.5) : null
+  const naps = norm.napsPerDay[0] === norm.napsPerDay[1] ? `${norm.napsPerDay[0]}` : `${norm.napsPerDay[0]}–${norm.napsPerDay[1]}`
   return (
     <section className="card card-pad stack">
-      <h3>Sleep trends</h3>
-      <div className="row" style={{ gap: 24 }}>
-        <div className="legend grow">
-          <div className="legend-item">
-            <span className="legend-name">
-              <i className="legend-dot" style={{ background: TEAL_LIGHT }} /> Nap total avg
-            </span>
-            <span className="legend-value">{formatDurationShort(avgNap)}</span>
-          </div>
-          <div className="legend-item">
-            <span className="legend-name">
-              <i className="legend-dot" style={{ background: TEAL }} /> Night total avg
-            </span>
-            <span className="legend-value">{formatDurationShort(avgNight)}</span>
-          </div>
-        </div>
-        <Donut segments={[{ value: avgNight, color: TEAL }, { value: avgNap, color: TEAL_LIGHT }]} sub="Daily total avg" label={formatDurationShort(avgTotal)} />
+      <h3>Sleep</h3>
+      {/* The figures are the chart's key too: each part of a bar has its colour beside its average. */}
+      <div className="stat-grid of-three">
+        <Stat name="Sleep / day" value={avgTotal ? formatDurationShort(avgTotal) : '—'} detail={hold ? null : againstBand(status, `${norm.totalHours[0]}–${norm.totalHours[1]}h`)} status={status} testId="sleep-per-day" />
+        <Stat name="At night" value={avgTotal ? formatDurationShort(avgNight) || '0m' : '—'} swatch={TEAL} />
+        <Stat name="Naps" value={avgTotal ? formatDurationShort(avgNap) || '0m' : '—'} swatch={TEAL_LIGHT} detail={avgTotal ? `${Math.round(napsPerDay * 10) / 10} a day${hold ? '' : ` · typical ${naps}`}` : null} />
       </div>
       <StackedBars days={bars} unit="hours" formatTick={hoursTick} average={avgTotal / 3600} valueText={(h) => formatDurationShort(h * 3600) || '0m'} />
-      <TypicalLine text={sleepTypical} />
+      {hold ? <TypicalLine text={holdNote(hold)} /> : null}
     </section>
   )
+}
+
+/** "within the typical 14–17h", "below the typical 14–17h", or the range alone while there is nothing to judge. */
+function againstBand(status: NormStatus | null, range: string): string {
+  return status === null ? `typical ${range}` : `${status === 'typical' ? 'within' : status === 'low' ? 'below' : 'above'} the typical ${range}`
 }
 
 function TypicalLine({ text, low = false, testId }: { text: string | null; /** Under what is typical: an orange edge, not green. */ low?: boolean; testId?: string }) {
@@ -222,6 +230,8 @@ function TypicalLine({ text, low = false, testId }: { text: string | null; /** U
     </p>
   )
 }
+
+type FeedMetric = 'kcal' | 'bottle' | 'count'
 
 function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, now, weights, name, tracking }: { days: Date[]; events: EventSets; label: (d: Date) => string; unit: 'ml' | 'oz'; ageMonths: number; dayOfLife: number; hold: AgeHold; now: Date; weights: Weight[]; name: string; tracking: CalorieTracking | null }) {
   const norm = feedingNormFor(ageMonths, dayOfLife)
@@ -237,6 +247,7 @@ function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, no
   const used = averagedDays(perDay.map((p) => p.count), days, now)
   const avg = (k: 'count' | 'bottle' | 'nursingMin') => (used.length ? used.reduce((s, i) => s + perDay[i][k], 0) / used.length : 0)
   const { prefs } = usePrefs()
+  const [chosen, setChosen] = useState<FeedMetric | null>(null)
   // Held (the NICU sets the feeds): no amount by weight and no age row, only what was logged.
   // Only today has feeds so far: a day not over yet is neither her feeds a day nor a day's intake to judge, so the
   // amount a feed is at the usual 8 feeds and the bottles are shown without a verdict (3 bottles by early afternoon
@@ -247,45 +258,51 @@ function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, no
   // Only with calories switched on (Settings › Calories & fortifying), where they lead the card.
   const calorieGoal = tracking?.goal ?? null
   const cal = tracking ? calorieView({ days, events, unit, weightUnit: prefs.units.weight, weights, now, goal: calorieGoal, fortify: tracking.fortify, hold, name }) : null
-  const calFirst = Boolean(cal)
   const calTiles = cal ? (
     <>
       <Stat name="Calories / day" value={`${Math.round(cal.kcal)} kcal`} detail={cal.nursing ? 'bottles only' : cal.perFeed ? `about ${Math.round(cal.perFeed)} a bottle` : null} testId="kcal-per-day" />
       {cal.perKg !== null ? <Stat name="kcal / kg / day" value={String(Math.round(cal.perKg))} detail={calorieGoal ? `goal ${calorieGoal}` : hold || ageMonths >= 6 ? null : `typical ${TYPICAL_KCAL_PER_KG[0]}–${TYPICAL_KCAL_PER_KG[1]}`} tone={cal.status === 'under' ? 'missed' : cal.status === 'met' ? 'met' : undefined} testId="kcal-per-kg" /> : null}
     </>
   ) : null
+  const nursed = perDay.some((p) => p.nursingMin > 0)
+  const feedStatus = !hold && !onlyToday && used.length ? bandStatus(avg('count'), norm.feedsPerDay, 0.5) : null
+  const typicalFeeds = `${norm.feedsPerDay[0]}–${norm.feedsPerDay[1]}`
+  // One chart, and a tap changes what it shows: the same days three times over was three charts to scroll past.
+  const metrics: { value: FeedMetric; label: string }[] = [
+    ...(cal && cal.perKg !== null ? [{ value: 'kcal' as const, label: 'kcal/kg' }] : []),
+    ...(perDay.some((p) => p.bottle > 0) ? [{ value: 'bottle' as const, label: `Bottle ${volumeLabel(unit)}` }] : []),
+    { value: 'count', label: 'Feeds' },
+  ]
+  const metric = metrics.find((m) => m.value === chosen)?.value ?? metrics[0].value
+  const valueOf = (i: number) => (metric === 'kcal' ? cal?.perKgByDay[i] ?? 0 : metric === 'bottle' ? perDay[i].bottle : perDay[i].count)
+  const say = (v: number) => (metric === 'kcal' ? `${Math.round(v)} kcal/kg` : metric === 'bottle' ? formatVolume(v, unit) || `0 ${volumeLabel(unit)}` : `${Math.round(v)} feed${Math.round(v) === 1 ? '' : 's'}`)
   return (
     <section className="card card-pad stack">
       <h3>Feeding</h3>
       {/* The tiles lead with the bottles beside what her weight suggests: the two numbers a parent sets side by side. */}
       <div className="stat-grid">
-        {calFirst ? calTiles : null}
-        <Stat name="Bottle / day" value={formatVolume(avg('bottle'), unit) || `0 ${unit}`} />
+        {calTiles}
+        {/* The age's amount assumes a typical-weight baby; with a weighing, the amount by weight replaces it. */}
+        <Stat name="Bottle / day" value={tidyVolume(avg('bottle'), unit)} detail={hold || byWeight || nursed || !norm.ozPerDay ? null : `typical ${ozRange(norm.ozPerDay, unit)}`} />
         {bw && 'band' in bw ? <Stat name={`${name}'s weight suggests`} value={bw.band} detail={`a day · ${bw.weighed}`} testId="by-weight-band" /> : null}
-        <Stat name="Feeds / day" value={avg('count').toFixed(1)} detail={bw && 'band' in bw ? `about ${bw.perFeed} a feed` : null} testId="feeds-per-day" />
+        <Stat name="Feeds / day" value={avg('count').toFixed(1)} detail={hold ? null : `${againstBand(feedStatus, typicalFeeds)}${bw && 'band' in bw ? ` · about ${bw.perFeed} a feed` : ''}`} status={feedStatus} testId="feeds-per-day" />
         {/* Nursing and solids only when there is any: "0m" and "0" on a bottle-fed newborn say nothing. */}
-        {perDay.some((p) => p.nursingMin > 0) ? <Stat name="Nursing / day" value={formatDurationShort(avg('nursingMin') * 60)} /> : null}
-        {perDay.some((p) => p.solids > 0) ? <Stat name="Solids meals" value={String(perDay.reduce((s, p) => s + p.solids, 0))} /> : null}
-        {calFirst ? null : calTiles}
+        {nursed ? <Stat name="Nursing / day" value={formatDurationShort(avg('nursingMin') * 60)} /> : null}
+        {perDay.some((p) => p.solids > 0) ? <Stat name="Solids meals" value={String(perDay.reduce((x, p) => x + p.solids, 0))} /> : null}
       </div>
+      {bw && 'band' in bw ? <ByWeightVerdict view={bw} unit={unit} /> : null}
       {cal?.verdict ? <TypicalLine text={cal.verdict} low={cal.status === 'under'} testId="kcal-verdict" /> : null}
-      {bw && 'band' in bw ? <ByWeightVerdict view={bw} unit={unit} /> : <TypicalLine text={bw && 'note' in bw ? bw.note : null} />}
-      <p className="small muted">Feeds per day</p>
-      <StackedBars integer days={days.map((d, i) => ({ label: label(d), date: d, parts: [{ value: perDay[i].count, color: 'var(--orange)' }] }))} formatTick={(v) => String(Math.round(v))} valueText={(v) => `${Math.round(v)} feed${Math.round(v) === 1 ? '' : 's'}`} />
-      {/* The age row's amount assumes a typical-weight baby; with a weighing, the amount by weight in the tiles replaces it. */}
-      <TypicalLine text={hold ? holdNote(hold) : `Typical for this age: ${norm.feedsPerDay[0]}–${norm.feedsPerDay[1]} feeds a day${norm.ozPerDay && !byWeight ? `, about ${ozRange(norm.ozPerDay, unit)} total by bottle` : ''}.`} />
-      {cal && cal.perKg !== null ? (
-        <>
-          <p className="small muted">Calories by bottle (kcal per kg a day)</p>
-          <StackedBars days={days.map((d, i) => ({ label: label(d), date: d, parts: [{ value: cal.perKgByDay[i] ?? 0, color: 'var(--orange)' }] }))} formatTick={(v) => String(Math.round(v))} average={cal.perKg} valueText={(v) => `${Math.round(v)} kcal/kg`} />
-        </>
-      ) : null}
-      {perDay.some((p) => p.bottle > 0) ? (
-        <>
-          <p className="small muted">Bottle volume ({volumeLabel(unit)})</p>
-          <StackedBars days={days.map((d, i) => ({ label: label(d), date: d, parts: [{ value: perDay[i].bottle, color: 'var(--orange)' }] }))} formatTick={(v) => String(Math.round(v))} valueText={(v) => formatVolume(v, unit) || `0 ${volumeLabel(unit)}`} />
-        </>
-      ) : null}
+      {bw && 'note' in bw ? <TypicalLine text={bw.note} /> : null}
+      {hold ? <TypicalLine text={holdNote(hold)} /> : null}
+      {metrics.length > 1 ? <Segmented label="Chart" options={metrics} value={metric} onChange={setChosen} /> : <p className="small muted">Feeds a day</p>}
+      <StackedBars
+        key={metric}
+        integer={metric === 'count'}
+        days={days.map((d, i) => ({ label: label(d), date: d, parts: [{ value: valueOf(i), color: 'var(--orange)' }] }))}
+        formatTick={(v) => String(Math.round(v))}
+        average={(metric === 'kcal' ? cal?.perKg : avg(metric === 'bottle' ? 'bottle' : 'count')) || undefined}
+        valueText={say}
+      />
       <About>
         <p>Averages count full days only; today joins once it is over.</p>
         <p>{ozText(norm.notes, unit)}</p>
@@ -341,11 +358,11 @@ function calorieView({ days, events, unit, weightUnit, weights, now, goal, forti
   // What the bottles averaged (breast milk, formula and fortified as logged): the volume that reaches the goal at it.
   const usedMl = used.reduce((s, i) => s + byDay[i].ml, 0)
   const strength = usedMl > 0 ? (used.reduce((s, i) => s + byDay[i].kcal, 0) / usedMl) * ML_PER_OZ : (fortify?.kcalPerOz ?? MILK_KCAL_PER_OZ)
-  const vol = (ml: number) => formatVolume(convertVolume(ml, 'ml', unit), unit)
+  const vol = (ml: number) => tidyVolume(convertVolume(ml, 'ml', unit), unit)
   const parts: string[] = []
   if (goal && perKg !== null && nursing) parts.push(`Nursing is not measured, so bottles alone cannot show whether ${name} reaches the doctor's ${goal} kcal/kg.`)
-  else if (status === 'under' && perKg !== null) parts.push(`Bottles give ${Math.round(perKg)} kcal per kg a day, under the doctor's ${goal}.${kg && latest ? ` At ${strengthText(strength)} that goal is about ${vol(mlForGoal(goal!, kg, strength))} a day at ${formatWeight(latest.weight, weightUnit)}.` : ''}`)
-  else if (status === 'met' && perKg !== null) parts.push(`Bottles give ${Math.round(perKg)} kcal per kg a day, ${perKg < goal! ? 'close to' : 'on'} the doctor's ${goal}.`)
+  else if (status === 'under' && perKg !== null) parts.push(`Under the doctor's goal.${kg && latest ? ` At ${strengthText(strength)}, ${goal} kcal/kg is about ${vol(mlForGoal(goal!, kg, strength))} a day at ${formatWeight(latest.weight, weightUnit)}.` : ''}`)
+  else if (status === 'met' && perKg !== null) parts.push(`${perKg < goal! ? 'Close to' : 'On'} the doctor's goal.`)
   else if (perKg === null && goal) parts.push(`Log a weight to see kcal per kg against the doctor's ${goal}.`)
   if (unknown) parts.push('Some fortified bottles have no strength on them and count at 20 kcal/oz; set it in Settings › Calories & fortifying.')
   if (hold && !goal) parts.length = 0
@@ -374,20 +391,20 @@ function byWeightView({ weights, name, unit, weightUnit, ageMonths, dayOfLife, b
   if (!latest) return null
   const r = feedingByWeight(convertWeight(latest.weight, weightUnit, 'kg'), ageMonths, dayOfLife)
   if (!r.applies) return r.reason === 'solids' ? null : { note: `From two weeks old, ${name}'s weight gives a daily amount; until then intake climbs day by day.` }
-  const vol = (ml: number) => formatVolume(convertVolume(ml, 'ml', unit), unit)
   const range = (a: number, b: number) => volumeRange(a, b, unit)
   const [lo, hi] = r.mlPerDay
   const feeds = feedsPerDay >= 1 ? Math.round(feedsPerDay) : 8
   const status = bottleMl > 0 && !nursing && days > 0 ? judgeByWeight(bottleMl, r.mlPerDay) : null
+  // The amounts are in the tiles above it; this only says how they compare and what to make of it.
   const verdict =
     status === 'low'
-      ? `Bottles average ${vol(bottleMl)} a day, under the ${range(lo, hi)} ${name}'s weight suggests. Worth raising if the weight checks or wet diapers are low too.`
+      ? `Bottles are under what ${name}'s weight suggests. Worth raising if the weight checks or wet diapers are low too.`
       : status === 'high'
-        ? `Bottles average ${vol(bottleMl)} a day, over the ${range(lo, hi)} ${name}'s weight suggests. Usually fine for a content, growing baby who is not spitting up a lot.`
+        ? `Bottles are over what ${name}'s weight suggests. Usually fine for a content, growing baby who is not spitting up a lot.`
         : status === 'typical'
-          ? `Bottles average ${vol(bottleMl)} a day, within what ${name}'s weight suggests.`
+          ? `Bottles are within what ${name}'s weight suggests.`
           : nursing && bottleMl > 0
-            ? `Bottles average ${vol(bottleMl)} a day; nursing is not measured, so the day's total is more than that.`
+            ? `Nursing is not measured, so the day's total is more than the bottles.`
             : nursing
               ? `Nursing is not measured in mL, so there is nothing to set against this; the weight checks show whether it is enough.`
               : null
@@ -423,29 +440,27 @@ function DiaperSummary({ days, summaries, changes, label, dayOfLife, hold, now }
   const [wetLo, wetHi] = norm.wetPerDay
   // One logged day is not a pattern (a day of forgotten diapers would cry wolf): judged from two days on.
   const wetLow = !hold && counted >= 2 && wetAvg < wetLo
+  const wetStatus = !hold && counted >= 2 ? (wetLow ? 'low' : wetAvg > wetHi ? 'high' : 'typical') : null
+  // Said only when there is something to say: in the typical range the tile already does.
   const wetVerdict = hold
-    ? counted
-      ? `Wet diapers average ${wetAvg.toFixed(1)} a day. ${holdNote(hold)}`
-      : null
+    ? holdNote(hold)
     : counted === 1
-    ? `Wet diapers: ${wetAvg.toFixed(0)} on the one full day logged so far; ${wetLo}–${wetHi} a day is typical at this age.`
-    : counted
-    ? wetLow
-      ? `Wet diapers average ${wetAvg.toFixed(1)} a day, under the ${wetLo}–${wetHi} typical at this age. Offer feeds, and mention it to your pediatrician if it continues.`
-      : `Wet diapers average ${wetAvg.toFixed(1)} a day: ${wetAvg > wetHi ? 'more than' : 'within'} the ${wetLo}–${wetHi} typical at this age.`
-    : null
+      ? 'Only one full day logged so far, so this is not judged yet.'
+      : wetLow
+        ? 'Wet diapers are under what is typical at this age. Offer feeds, and mention it to your pediatrician if it continues.'
+        : null
+  const pooAvg = counted ? diaperDays.reduce((sum, i) => sum + summaries[i].solidCount, 0) / counted : 0
   const split = days.map((d) => diaperSplit(changes.filter((c) => !isPotty(c) && isSameDay(parseDate(c.time), d))))
   const n = days.length
   return (
     <section className="card card-pad stack">
       <h3>Diapers</h3>
-      <TypicalLine text={wetVerdict} low={wetLow} testId="wet-verdict" />
-      <div className="stat-grid">
-        <Stat name="Per day" value={avg.toFixed(1)} />
-        <Stat name={`Total · ${n} days`} value={String(summaries.reduce((s, x) => s + x.diaperCount, 0))} />
-        <Stat name={`Wet · ${n} days`} value={String(summaries.reduce((s, x) => s + x.wetCount, 0))} />
-        <Stat name={`Poo · ${n} days`} value={String(summaries.reduce((s, x) => s + x.solidCount, 0))} />
+      <div className="stat-grid of-three">
+        <Stat name="Wet / day" value={wetAvg.toFixed(1)} detail={hold ? null : againstBand(wetStatus, `${wetLo}–${wetHi}`)} status={wetStatus} testId="wet-per-day" />
+        <Stat name="Poo / day" value={pooAvg.toFixed(1)} detail={hold ? null : `typical ${norm.dirtyPerDay[0]}–${norm.dirtyPerDay[1]}`} testId="poo-per-day" />
+        <Stat name="Changes / day" value={avg.toFixed(1)} detail={`${summaries.reduce((x, d) => x + d.diaperCount, 0)} in ${n} days`} />
       </div>
+      <TypicalLine text={wetVerdict} low={wetLow} testId="wet-verdict" />
       <StackedBars
         integer
         days={days.map((d, i) => ({
@@ -472,7 +487,6 @@ function DiaperSummary({ days, summaries, changes, label, dayOfLife, hold, now }
           <i style={{ background: 'var(--brown)' }} /> Poo
         </span>
       </div>
-      {hold ? null : <TypicalLine text={`Typical for this age: ${norm.dirtyPerDay[0]}–${norm.dirtyPerDay[1]} dirty a day.`} />}
       <About>
         <p>{norm.notes}</p>
       </About>
@@ -495,44 +509,32 @@ function PumpSummary({ days, summaries, label, unit, events, child, now, age }: 
   // In the NICU or before the due date (Settings › Born early): Mom's sessions and volume against what NICU
   // lactation teams aim for, counted from the delivery, in the tiles beside the numbers they are read against.
   const nicu = ageHold(age, now) ? nicuPumping(events.pumping, days, now, child.birth_date, unit) : null
+  const sessions = pumpDays.length ? pumpDays.reduce((x, i) => x + events.pumping.filter((p) => isSameDay(parseDate(p.start), days[i])).length, 0) / pumpDays.length : 0
   return (
     <>
-      <section className="card card-pad stack supply" data-testid="supply-trend">
-        <h3>This week against the week before</h3>
-        <dl className="supply-rows">
-          <div className="supply-row">
-            <dt>Last 7 days</dt>
-            <dd>{supplyWindowLine(trend.recent, unit)}</dd>
-          </div>
-          <div className="supply-row">
-            <dt>The 7 before</dt>
-            <dd>{supplyWindowLine(trend.prior, unit)}</dd>
-          </div>
-        </dl>
-        <p className={`supply-verdict ${trend.state}`}>{supplyVerdict(trend, unit)}</p>
-        <About label="How this is counted">
-          <p>Full days only; a day with nothing logged is left out, not counted as zero. Settings › Notifications can warn of three low days in a row.</p>
-        </About>
-      </section>
       <section className="card card-pad stack">
         <h3>Pumping</h3>
-        <div className="stat-grid">
-          <Stat name="Volume / day" value={formatVolume(avg, unit) || `0 ${unit}`} detail={nicu?.volumeDetail} tone={nicu?.volumeTone ?? undefined} testId="pump-volume-day" />
-          {nicu ? <Stat name="Sessions / day" value={nicu.sessionsPerDay.toFixed(1)} detail={nicu.sessionsDetail} tone={nicu.sessionsTone ?? undefined} testId="pump-sessions-day" /> : null}
+        <div className="stat-grid of-three">
+          <Stat name="Volume / day" value={tidyVolume(avg, unit)} detail={nicu?.volumeDetail} tone={nicu?.volumeTone ?? undefined} testId="pump-volume-day" />
+          <Stat name="Sessions / day" value={(nicu?.sessionsPerDay ?? sessions).toFixed(1)} detail={nicu?.sessionsDetail} tone={nicu?.sessionsTone ?? undefined} testId="pump-sessions-day" />
           {/* The same full days as the average and as Overview (today joins once it is over), so the two totals agree. */}
-          <Stat name={`Total · ${pumpDays.length} day${pumpDays.length === 1 ? '' : 's'}`} value={formatVolume(pumpDays.reduce((s, i) => s + summaries[i].pumpVolume, 0), unit) || `0 ${unit}`} />
+          <Stat name={`Total · ${pumpDays.length} day${pumpDays.length === 1 ? '' : 's'}`} value={tidyVolume(pumpDays.reduce((x, i) => x + summaries[i].pumpVolume, 0), unit)} />
         </div>
+        <p className={`supply-verdict ${trend.state}`} data-testid="supply-trend">
+          {supplyVerdict(trend, unit)}
+        </p>
         <StackedBars days={days.map((d, i) => ({ label: label(d), date: d, parts: [{ value: summaries[i].pumpVolume, color: 'var(--purple)' }] }))} formatTick={(v) => String(Math.round(v))} average={avg || undefined} valueText={(v) => `${formatVolume(v, unit) || `0 ${volumeLabel(unit)}`} pumped`} />
-        {avg ? (
-          <About>
-            <p>The dashed line is the average on full days with pumping. Bars above it are better days.</p>
-            {nicu ? (
-              <p data-testid="nicu-pump-note">
-                For a baby in the NICU, lactation teams aim for 8 or more sessions in 24 hours with one at night, about 500 mL a day by the end of the first week and 750 mL by the end of the second (UW Medicine; Children&apos;s Mercy NICU). In a 2023 study of 427 NICU mothers, 5 or more sessions a day by day 5 was what predicted reaching full volume. After two weeks, 750 mL or more is full supply, 350–500 mL borderline and under 350 mL low. The first two weeks are building, so the volume is never called low then. Counted from the birth, over full days with a session logged.
-              </p>
-            ) : null}
-          </About>
-        ) : null}
+        <About>
+          <p data-testid="supply-windows">
+            The last 7 full days: {supplyWindowLine(trend.recent, unit)}. The 7 before: {supplyWindowLine(trend.prior, unit)}. A day with nothing logged is left out, not counted as zero. Settings › Notifications can warn of three low days in a row.
+          </p>
+          <p>The dashed line is the average on full days with pumping. Bars above it are better days.</p>
+          {nicu ? (
+            <p data-testid="nicu-pump-note">
+              For a baby in the NICU, lactation teams aim for 8 or more sessions in 24 hours with one at night, about 500 mL a day by the end of the first week and 750 mL by the end of the second (UW Medicine; Children&apos;s Mercy NICU). In a 2023 study of 427 NICU mothers, 5 or more sessions a day by day 5 was what predicted reaching full volume. After two weeks, 750 mL or more is full supply, 350–500 mL borderline and under 350 mL low. The first two weeks are building, so the volume is never called low then. Counted from the birth, over full days with a session logged.
+            </p>
+          ) : null}
+        </About>
       </section>
       <section className="card card-pad stack" data-testid="pump-compare">
         <h3>Which pump does best</h3>
@@ -778,16 +780,23 @@ function sameStep(a: { days: number; grams: number }, b: { days: number; grams: 
 }
 
 
-function Stat({ name, value, detail, tone, testId }: { name: string; value: string; /** A small line under the value. */ detail?: string | null; tone?: 'met' | 'missed'; testId?: string }) {
+function Stat({ name, value, detail, tone, status, swatch, testId }: { name: string; value: string; /** A small line under the value. */ detail?: string | null; tone?: 'met' | 'missed'; /** Where the value sits for the age: a dot before the detail. */ status?: NormStatus | null; /** The colour this figure has in the chart below. */ swatch?: string; testId?: string }) {
   return (
     <div className={tone ? `stat is-${tone}` : 'stat'} data-testid={testId}>
-      <span className="stat-name">{name}</span>
+      <span className="stat-name">
+        {swatch ? <i className="stat-swatch" style={{ background: swatch }} aria-hidden /> : null}
+        {name}
+      </span>
       <span className="stat-value">{value}</span>
-      {detail ? <span className="stat-detail">{detail}</span> : null}
+      {detail ? (
+        <span className={status ? `stat-detail status-${status}` : 'stat-detail'}>
+          {status ? <i className="glance-dot" aria-hidden /> : null}
+          {detail}
+        </span>
+      ) : null}
     </div>
   )
 }
-
 
 function SolidsSummary({ events }: { events: EventSets }) {
   const solids = events.feedings.filter((f) => f.type === 'solid food')
@@ -827,6 +836,7 @@ function ActivitySummary({ days, events, label, now }: { days: Date[]; events: E
   const minutes = (a: { start: string; end: string | null }) => (a.end ? (parseDate(a.end).getTime() - parseDate(a.start).getTime()) / 60_000 : 0)
   const byType = new Map<string, number>()
   for (const a of all) byType.set(a.type, (byType.get(a.type) ?? 0) + 1)
+  if (!all.length) return <ListSummary title="Activities" rows={[]} />
   return (
     <section className="card card-pad stack">
       <h3>Activities</h3>
@@ -851,6 +861,7 @@ function TemperatureSummary({ events, unit, ageMonths }: { events: EventSets; un
   const feverAt = unit === 'f' ? 100.4 : 38
   const latest = pts[pts.length - 1]
   const status = latest ? feverStatus(unit === 'f' ? fToC(latest.y) : latest.y, ageMonths) : null
+  if (!pts.length) return <ListSummary title="Temperature" rows={[]} />
   return (
     <section className="card card-pad stack">
       <h3>Temperature</h3>

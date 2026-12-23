@@ -24,6 +24,7 @@ import { LogSheet, type LogRequest } from '../log/LogSheet'
 import { MilkLabelSheet } from '../log/MilkLabelSheet'
 import { clearLabelHandoff, peekLabelHandoff } from '../../lib/labels'
 import { clearLogHandoff, peekLogHandoff } from '../../lib/nudges'
+import { plannedRows, splitUpcoming } from '../../lib/inbox'
 import { ReminderSheet } from '../log/ReminderSheet'
 import { useNotifications } from '../notifications/useNotifications'
 import { useNudgeTouch } from '../notifications/useNudges'
@@ -86,6 +87,8 @@ export function HomePage() {
     queryFn: () => companion.reminders.list(child!.id).catch(() => []),
     refetchInterval: 60_000,
   })
+  // The badge counts the rows the Inbox lists: what is due in the next day, one a container.
+  const inboxCount = useMemo(() => splitUpcoming(plannedRows((reminders.data ?? []).filter((r) => !r.sent), now), now).soon.length, [reminders.data, now])
   // A tapped push ("Oscar usually eats about now") lands here with the sheet it asked for already open,
   // defaulting to just now; the hand-off is consumed once so a reload does not reopen it.
   const [request, setRequest] = useState<LogRequest | null>(() => {
@@ -145,7 +148,7 @@ export function HomePage() {
 
   return (
     <>
-      <TopBar onInbox={() => setInbox(true)} inboxCount={(reminders.data ?? []).filter((r) => !r.sent).length} />
+      <TopBar onInbox={() => setInbox(true)} inboxCount={inboxCount} />
       <main className="page home-page">
         {/* Home leads with logging, not with the next nap, unless the household turned the nap window on (Child ›
             Nap window settings). Without it the band shows only what is not a prediction: the weeks of pregnancy, and

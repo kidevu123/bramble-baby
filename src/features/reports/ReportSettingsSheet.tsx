@@ -22,7 +22,7 @@ export const REPORT_CATEGORIES: { key: string; label: string }[] = [
 ]
 
 /**
- * Report settings: the day view's start and which categories show. The range is not here: Summary's
+ * History settings: the day view's start and which categories show. The range is not here: Trends'
  * 7D…1Y pills are the one control for it.
  */
 export function ReportSettingsSheet({ open, child, onClose }: { open: boolean; child: Child; onClose: () => void }) {
@@ -32,7 +32,7 @@ export function ReportSettingsSheet({ open, child, onClose }: { open: boolean; c
   return (
     <Sheet
       open={open}
-      title="Report settings"
+      title="History settings"
       onClose={onClose}
       footer={
         <>
@@ -44,9 +44,9 @@ export function ReportSettingsSheet({ open, child, onClose }: { open: boolean; c
       }
     >
       <section className="stack">
-        <h3>Day-view display</h3>
-        <p className="small muted">Day start time is {clock12(settings.dayStart)}, set on the Child tab.</p>
-        <Segmented label="Day view start" options={[{ value: 'day', label: 'Day start time' }, { value: 'midnight', label: 'Midnight' }]} value={settings.reportDayStart} onChange={(v) => update({ reportDayStart: v })} />
+        <h3>A day starts at</h3>
+        <Segmented label="Day view start" options={[{ value: 'day', label: clock12(settings.dayStart) }, { value: 'midnight', label: 'Midnight' }]} value={settings.reportDayStart} onChange={(v) => update({ reportDayStart: v })} />
+        <p className="small muted">{clock12(settings.dayStart)} is the day start set on the Child tab.</p>
       </section>
       <ul className="customize-list">
         {REPORT_CATEGORIES.map((c) => (

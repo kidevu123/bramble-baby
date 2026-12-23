@@ -18,7 +18,7 @@ import '../milk/milk.css'
 /**
  * Settings › Calories & fortifying: the calories a day per kilogram the pediatrician asked for, and the household's
  * fortification (strength, formula or concentrate, which powder). Shared per child; the mixing sheets fold the recipe in,
- * log sheets mark fortified bottles with their strength, Reports › Feeding counts the calories.
+ * log sheets mark fortified bottles with their strength, History › Trends › Feeding counts the calories.
  */
 export function CaloriesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { child } = useChildren()

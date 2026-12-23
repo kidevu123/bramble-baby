@@ -32,7 +32,7 @@ const DEFAULT_DAYS = 14
  * browser) or shared as plain text into a message or a patient portal. Growth with the weight
  * chart against the WHO curves and the doctor's goal, feeding with the bottles a day, diapers and sleep, the weeks
  * side by side, fevers and medicines. The two visit dates are typed here and remembered for the child.
- * Reached from Reports › Summary › Overview; Back returns there.
+ * Reached from History › Trends › Overview; Back returns there.
  */
 export function DoctorReportPage() {
   const { child } = useChildren()
@@ -485,7 +485,7 @@ export function DoctorReportPage() {
   )
 }
 
-/** A percentile as the doctor reads it: "11th percentile", without the parent-facing advice Reports adds after it. */
+/** A percentile as the doctor reads it: "11th percentile", without the parent-facing advice History adds after it. */
 const pct = (p: string | null) => (p ? p.split(' · ')[0].replace(' (WHO)', '') : null)
 
 const oneDecimal = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))

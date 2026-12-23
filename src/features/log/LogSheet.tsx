@@ -26,7 +26,7 @@ export interface LogRequest {
   growthKind?: GrowthKind
   /** Bottle only: the stash bag this bottle is made from (scan out). */
   bag?: MilkBag | null
-  /** Milestones only: the checklist item being marked as seen (Reports › Milestones). */
+  /** Milestones only: the checklist item being marked as seen (History › Trends › Milestones). */
   milestone?: { title: string; category: MilestoneCategory }
 }
 

@@ -52,7 +52,7 @@ const plays = async () => (await (await page.request.get(`${BASE}/bramble/activi
 
 // ---- the tab
 const tabs = (await page.locator('.tabbar .tab-label').allInnerTexts()).join('|')
-check('Play is the middle tab, where Sleep Plans was', tabs === 'Home|Reports|Play|Stash|Child', tabs)
+check('Play is the middle tab, where Sleep Plans was', tabs === 'Home|History|Play|Stash|Child', tabs)
 await page.getByRole('link', { name: 'Play', exact: true }).click()
 await settle(1200)
 const stageLine = (await page.getByTestId('play-stage').innerText()).trim()

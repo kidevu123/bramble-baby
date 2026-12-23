@@ -1,7 +1,7 @@
 /**
  * Every bar chart answers a tap: the bar stays, the others step back, a small readout above it says the value and
  * the day (and the parts of a stacked bar); a tap away, or a second tap on the same bar, puts it away.
- *   Reports › Summary › Feeding (feeds a day, bottle volume), Diapers (wet / wet and poo / poo), Pumping (the day's
+ *   History › Trends › Feeding (feeds a day, bottle volume), Diapers (wet / wet and poo / poo), Pumping (the day's
  *   total, and the pump comparison: a pump's sessions, best session and usual length).
  *   node e2e/bar-tap.mjs <out-dir> <base-url> [light|dark]
  * Start from a fresh mock stack (the script creates the child and seeds entries relative to today).
@@ -76,7 +76,7 @@ const tipText = async () => squash(await tip.innerText())
 const openSummary = async (tab) => {
   await page.goto(BASE + '/reports')
   await settle(1000)
-  await page.getByRole('tab', { name: 'Summary' }).click()
+  await page.getByRole('tab', { name: 'Trends' }).click()
   await settle(500)
   await page.getByRole('button', { name: tab, exact: true }).click()
   await settle(1000)
@@ -86,7 +86,10 @@ const col = (chart, ago) => chart.locator('.bar-col').nth(6 - ago)
 
 // ---- Feeding: feeds a day
 await openSummary('Feeding')
-const feeds = card('Feeding').locator('.bar-chart').first()
+// One chart, opened on the bottles; Feeds is a tap away.
+await page.getByRole('tab', { name: 'Feeds', exact: true }).click()
+await settle(300)
+const feeds = card('Feeding').locator('.bar-chart')
 await col(feeds, 2).locator('rect').first().click()
 await settle(300)
 check('a tap on a bar shows a readout with its value and its day', (await tip.count()) === 1 && (await tipText()) === `5 feeds ${longDay(dayAt(2))}`, (await tip.count()) ? await tipText() : 'no readout')
@@ -115,7 +118,10 @@ await settle(200)
 check('… and Escape puts it away', (await tip.count()) === 0)
 
 // ---- Feeding: bottle volume
-const volume = card('Feeding').locator('.bar-chart').nth(1)
+await page.getByRole('tab', { name: 'Bottle mL', exact: true }).click()
+await settle(300)
+const volume = card('Feeding').locator('.bar-chart')
+check('one chart on the Feeding card, not one a figure', (await volume.count()) === 1)
 await col(volume, 2).locator('rect').first().click()
 await settle(300)
 check('the bottle volume bars read in mL', (await tipText()) === `300 mL ${longDay(dayAt(2))}`, await tipText())

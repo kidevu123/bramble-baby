@@ -1,6 +1,6 @@
 /**
  * Live functional + visual sweep of the whole app at iPhone width: every tab, top-bar destination, sheet,
- * log type, timer, Reports view, the sleep plan, Child page, Settings sheet, Insights, nap window, Contractions,
+ * log type, timer, History view, the sleep plan, Child page, Settings sheet, Insights, nap window, Contractions,
  * the Stash (typed-code scan fallback, bottle, move, discard, undo, reprint), "Add milk you already have",
  * the server print path (file:// backend) and Settings › Integrations › Hatch scale against mock-hatch.mjs.
  *
@@ -152,7 +152,7 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     await shot('home-empty')
     ok('Home is the index tab with the Track grid', (await page.locator('.tile-sleep').count()) === 1)
     const tabs = await page.locator('.tabbar .tab').allInnerTexts()
-    ok('five tabs: Home, Reports, Play, Stash, Child', tabs.join('|') === 'Home|Reports|Play|Stash|Child', tabs.join('|'))
+    ok('five tabs: Home, History, Play, Stash, Child', tabs.join('|') === 'Home|History|Play|Stash|Child', tabs.join('|'))
     ok('top bar has the lightbulb, inbox and gear', (await page.getByRole('button', { name: 'Insights' }).count()) === 1 && (await page.getByRole('button', { name: 'Notifications' }).count()) === 1 && (await page.getByRole('button', { name: 'Settings' }).count()) === 1)
 
     await page.getByRole('button', { name: 'Customize home' }).click()
@@ -461,24 +461,26 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     await closeSheet()
   })
 
-  // ---------------------------------------------------------------- Reports
+  // ---------------------------------------------------------------- History
   await section('reports', async () => {
-    await page.getByRole('link', { name: 'Reports' }).click(); await settle(1500)
+    await page.getByRole('link', { name: 'History' }).click(); await settle(1500)
     await shot('reports-day')
-    ok('Reports top bar has the lightbulb and gear', (await page.getByRole('button', { name: 'Insights' }).count()) === 1 && (await page.getByRole('button', { name: 'Settings', exact: true }).count()) === 1)
+    ok('History top bar has the lightbulb and gear', (await page.getByRole('button', { name: 'Insights' }).count()) === 1 && (await page.getByRole('button', { name: 'Settings', exact: true }).count()) === 1)
     ok('switching tabs starts the new page at the top', (await page.evaluate(() => Math.round(window.scrollY + (document.querySelector('main.page')?.scrollTop ?? 0)))) === 0, `scrolled ${await page.evaluate(() => window.scrollY)}`)
     await page.getByRole('button', { name: 'Previous day' }).click(); await settle(800); await shot('reports-day-yesterday')
     await page.getByRole('button', { name: 'Next day' }).click(); await settle(800)
     await page.getByRole('tab', { name: 'Week' }).click(); await settle(1000); await shot('reports-week')
-    await page.getByRole('tab', { name: 'List' }).click(); await settle(800); await shot('reports-list')
-    await page.getByRole('tab', { name: 'Summary' }).click(); await settle(1000); await shot('reports-summary')
+    const tapped = page.getByRole('button', { name: /^Open / }).nth(5); const tappedDay = (await tapped.getAttribute('aria-label')).replace('Open ', '')
+    await tapped.click(); await settle(800)
+    ok('a tap on a day of the Week opens it in Day', (await page.getByRole('tab', { name: 'Day', exact: true }).getAttribute('aria-selected')) === 'true' && ['Yesterday', tappedDay].includes((await page.locator('.week-label').innerText()).trim()), await page.locator('.week-label').innerText())
+    await page.getByRole('tab', { name: 'Trends' }).click(); await settle(1000); await shot('reports-summary')
     for (const cat of ['Solids', 'Diapers', 'Pumping', 'Growth']) {
       const b = page.getByRole('button', { name: cat, exact: true })
       if (await b.count()) { await b.first().click(); await settle(800); await shot(`reports-summary-${cat.toLowerCase()}`) }
     }
     const rise = page.getByRole('button', { name: /Rise|Bedtime/ })
     if (await rise.count()) { await rise.first().click(); await settle(800); await shot('reports-rise-bedtime') }
-    await page.getByRole('button', { name: 'Reports settings' }).click(); await settle()
+    await page.getByRole('button', { name: 'History settings' }).click(); await settle()
     await shot('reports-settings')
     await sheet().getByRole('button', { name: 'Apply' }).click(); await settle()
   })
@@ -501,7 +503,7 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
 
   // ---------------------------------------------------------------- Insights (top bar) and Back
   await section('insights', async () => {
-    await page.getByRole('link', { name: 'Reports' }).click(); await settle(800)
+    await page.getByRole('link', { name: 'History' }).click(); await settle(800)
     await page.getByRole('button', { name: 'Insights' }).click(); await settle(1000)
     await shot('insights')
     ok('Insights shows Back, not the child switcher', (await page.getByRole('button', { name: 'Back' }).count()) === 1)
@@ -510,7 +512,7 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
       if (await b.count()) { await b.click(); await settle(800); await shot(`insights-${t.toLowerCase().replace(/\s+/g, '-')}`) }
     }
     await page.getByRole('button', { name: 'Back' }).click(); await settle(800)
-    ok('Back from Insights returns to Reports (where we came from)', new URL(page.url()).pathname === '/reports', page.url())
+    ok('Back from Insights returns to History (where we came from)', new URL(page.url()).pathname === '/reports', page.url())
   })
 
   // ---------------------------------------------------------------- nap window page
@@ -582,6 +584,8 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     await shot('settings-full', { fullPage: true })
     const version = await page.getByTestId('version').innerText()
     ok('the version footer shows app, build and server versions', /App \d+\.\d+\.\d+ · build \w+ \(\d{4}-\d{2}-\d{2}\) · server \d+\.\d+\.\d+/.test(version), version)
+    const groups = await page.locator('main .settings-group').evaluateAll((els) => els.map((g) => `${g.getAttribute('aria-label')}: ${[...g.querySelectorAll('.settings-row-title')].map((t) => t.textContent).join(', ')}`))
+    ok('Settings is sorted by subject, reminders and units first', groups.length === 4 && groups[0] === 'Reminders and units: Notifications, Units' && groups[1] === 'Milk: Milk labels & printer, Pumps, Calories & fortifying' && groups[2] === `${child.first_name}: Weighing, Born early, Sleep plan` && groups[3].startsWith('Household: People, Integrations, Export CSV'), groups)
     ok('Settings shows Back', (await page.getByRole('button', { name: 'Back' }).count()) === 1)
 
     await page.getByRole('button', { name: /^Units/ }).click(); await settle()

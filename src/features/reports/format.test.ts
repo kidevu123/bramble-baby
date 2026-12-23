@@ -106,15 +106,15 @@ describe('keepToRange', () => {
   })
 })
 
-describe('Reports view state', () => {
+describe('History view state', () => {
   const store = () => {
     const m = new Map<string, string>()
     return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }
   }
   it('comes back as it was left, per child', () => {
     const s = store()
-    writeView(3, { view: 'summary', cat: 'pump', span: 30, day: null }, s)
-    expect(readView(3, s)).toEqual({ view: 'summary', cat: 'pump', span: 30, day: null })
+    writeView(3, { view: 'trends', cat: 'pump', span: 30, day: null }, s)
+    expect(readView(3, s)).toEqual({ view: 'trends', cat: 'pump', span: 30, day: null })
     expect(readView(4, s)).toEqual(DEFAULT_VIEW)
   })
   it('ignores garbage', () => {

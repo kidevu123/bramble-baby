@@ -1,21 +1,23 @@
 import type { ReactNode } from 'react'
 import { ChevronRightIcon } from '../../components/icons'
+import type { Tone } from '../../lib/tone'
 
 /**
- * One row of a Settings list: an icon, a title, its state in a few words, and a chevron. A button that
+ * One row of a Settings list: an icon, a title, its state in a few words, and a chevron. `tone` is the
+ * colour of what the row is about; `attention` marks a state that needs a person. A button that
  * opens a sheet, or (with `href`) a link that leaves the app. Used by the Settings page and by the lists
  * its sheets hold (Integrations), so a row looks the same at either level. Styled by more.css, which the
  * Settings page loads (not imported here: its place in the cascade is set there).
  */
-export function SettingsRow({ icon, title, value, onClick, href }: { icon: ReactNode; title: string; value: string; onClick?: () => void; href?: string }) {
+export function SettingsRow({ icon, title, value, tone, attention = false, onClick, href }: { icon: ReactNode; title: string; value: string; tone?: Tone; attention?: boolean; onClick?: () => void; href?: string }) {
   const body = (
     <>
-      <span className="settings-row-icon" aria-hidden>
+      <span className="settings-row-icon" data-tone={tone} aria-hidden>
         {icon}
       </span>
       <span className="grow settings-row-text">
         <span className="settings-row-title">{title}</span>
-        <span className="small muted settings-row-value">{value}</span>
+        <span className={`small settings-row-value ${attention ? 'needs-you' : 'muted'}`}>{value}</span>
       </span>
       {href ? <ExternalIcon className="chev" /> : <ChevronRightIcon className="chev" aria-hidden />}
     </>

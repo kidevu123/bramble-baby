@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FENTON } from './science'
 import type { Child } from './api/types'
 import type { EventSets, TimelineItem } from './events'
-import { ageMonthsOn, bandStatus, dayExtras, dayLog, dayGlance, growthChange, growthPercentile, growthPercentileLabel, rangeOverview } from './reports'
+import { ageMonthsOn, bandStatus, dayExtras, dayLog, logLine, dayGlance, growthChange, growthPercentile, growthPercentileLabel, rangeOverview } from './reports'
 import { ageBasis } from './preterm'
 import { DEFAULT_UNITS } from './units'
 
@@ -234,9 +234,9 @@ describe('the day’s breakdown', () => {
   ]
   it('groups the day oldest first, feeds and diapers before the rest, and leaves out empty groups', () => {
     const groups = dayLog(items, new Date('2026-10-11T00:00:00'))
-    expect(groups.map((g) => g.key)).toEqual(['feeds', 'diapers', 'pumping', 'other'])
+    expect(groups.map((g) => g.key)).toEqual(['feeds', 'diapers', 'pumping', 'medicine'])
     expect(groups[0].items.map((i) => i.key)).toEqual(['f1', 'f2', 'f3'])
-    expect(groups[3].title).toBe('Everything else')
+    expect(groups[3].title).toBe('Medicine')
     expect(groups[3].items.map((i) => i.key)).toEqual(['m1'])
   })
   it('names the longest gap between feeds, to spot one that was never logged', () => {
@@ -247,7 +247,7 @@ describe('the day’s breakdown', () => {
   })
   it('uses the same window as the tiles when the day starts at 7', () => {
     // 7 AM to 7 AM: the 8:00 feed, the pump, the medicine and the 12:10 AM diaper of the night after.
-    expect(dayLog(items, new Date('2026-10-11T00:00:00'), 7).map((g) => [g.key, g.items.length])).toEqual([['feeds', 1], ['diapers', 1], ['pumping', 1], ['other', 1]])
+    expect(dayLog(items, new Date('2026-10-11T00:00:00'), 7).map((g) => [g.key, g.items.length])).toEqual([['feeds', 1], ['diapers', 1], ['pumping', 1], ['medicine', 1]])
   })
 })
 
@@ -276,5 +276,21 @@ describe('born early (Settings › Born early)', () => {
     expect(growthPercentile(after, nicu, 'male', DEFAULT_UNITS)).toBe(growthPercentile({ ...after }, '2026-12-11', 'male', DEFAULT_UNITS))
     expect(growthPercentile(after, nicu, 'male', DEFAULT_UNITS)).toBeGreaterThan(growthPercentile(after, '2026-09-18', 'male', DEFAULT_UNITS))
     expect(growthPercentileLabel(after, nicu, 'male', DEFAULT_UNITS)).toMatch(/^\d+(st|nd|rd|th) pct$/)
+  })
+
+  it('says each entry in a line without repeating its heading or its time', () => {
+    const at = new Date('2026-10-11T08:00:00')
+    const item = (kind: TimelineItem['kind'], title: string, detail: string, end: Date | null = null) => ({ key: 'x', kind, at, end, title, detail, raw: {} }) as unknown as TimelineItem
+    expect(logLine(item('sleep', 'Nap', '', new Date('2026-10-11T09:30:00')), 'sleep')).toEqual({ when: '8:00 – 9:30 AM', text: 'Nap · 1h 30m' })
+    expect(logLine(item('sleep', 'Nap', '', new Date('2026-10-11T12:30:00')), 'sleep').when).toBe('8:00 AM – 12:30 PM')
+    const text = (...a: Parameters<typeof logLine>) => logLine(...a).text
+    expect(text(item('bottle', 'Bottle · not finished', 'Bottle · breast milk · 60 mL'), 'feeds')).toBe('60 mL · breast milk · not finished')
+    expect(text(item('bottle', 'Bottle', 'Bottle · formula'), 'feeds')).toBe('Bottle · formula')
+    expect(text(item('nursing', 'Nursing', 'Left · 12m'), 'feeds')).toBe('Left · 12m')
+    expect(text(item('diaper', 'Diaper', 'Pee'), 'diapers')).toBe('Pee')
+    expect(text(item('potty', 'Potty', 'Potty · Pee'), 'diapers')).toBe('Potty · Pee')
+    expect(text(item('potty', 'Potty', 'Accident'), 'diapers')).toBe('Potty · Accident')
+    expect(text(item('activity', 'Bath', '10m'), 'activity')).toBe('Bath · 10m')
+    expect(text(item('note', 'Note', 'First smile'), 'other')).toBe('Note · First smile')
   })
 })

@@ -6,13 +6,13 @@ import './nav.css'
 
 const tabs = [
   { to: '/', label: 'Home', icon: PlusCircleIcon },
-  { to: '/reports', label: 'Reports', icon: ChartIcon },
+  { to: '/reports', label: 'History', icon: ChartIcon },
   { to: '/play', label: 'Play', icon: PlayBlocksIcon },
   { to: '/milk', label: 'Stash', icon: MilkBagIcon },
   { to: '/child', label: 'Child', icon: FaceIcon },
 ]
 
-/** Pages that belong to one tab: the doctor report is part of Reports, the nap window and the guide open from the Child tab. */
+/** Pages that belong to one tab: the doctor report is part of History, the nap window and the guide open from the Child tab. */
 const OWNER: Record<string, string> = { '/report': '/reports', '/nap': '/child', '/guide': '/child' }
 
 /** The tab the user was last on, so a page opened from the top bar (Settings, Insights) keeps it lit. */

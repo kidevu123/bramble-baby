@@ -8,7 +8,7 @@ export const PEOPLE_KEY = ['people'] as const
 
 /**
  * The household's people as the companion knows them: who is signed in as what, and the label the
- * timeline shows for each login. One query for the whole app (Home, Reports, Stash and Settings all read
+ * timeline shows for each login. One query for the whole app (Home, History, Stash and Settings all read
  * it), refreshed after every change made from the People sheet.
  */
 export function usePeople() {

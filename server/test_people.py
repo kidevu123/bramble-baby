@@ -254,7 +254,7 @@ class PeopleTest(unittest.TestCase):
         lists = lambda: sum(1 for c in self.calls() if "stdin_is_script" in c)  # one Django run per list/probe  # noqa: E731
         before = lists()
         self.call("GET", "/people")
-        self.assertEqual(lists(), before)  # Home, Reports and Stash reading names do not start Django
+        self.assertEqual(lists(), before)  # Home, History and Stash reading names do not start Django
         self.call("GET", "/people?fresh=1")
         self.assertEqual(lists(), before + 1)
         self.add_mom()

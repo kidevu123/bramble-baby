@@ -4,7 +4,7 @@ import { niceTicks } from './format'
 
 /**
  * The pediatrician report's charts: still pictures that print on paper the way they show on the phone (no taps, no
- * readouts; the interactive charts live in Reports › Summary). Both scale with their box through the viewBox.
+ * readouts; the interactive charts live in History › Trends). Both scale with their box through the viewBox.
  */
 
 const W = 320

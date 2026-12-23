@@ -114,7 +114,7 @@ function PretermEditor({ child, bornAtDays, nicu, onSave }: { child: Child; born
       <About label="What this changes">
         <p>
           <strong>While {name} is in the NICU:</strong> Bramble shows what you log but does not compare feeds, sleep or diapers with age norms, and the feed-due, wet-diaper and nap
-          reminders stay quiet; the nurses&apos; chart is the record. Pump reminders keep working, and Reports › Pumping shows sessions and volume against what NICU lactation teams
+          reminders stay quiet; the nurses&apos; chart is the record. Pump reminders keep working, and History › Trends › Pumping shows sessions and volume against what NICU lactation teams
           aim for, counted from the birth.
         </p>
         <p>

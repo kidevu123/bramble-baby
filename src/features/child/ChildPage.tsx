@@ -57,7 +57,7 @@ export function ChildPage() {
   const latestH = latestOf('height')
   const latestHead = latestOf('head')
   const sex = settings.sex ?? null
-  // The same percentile Reports shows: aged on the entry's own date (src/lib/reports.ts growthPercentileLabel).
+  // The same percentile History shows: aged on the entry's own date (src/lib/reports.ts growthPercentileLabel).
   // WHO curves stop at 24 months; past that the label is empty rather than a number from the wrong row.
   const pctLabel = (item: TimelineItem | undefined) => {
     const p = item ? growthPercentileLabel(item.raw as GrowthEntry, basis, sex, prefs.units) : ''

@@ -2,10 +2,10 @@ import { addDays, format, startOfDay } from 'date-fns'
 import { dayWindow } from '../../lib/events'
 import type { Cat } from './categories'
 
-export type View = 'day' | 'week' | 'list' | 'summary'
+export type View = 'day' | 'week' | 'trends'
 export type Span = 7 | 14 | 30 | 90 | 365
 
-/** What Reports was showing: kept per child for this browser session so Back from a page opened on it lands there. */
+/** What History (the page called History until 2.1) was showing: kept per child for this browser session so Back from a page opened on it lands there. */
 export interface ReportsView {
   view: View
   cat: Cat
@@ -14,7 +14,7 @@ export interface ReportsView {
   day: string | null
 }
 
-const VIEWS: View[] = ['day', 'week', 'list', 'summary']
+const VIEWS: View[] = ['day', 'week', 'trends']
 const CATS: Cat[] = ['overview', 'sleep', 'feed', 'solids', 'diaper', 'pump', 'activity', 'medicine', 'growth', 'temperature', 'milestones']
 const SPANS: Span[] = [7, 14, 30, 90, 365]
 export const DEFAULT_VIEW: ReportsView = { view: 'day', cat: 'overview', span: 7, day: null }
@@ -42,14 +42,14 @@ export function writeView(child: number, v: ReportsView, store: Pick<Storage, 's
   try {
     store?.setItem(key(child), JSON.stringify(v))
   } catch {
-    /* private mode or blocked storage: Reports simply opens on the default next time */
+    /* private mode or blocked storage: History simply opens on the default next time */
   }
 }
 
 /** The saved day as a date: today when none was paged to, never later than today. */
 /**
  * The report day `now` falls in. With days starting at, say, 7 AM, 1 AM tonight still belongs to yesterday's
- * report day: opening Reports then shows that day, not one that has not begun (sweep 2026-10-21).
+ * report day: opening History then shows that day, not one that has not begun (sweep 2026-10-21).
  */
 export function reportToday(now: Date, startHour = 0): Date {
   const today = startOfDay(now)
@@ -70,7 +70,7 @@ export function dayKey(day: Date, now: Date, startHour = 0): string | null {
 }
 
 /**
- * How many days of events Reports asks for: the widest range Summary can show (or a week) plus the days
+ * How many days of events History asks for: the widest range Trends can show (or a week) plus the days
  * paged back, rounded up to a fortnight so a few taps on Previous day reuse one fetch.
  */
 export function fetchDays(span: Span, daysPagedBack: number): number {

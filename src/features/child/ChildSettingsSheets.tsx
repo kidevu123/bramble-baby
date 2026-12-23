@@ -168,7 +168,7 @@ export function DayNightCard({ child }: { child: Child }) {
 }
 
 /**
- * The pediatrician's weight-gain goal in grams a day, and the day it was given. Reports › Summary › Growth
+ * The pediatrician's weight-gain goal in grams a day, and the day it was given. History › Trends › Growth
  * measures the gain since that day against it, in grams with the ounce beside it, so "20 g a day" is checkable
  * from a phone that shows pounds; weeks before it (the NICU, the regain of birth weight) do not count. Empty
  * goal means the age-typical band is used instead.
@@ -250,7 +250,7 @@ export function WeightGoalCard({ child }: { child: Child }) {
           />
         </label>
       ) : null}
-      <p className="small muted">The pediatrician's grams a day and the day they gave it. Reports › Growth counts the gain from that day; the weeks before it (the NICU) don't count. Empty: the typical range for the age.</p>
+      <p className="small muted">The pediatrician's grams a day and the day they gave it. History › Trends › Growth counts the gain from that day; the weeks before it (the NICU) don't count. Empty: the typical range for the age.</p>
     </section>
   )
 }

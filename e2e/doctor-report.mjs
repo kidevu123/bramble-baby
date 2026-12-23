@@ -1,8 +1,8 @@
 /**
- * The report for the pediatrician: Reports › Summary › Overview → Report for the pediatrician → /report: one page from
+ * The report for the pediatrician: History › Trends › Overview → Report for the pediatrician → /report: one page from
  * the last visit to this one (the two dates typed on the page, remembered for the child), with the weight chart against
  * the goal and the WHO curves, the gain since the last visit, the bottles-a-day chart, the daily figures with the typical
- * band, a week-by-week (or day-by-day) table, fevers and medicines; Share as text; Save PDF (drawn in the app, one letter page); Back returns to Reports.
+ * band, a week-by-week (or day-by-day) table, fevers and medicines; Share as text; Save PDF (drawn in the app, one letter page); Back returns to History.
  *   node e2e/doctor-report.mjs <out-dir> <base-url> [light|dark]
  * Start from a fresh mock stack (the script creates the child and seeds a week of entries).
  */
@@ -76,13 +76,13 @@ await post('/api/height/', { height: 18.3, date: ymd(daysAgo(0)), notes: '' })
 await post('/api/temperature/', { temperature: 99.1, time: daysAgo(1, 13).toISOString(), notes: '', tags: [] })
 await post('/api/temperature/', { temperature: 101.5, time: daysAgo(20, 13).toISOString(), notes: '', tags: [] })
 
-// ---- the way in: Reports › Summary › Overview
+// ---- the way in: History › Trends › Overview
 await page.goto(BASE + '/reports')
 await settle(1000)
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(800)
 const link = page.getByTestId('doctor-report-link')
-check('Summary › Overview offers the pediatrician report', (await link.count()) === 1 && /Report for the pediatrician/.test(await link.innerText()))
+check('Trends › Overview offers the pediatrician report', (await link.count()) === 1 && /Report for the pediatrician/.test(await link.innerText()))
 await link.scrollIntoViewIfNeeded()
 await shot('overview-link')
 await link.click()
@@ -187,19 +187,19 @@ await shot('report-320')
 await page.setViewportSize(size)
 await settle(300)
 
-// ---- Back returns to Reports, on the Summary › Overview the report was opened from (not Day)
+// ---- Back returns to History, on the Trends › Overview the report was opened from (not Day)
 await page.getByRole('button', { name: 'Back' }).click()
 await page.waitForURL(/\/reports$/, { timeout: 10000 })
-check('Back goes back to Reports', /\/reports$/.test(page.url()))
+check('Back goes back to History', /\/reports$/.test(page.url()))
 await settle(800)
-check('Reports comes back on Summary › Overview, where the report was opened', (await page.getByRole('tab', { name: 'Summary' }).getAttribute('aria-selected')) === 'true' && (await page.getByTestId('doctor-report-link').count()) === 1)
+check('History comes back on Trends › Overview, where the report was opened', (await page.getByRole('tab', { name: 'Trends' }).getAttribute('aria-selected')) === 'true' && (await page.getByTestId('doctor-report-link').count()) === 1)
 
 // ---- Summary keeps to its range even when the Day view was paged back a long way (the events then cover more)
 await page.getByRole('tab', { name: 'Day' }).click()
 await settle(500)
 for (let i = 0; i < 22; i += 1) await page.getByRole('button', { name: 'Previous day' }).click()
 await settle(1500)
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(600)
 await page.getByRole('button', { name: '7D', exact: true }).click()
 await page.getByRole('button', { name: 'Temperature', exact: true }).click()

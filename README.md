@@ -13,7 +13,7 @@
 
 <p align="center">
   <img src="docs/screenshots/home.jpg" width="200" alt="Home: one tile per thing you log" />
-  <img src="docs/screenshots/reports-day.jpg" width="200" alt="Reports: a day at a glance against the baby's own week" />
+  <img src="docs/screenshots/reports-day.jpg" width="200" alt="History: a day at a glance against the baby's own week" />
   <img src="docs/screenshots/growth-chart.jpg" width="200" alt="Growth chart with WHO percentile bands" />
   <img src="docs/screenshots/stash.jpg" width="200" alt="Breast-milk stash in the fridge and freezer" />
 </p>
@@ -36,11 +36,12 @@ It was built for one family's newborn and is used by them every day; everything 
   in. Nothing is saved until you press Save.
 - **Shared timers**: start a nap on one phone and it's running on the other.
 
-### Reports that answer the question you had
+### A history that answers the question you had
 - **Day**: four tiles (sleep, feeds, diapers, pumped), each against the baby's own week and the age-typical range;
   a 24-hour strip; and *Everything logged*, the day's entries by kind with the longest gap between feeds, so you can
   check that nothing was missed.
-- **Summary**: every category over 7 days to a year. Tap any bar for its value.
+- **Week**: the seven days hour by hour; tap one to open it.
+- **Trends**: every category over 7 days to a year. Tap any bar for its value.
 - **Feeding by weight**: what the baby's latest weight suggests a day (150–180 mL/kg) right beside what was given.
 - **Calories and fortified milk** (a switch, off unless you need it): the day's total calories, calories a day and per kg against the doctor's goal, and the formula to stir into
   breast milk for the prescribed strength (any amount, premade bottles that keep 24 hours), worked out from the powder's label.

@@ -88,16 +88,16 @@ export interface ChildSettings {
   /** The household's milk storage windows (Settings › Milk labels & printer): they date every bag on the server and
    *  print on every sticker, so they are shared; each phone keeps a copy in its label prefs (`MilkWindowsSync`). */
   milkWindows?: MilkWindows
-  /** Grams a day the pediatrician asked for (Child tab); Reports › Growth measures the gain against it. */
+  /** Grams a day the pediatrician asked for (Child tab); History › Trends › Growth measures the gain against it. */
   weightGoalGPerDay?: number | null
   /** The day the pediatrician gave that goal (yyyy-MM-dd); the gain is counted from then (weeks in the NICU do not count). */
   weightGoalSince?: string | null
-  /** Settings › Calories & fortifying is switched on: calories show in Reports and the log sheets, and fortifying is offered.
+  /** Settings › Calories & fortifying is switched on: calories show in History and the log sheets, and fortifying is offered.
    *  Off for a household that never needs it (absent: on only if a goal or fortification was saved before the switch). */
   caloriesOn?: boolean
   /** What the household's formula bottles are mixed to (kcal/oz); 20 is the can's own recipe. A stronger one tags each bottle. */
   formulaKcalPerOz?: number | null
-  /** The calories a day per kilogram the pediatrician asked for (Settings › Calories & fortifying); Reports › Feeding
+  /** The calories a day per kilogram the pediatrician asked for (Settings › Calories & fortifying); History › Trends › Feeding
    *  measures the bottles against it. */
   calorieGoal?: number | null
   /** Breast milk fortified with formula to a strength (Settings › Calories & fortifying, `src/lib/fortify.ts`); null when not. */

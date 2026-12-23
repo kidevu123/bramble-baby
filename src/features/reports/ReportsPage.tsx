@@ -1,4 +1,4 @@
-import { addDays, format, isSameDay, startOfDay } from 'date-fns'
+import { addDays, format, startOfDay } from 'date-fns'
 import { useNavigate } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TopBar } from '../../components/nav/TopBar'
@@ -14,7 +14,6 @@ import { usePrefs } from '../../hooks/usePrefs'
 import { buildTimeline, type TimelineItem } from '../../lib/events'
 import { hhmmToHours } from '../../lib/time'
 import { formatDayLabel } from '../../lib/time'
-import { Timeline } from '../home/Timeline'
 import { LogSheet, type LogRequest } from '../log/LogSheet'
 import { CalendarView } from './CalendarView'
 import { ReportSettingsSheet } from './ReportSettingsSheet'
@@ -23,11 +22,13 @@ import { CAT_OF_GLANCE, type Cat } from './categories'
 import { calorieTracking } from '../../lib/calories'
 import { DayExtras, DayGlance, DayLog } from './Glance'
 import { DayStrip } from './DayStrip'
-import { dayExtras, dayGlance, dayLog, type GlanceKey } from '../../lib/reports'
+import { dayExtras, dayGlance, dayLog, type ExtraKey, type GlanceKey } from '../../lib/reports'
 import type { Child } from '../../lib/api/types'
 import { dayKey, dayOf, fetchDays, readView, reportToday, writeView, type Span, type View } from './view-state'
 import './reports.css'
 
+/** The day's rows above its log: what no entry below says by itself. The rest are entries in the log. */
+const ROW_EXTRAS: ExtraKey[] = ['calories', 'weight', 'height', 'head']
 const GLANCE_FILTER: Record<GlanceKey, string> = { sleep: 'sleep', feeds: 'feeding', diapers: 'diaper', pumping: 'pumping' }
 const KIND_TO_FILTER: Record<string, string> = {
   contractions: 'contractions',
@@ -91,20 +92,20 @@ function ReportsBody({ child }: { child: Child }) {
     () => buildTimeline({ ...events, growth: growth.data }, prefs.units).filter((t) => filters[KIND_TO_FILTER[t.kind] ?? t.kind] !== false),
     [events, growth.data, prefs.units, filters],
   )
-  /** A glance tile or an overview row opens its category in Summary. */
+  /** A glance tile or an overview row opens its category in Trends. */
   const openCat = useCallback((key: GlanceKey) => {
     setCat(CAT_OF_GLANCE[key])
-    setView('summary')
+    setView('trends')
   }, [])
-  // The tiles, the extras and the strip count the same day: from the day-start time when Reports is set to
+  // The tiles, the extras and the strip count the same day: from the day-start time when History is set to
   // "day starts at", else midnight to midnight.
   const dayStartHour = startHourNow()
   const today = reportToday(now, dayStartHour)
   useEffect(() => {
     if (followingToday.current && day.getTime() !== today.getTime()) setDay(today)
   }, [today.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
-  // The Day view honours the report filters like the list and the strip: a category switched off in Reports
-  // settings has no tile and no row (its Summary tab is gone too, so a tap would land on Overview).
+  // The Day view honours the filters like the strip: a category switched off in History's
+  // settings has no tile and no row (its Trends tab is gone too, so a tap would land on Overview).
   const glance = useMemo(
     () => (view === 'day' && !loading ? dayGlance(events, child, prefs.units, day, now, dayStartHour, age).filter((g) => filters[GLANCE_FILTER[g.key]] !== false) : []),
     [events, child, prefs.units, day, now, view, filters, loading, dayStartHour, age],
@@ -118,10 +119,16 @@ function ReportsBody({ child }: { child: Child }) {
   const log = useMemo(() => (view === 'day' && !loading ? dayLog(timeline, day, dayStartHour) : []), [timeline, day, dayStartHour, view, loading])
   const openCategory = useCallback((c: Cat) => {
     setCat(c)
-    setView('summary')
+    setView('trends')
   }, [])
   const onEdit = useCallback((item: TimelineItem) => (item.kind === 'contractions' ? navigate('/contractions') : setRequest({ kind: item.kind, editing: item })), [navigate])
 
+  /** A column of the Week opens that day. */
+  const openDay = (d: Date) => {
+    followingToday.current = d >= today
+    setDay(d >= today ? today : startOfDay(d))
+    setView('day')
+  }
   const step = view === 'day' ? 1 : 7
   const canForward = day < today
   const weekStart = addDays(day, -6)
@@ -131,17 +138,17 @@ function ReportsBody({ child }: { child: Child }) {
   return (
     <>
       <TopBar
-        title="Reports"
+        title="History"
         rightSlot={
-          <button type="button" className="topbar-icon" aria-label="Reports settings" onClick={() => setSettingsOpen(true)}>
+          <button type="button" className="topbar-icon" aria-label="History settings" onClick={() => setSettingsOpen(true)}>
             <SlidersIcon />
           </button>
         }
       />
       <main className="page reports-page">
-        <Segmented label="Report view" options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'list', label: 'List' }, { value: 'summary', label: 'Summary' }]} value={view} onChange={setView} />
+        <Segmented label="Show" options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'trends', label: 'Trends' }]} value={view} onChange={setView} />
 
-        {view !== 'summary' ? (
+        {view !== 'trends' ? (
           <div className="week-nav">
             <button type="button" className="week-btn" onClick={() => {
                 followingToday.current = false
@@ -160,27 +167,17 @@ function ReportsBody({ child }: { child: Child }) {
           </div>
         ) : null}
 
-        {loading && view !== 'summary' ? (
+        {loading && view !== 'trends' ? (
           <div className="card card-pad reports-loading" role="status" aria-busy="true">
             Loading…
           </div>
         ) : null}
         {view === 'day' && !loading ? <DayGlance stats={glance} onOpen={openCat} /> : null}
         {view === 'day' && !loading ? <DayStrip events={events} day={day} dayStartHour={dayStartHour} filters={filters} now={now} /> : null}
-        {view === 'day' && !loading ? <DayExtras rows={extras} onOpen={openCategory} /> : null}
-        {view === 'day' && !loading ? <DayLog groups={log} onEdit={onEdit} names={names} /> : null}
-        {view === 'week' && !loading ? <CalendarView events={events} endDay={day} /> : null}
-        {view === 'list' && !loading ? (
-          <div className="stack">
-            {Array.from({ length: 7 }, (_, i) => addDays(day, -i)).map((d) => (
-              <section key={d.toISOString()} className="stack">
-                <h3 className="day-heading">{formatDayLabel(d, now)}</h3>
-                <Timeline items={timeline.filter((t) => isSameDay(t.at, d))} onEdit={onEdit} names={names} emptyText="Nothing logged" />
-              </section>
-            ))}
-          </div>
-        ) : null}
-        {view === 'summary' ? <SummaryView loading={loading} events={events} child={child} now={now} span={span} onSpan={setSpan} filters={filters} cat={cat} onCat={setCat} onLog={setRequest} /> : null}
+        {view === 'day' && !loading ? <DayExtras rows={extras.filter((e) => ROW_EXTRAS.includes(e.key))} onOpen={openCategory} /> : null}
+        {view === 'day' && !loading ? <DayLog groups={log} notes={extras} onEdit={onEdit} names={names} /> : null}
+        {view === 'week' && !loading ? <CalendarView events={events} endDay={day} onDay={openDay} /> : null}
+        {view === 'trends' ? <SummaryView loading={loading} events={events} child={child} now={now} span={span} onSpan={setSpan} filters={filters} cat={cat} onCat={setCat} onLog={setRequest} /> : null}
       </main>
       <LogSheet request={request} child={child} recentFeedings={events.feedings} recent={timeline} names={names} onClose={() => setRequest(null)} />
       <ReportSettingsSheet open={settingsOpen} child={child} onClose={() => setSettingsOpen(false)} />

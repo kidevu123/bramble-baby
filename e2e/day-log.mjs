@@ -1,5 +1,5 @@
 /**
- * Reports › Day on a past day: the growth rows show only what was measured that day (no height from days
+ * History › Day on a past day: the growth rows show only what was measured that day (no height from days
  * before), and "Everything logged" lists the day's entries by kind (Feeds, Diapers, Sleep, Pumping, …), oldest
  * first, with counts matching the tiles and the longest gap between feeds, each row opening the entry to edit.
  *   node e2e/day-log.mjs <out-dir> <base-url> [light|dark]
@@ -83,15 +83,15 @@ check('no height or head from three days before', !/Height|Head/.test(extras), e
 
 const log = page.getByTestId('day-log')
 // 4 feeds, 2 diapers, the nap and the pump; not the feed two days before, and not the weighing (the row above)
-check('"Everything logged" counts the day’s entries', /^Everything logged 8 entries/.test(squash(await log.innerText())), squash(await log.innerText()).slice(0, 60))
+check('"Everything logged" counts the day’s entries', (await log.locator('.tl-row').count()) === 8, squash(await log.innerText()).slice(0, 60))
 const groupKeys = await log.locator('.day-log-group').evaluateAll((els) => els.map((e) => e.dataset.testid.replace('day-log-', '')))
 check('grouped Feeds, Diapers, Sleep, Pumping; the weighing is not listed twice', JSON.stringify(groupKeys) === JSON.stringify(['feeds', 'diapers', 'sleep', 'pumping']), groupKeys.join(','))
 const feeds = page.getByTestId('day-log-feeds')
 const feedTile = page.locator('.glance-tile', { hasText: 'Feeds' })
-check('Feeds says 4, like the Feeds tile', squash(await feeds.locator('.day-log-count').innerText()) === '4' && squash(await feedTile.locator('.glance-value').innerText()) === '4', squash(await feedTile.innerText()))
+check('Feeds says 4, like the Feeds tile', (await feeds.locator('.tl-row').count()) === 4 && squash(await feedTile.locator('.glance-value').innerText()) === '4', squash(await feedTile.innerText()))
 check('… oldest first', /^8:00 AM/.test(squash(await feeds.locator('.tl-time').first().innerText())), squash(await feeds.locator('.tl-time').first().innerText()))
 check('… and names the longest gap between feeds', squash(await feeds.locator('.day-log-gap').innerText()) === 'Longest gap 5h 30m, 1:30 PM – 7:00 PM', squash(await feeds.locator('.day-log-gap').innerText()))
-check('Diapers says 2', squash(await page.getByTestId('day-log-diapers').locator('.day-log-count').innerText()) === '2')
+check('Diapers has 2, each said without repeating the heading', squash((await page.getByTestId('day-log-diapers').locator('.day-line').allInnerTexts()).join(' | ')) === 'Pee | Mixed · yellow', (await page.getByTestId('day-log-diapers').locator('.day-line').allInnerTexts()).join(' | '))
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
 check('nothing wider than the screen', !overflow)
 await shot('yesterday')

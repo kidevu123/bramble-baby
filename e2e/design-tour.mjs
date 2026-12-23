@@ -117,7 +117,7 @@ if (MODE === 'seed') {
   }
   await go('/reports', 'reports-day')
   await step('summary', async () => {
-    await page.getByRole('tab', { name: 'Summary' }).click(); await settle(900); await shot('reports-overview')
+    await page.getByRole('tab', { name: 'Trends' }).click(); await settle(900); await shot('reports-overview')
     for (const c of ['Feeding', 'Pumping', 'Growth']) { await page.getByRole('button', { name: c, exact: true }).click(); await settle(1100); await shot(`reports-${c.toLowerCase()}`) }
   })
   await step('week', async () => { await page.getByRole('tab', { name: 'Week' }).click(); await settle(900); await shot('reports-week') })

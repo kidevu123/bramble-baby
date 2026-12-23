@@ -110,7 +110,7 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
       }
       let feeding = pending.current?.feeding ?? null
       if (!feeding) {
-        // A bottle mixed to a strength is fortified milk and keeps that strength on the feeding (calories in Reports).
+        // A bottle mixed to a strength is fortified milk and keeps that strength on the feeding (calories in History).
         const fortified = bottle.kcal_per_oz ? { type: 'fortified breast milk', tags: [kcalTag(bottle.kcal_per_oz)] } : { type: 'breast milk' }
         const body = { child: child.id, start: toIso(at), end: toIso(at), method: 'bottle', amount, notes: bottleNote(bottle.spot, left), ...fortified }
         feeding = await feedingsApi.create(units.toStorage('feeding', body))

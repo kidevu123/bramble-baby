@@ -98,7 +98,7 @@ await page.getByRole('button', { name: 'Previous day' }).click().catch(() => {})
 await settle(1200)
 await shot('reports-day')
 
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(500)
 await page.getByRole('button', { name: 'Growth', exact: true }).click()
 await settle(1200)

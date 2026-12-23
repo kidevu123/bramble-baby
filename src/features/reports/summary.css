@@ -51,6 +51,19 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-strong);
 }
+/* The colour a figure has in the chart under it. */
+.stat-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+.stat-detail .glance-dot {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: 0;
+}
 /* Which weighings a step compares ("6:13 PM vs 10:36 AM yesterday"), under its number. */
 .stat-detail {
   margin-top: 2px;
@@ -122,6 +135,9 @@
 .supply-verdict.down::before {
   background: var(--orange);
 }
+.supply-verdict.unknown::before {
+  background: var(--line-strong);
+}
 
 /* Growth: the gain in grams a day */
 .gain {
@@ -150,43 +166,25 @@
   color: var(--text-muted);
 }
 
-/* Pump: this week against the week before */
-.supply-rows {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-}
-.supply-row {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--line);
-}
-.supply-row dt {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-.supply-row dd {
-  margin: 0;
-  font-size: var(--text-base);
-  font-weight: var(--w-head);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-strong);
-}
 /* A stat grid of two columns on a phone never leaves one tile alone with an empty cell beside it. */
 @media (max-width: 520px) {
   .stat-grid > .stat:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }
+/* Three figures of a kind sit in one row where the phone is wide enough; at 320 they wrap like the rest. */
+@media (min-width: 375px) {
+  .stat-grid.of-three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .stat-grid.of-three > .stat:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
 /* Food and activity chips: the darker green ink, AA on the soft green in both themes. */
 .food-selected-chip.static:not(.muted):not(.text-medicine) {
   color: color-mix(in srgb, var(--green-text) 80%, var(--text-strong));
-}
-/* "5 of 7 days logged" stays together instead of leaving "days logged" alone on a line. */
-.supply-row dd {
-  text-wrap: pretty;
 }
 .chart-legend {
   padding-top: 0;

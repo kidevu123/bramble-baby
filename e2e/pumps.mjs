@@ -1,7 +1,7 @@
 /**
  * Which pump: Settings › Pumps holds the household's pumps; the pumping sheet and the timer pick one (a
  * `pump:<name>` tag on the entry, the last session's pump preselected, the pump's usual length prefilled);
- * the timeline names it; Reports › Summary › Pump ranks the pumps.
+ * the timeline names it; History › Trends › Pump ranks the pumps.
  *   node e2e/pumps.mjs <out-dir> <base-url> [light|dark]
  */
 import { mkdirSync } from 'node:fs'
@@ -142,7 +142,7 @@ await settle(1500)
 entries = (await api('GET', `/api/pumping/?child=${child.id}`)).body.results
 check('changing the pump on an edit replaces the tag and keeps the rest', entries[0].tags.filter((x) => x.startsWith('pump:')).join() === 'pump:Medela' && entries[0].tags.some((x) => x.startsWith('caregiver:')), JSON.stringify(entries[0].tags))
 
-// ---- Reports › Summary › Pump: ranked, with the per-minute leader and the caveats
+// ---- History › Trends › Pump: ranked, with the per-minute leader and the caveats
 const at = (daysAgo, hour, minutes) => { const s = new Date(Date.now() - daysAgo * DAY); s.setHours(hour, 0, 0, 0); return { start: s.toISOString(), end: new Date(s.getTime() + minutes * 60_000).toISOString() } }
 const seed = [
   ['Eufy', 120, 30, 6, 1], ['Eufy', 110, 30, 7, 2], ['Eufy', 100, 30, 14, 3],
@@ -156,7 +156,7 @@ for (const [pump, amount, minutes, hour, daysAgo] of seed) {
 for (let daysAgo = 8; daysAgo <= 14; daysAgo += 1) for (const hour of [8, 14]) await api('POST', '/api/pumping/', { child: child.id, ...at(daysAgo, hour, 20), amount: 100, notes: '', tags: [] })
 await page.goto(BASE + '/reports')
 await settle(1000)
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(600)
 // Every category tab is as wide as its name (the row scrolls): before 1.30.2 they shrank and the names overlapped.
 const squeezed = await page.$$eval('.cat-tab', (tabs) => tabs.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent))
@@ -165,19 +165,19 @@ await page.getByRole('button', { name: 'Pumping', exact: true }).click()
 await settle(900)
 const compare = page.getByTestId('pump-compare')
 // The explanations sit folded under each card ("About this chart"): closed at first, open to read them here.
-check('each card keeps its explanations folded away until asked', (await page.locator('details.about').count()) >= 3 && (await page.locator('details.about[open]').count()) === 0)
+check('each card keeps its explanations folded away until asked', (await page.locator('details.about').count()) >= 2 && (await page.locator('details.about[open]').count()) === 0)
 await page.locator('details.about').evaluateAll((ds) => ds.forEach((d) => { d.open = true }))
 await settle(200)
 const text = (await compare.innerText()).replace(/\s+/g, ' ')
 check('the comparison card is there', (await compare.count()) === 1)
 const supply = page.getByTestId('supply-trend')
-const supplyText = (await supply.innerText()).replace(/\s+/g, ' ')
+const supplyText = `${await supply.innerText()} ${await page.getByTestId('supply-windows').innerText()}`.replace(/\s+/g, ' ')
 // This week: 120+100 + 110+90 + 100+95 + 80 = 695 mL over the 4 logged days (today is left out); the week before: 200 mL a day.
-check('the supply trend reads the last full week against the one before, with the sessions a day', /Last 7 days 174 mL a day · 1\.8 sessions a day · 4 of 7 days logged The 7 before 200 mL a day · 2 sessions a day Down/.test(supplyText) && /Down 13% on the week before: 174 mL a day from 200 mL\. About as many sessions a day \(1\.8\), so each one gives less\./.test(supplyText), supplyText)
+check('the supply trend reads the last full week against the one before, with the sessions a day', /The last 7 full days: 174 mL a day · 1\.8 sessions a day · 4 of 7 days logged\. The 7 before: 200 mL a day · 2 sessions a day\./.test(supplyText) && /^Down 13% on the week before: 174 mL a day from 200 mL\. About as many sessions a day \(1\.8\), so each one gives less\./.test(supplyText), supplyText)
 await supply.scrollIntoViewIfNeeded()
 await settle(300)
 await page.screenshot({ path: `${OUT}/supply-trend-${SCHEME}.png` })
-check('the daily pumping bars carry a labelled average line', (await page.locator('.bars-avg').count()) >= 1 && /avg \d+/.test(await page.locator('.bars-avg-label').first().textContent()) && /dashed line is the average on full days with pumping/.test((await page.locator('.card', { hasText: 'Volume / day' }).innerText()).replace(/\s+/g, ' ')))
+check('the daily pumping bars carry a labelled average line', (await page.locator('.bars-avg').count()) >= 1 && /^\s*avg\s*$/.test(await page.locator('.bars-avg-label').first().textContent()) && /dashed line is the average on full days with pumping/.test((await page.locator('.card', { hasText: 'Volume / day' }).innerText()).replace(/\s+/g, ' ')))
 // every session: 120+110+100 + 100+90+95 + 60 (Medela) + 80 (no pump) = 755 over 8 → 94 mL
 check('the comparison carries a dashed line at the average over every session', (await compare.locator('.pc-avg').count()) === 1 && /All sessions avg 94 mL/.test(await compare.locator('.pc-avg-label').textContent()) && /untagged ones included/.test(text), await compare.locator('.pc-avg-label').textContent())
 const bars = () => compare.locator('.pc-bar').evaluateAll((els) => els.map((e) => e.dataset.pump))

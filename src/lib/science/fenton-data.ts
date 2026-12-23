@@ -6,7 +6,7 @@
  *
  * To switch the preterm chart on in your own copy, obtain the table from the authors and export it here in the
  * shape of `FentonTable` (./fenton.ts): the edition's name, its citation, the last day it covers, the first day of
- * each measurement, and one [L, M, S] row a day for girls and boys (weight in kg, length and head in cm). Reports,
+ * each measurement, and one [L, M, S] row a day for girls and boys (weight in kg, length and head in cm). History,
  * the Child tab and the pediatrician report then use it until 50 weeks (src/lib/growth-reference.ts). */
 import type { FentonTable } from './fenton'
 

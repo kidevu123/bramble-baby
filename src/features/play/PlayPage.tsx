@@ -22,7 +22,7 @@ import './play.css'
 /**
  * Play: things to do with the child at their age. Three for today (a different area each, changing daily), tummy
  * time against the AAP's figure while it applies, what was done this week by area, and every idea for the age.
- * "Did it" logs an ordinary Play activity tagged with the idea, so it is on the timeline and in Reports like any
+ * "Did it" logs an ordinary Play activity tagged with the idea, so it is on the timeline and in History like any
  * other; nothing is scored. The ideas and their sources live in `src/lib/play.ts`.
  */
 export function PlayPage() {

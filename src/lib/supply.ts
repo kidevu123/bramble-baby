@@ -8,8 +8,9 @@
  */
 import { addDays, isSameDay, startOfDay } from 'date-fns'
 import type { Pumping } from './api/types'
+import { tidyVolume } from './reports'
 import { parseDate } from './time'
-import { convertVolume, formatVolume, type VolumeUnit } from './units'
+import { convertVolume, type VolumeUnit } from './units'
 
 export const SUPPLY_SPAN = 7
 /** Logged days a window needs before it counts. */
@@ -62,7 +63,7 @@ export function supplyTrend(pumping: Pumping[], unit: VolumeUnit, now: Date = ne
   return { recent, prior, changePct, state }
 }
 
-const mlIn = (ml: number, unit: VolumeUnit) => formatVolume(convertVolume(ml, 'ml', unit), unit)
+const mlIn = (ml: number, unit: VolumeUnit) => tidyVolume(convertVolume(ml, 'ml', unit), unit)
 const perDay = (n: number) => (Math.round(n * 10) / 10).toString().replace(/\.0$/, '')
 const pct = (x: number) => `${Math.round(Math.abs(x) * 100)}%`
 
@@ -87,7 +88,7 @@ export function supplyVerdict(t: SupplyTrend, unit: VolumeUnit): string {
     const thin = [recent.days < SUPPLY_MIN_DAYS ? 'this week' : null, prior.days < SUPPLY_MIN_DAYS ? 'the week before' : null].filter(Boolean)
     return `Not enough logged days ${thin.join(' and ')} to compare yet (${SUPPLY_MIN_DAYS} needed in each).`
   }
-  if (t.state === 'steady') return `Holding steady: about ${mlIn(recent.mlPerDay, unit)} a day both weeks.`
+  if (t.state === 'steady') return `Holding steady against the week before (${mlIn(prior.mlPerDay, unit)} a day).`
   const head = `${t.state === 'up' ? 'Up' : 'Down'} ${pct(changePct)} on the week before: ${mlIn(recent.mlPerDay, unit)} a day from ${mlIn(prior.mlPerDay, unit)}.`
   const sessionsPct = prior.sessionsPerDay ? (recent.sessionsPerDay - prior.sessionsPerDay) / prior.sessionsPerDay : 0
   if (t.state === 'down' && sessionsPct <= -0.15) return `${head} Fewer sessions a day (${perDay(recent.sessionsPerDay)} from ${perDay(prior.sessionsPerDay)}) explain most of it.`

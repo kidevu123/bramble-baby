@@ -1,0 +1,27 @@
+/* Notifications: rows in one card, the colour of what each is about. */
+.inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.inbox-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+}
+.inbox-row + .inbox-row {
+  border-top: 1px solid var(--line);
+}
+.inbox-title {
+  display: block;
+  font-weight: var(--w-label);
+  color: var(--text-strong);
+  text-wrap: pretty;
+}
+.inbox-line {
+  display: block;
+  font-size: var(--text-sm);
+  text-wrap: pretty;
+}

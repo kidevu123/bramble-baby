@@ -1,7 +1,7 @@
 /**
- * Weight gain in grams a day: Reports › Summary › Growth shows the gain since the last weighing and over the
+ * Weight gain in grams a day: History › Trends › Growth shows the gain since the last weighing and over the
  * last week in grams with the ounce beside it, measured against the pediatrician's goal from the Child tab;
- * Reports › Day shows the weight as it stood on the day being looked at. Exits non-zero when a step fails.
+ * History › Day shows the weight as it stood on the day being looked at. Exits non-zero when a step fails.
  *   node e2e/weight-gain.mjs <out-dir> <base-url> [light|dark]
  * Start from a fresh mock stack (the script creates the child and seeds three weights).
  */
@@ -65,10 +65,10 @@ const clockAgo = (() => {
 })()
 for (const [ago, lb] of [[8, 5.0], [1, 5.3], [0, 5.35]]) await page.request.post(BASE + '/api/weight/', { headers, data: { child: child.id, weight: lb, date: ymd(daysAgo(ago)), notes: clockAgo } })
 
-// ---- Reports › Summary › Growth: the gain in grams and ounces, judged against the typical band
+// ---- History › Trends › Growth: the gain in grams and ounces, judged against the typical band
 await page.goto(BASE + '/reports')
 await settle(1000)
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(600)
 await page.getByRole('button', { name: 'Growth', exact: true }).click()
 await settle(900)
@@ -84,7 +84,7 @@ check('each check has a dashed step at the low end of typical, named in the key'
 await gain.scrollIntoViewIfNeeded()
 await shot('growth-gain-typical')
 
-// ---- Child tab: the doctor's goal; Reports then measures against it
+// ---- Child tab: the doctor's goal; History then measures against it
 await page.goto(BASE + '/child')
 await settle(1000)
 const goal = page.getByTestId('weight-goal')
@@ -130,7 +130,7 @@ const saved = await (await page.request.get(`${BASE}/bramble/settings/${child.id
 check('the goal is a shared child setting', saved.weightGoalGPerDay === 20, JSON.stringify(saved.weightGoalGPerDay))
 await page.goto(BASE + '/reports')
 await settle(1000)
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(600)
 await page.getByRole('button', { name: 'Growth', exact: true }).click()
 await settle(900)
@@ -139,7 +139,7 @@ t = squash(await gain.innerText())
 check('a goal entered today starts today', saved.weightGoalSince === ymd(new Date()), JSON.stringify(saved.weightGoalSince))
 check('… so the line waits for weighings since then instead of judging the week before', new RegExp(`The doctor's 20 g/day counts from ${short(new Date())}; it is measured once two weighings a day apart are in since then\\.`).test(t) && !/On the doctor's|Below the doctor's/.test(t), t)
 check('… and the chart has no checks yet', (await page.locator('.line-chart .lc-target').count()) === 0)
-// The doctor gave it eight days ago: set the day on the Child tab and Reports counts from there.
+// The doctor gave it eight days ago: set the day on the Child tab and History counts from there.
 await page.goto(BASE + '/child')
 await settle(1000)
 const sinceField = page.getByTestId('weight-goal').getByLabel('Day the doctor gave the goal')
@@ -150,7 +150,7 @@ await page.getByTestId('weight-goal').scrollIntoViewIfNeeded()
 await shot('child-goal-since')
 await page.goto(BASE + '/reports')
 await settle(1000)
-await page.getByRole('tab', { name: 'Summary' }).click()
+await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(600)
 await page.getByRole('button', { name: 'Growth', exact: true }).click()
 await settle(900)
@@ -165,7 +165,7 @@ await shot('growth-guide-goal')
 await gain.scrollIntoViewIfNeeded()
 await shot('growth-gain-goal')
 
-// ---- Reports › Day: the weight row follows the day being looked at, with grams beside the ounces
+// ---- History › Day: the weight row follows the day being looked at, with grams beside the ounces
 await page.getByRole('tab', { name: 'Day' }).click()
 await settle(800)
 const weightRow = () => page.locator('.extra-row', { hasText: /^Weight/ }).first()

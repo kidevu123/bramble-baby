@@ -17,29 +17,6 @@ export function ChartTip({ x, y, W, H, text }: { x: number; y: number; W: number
   )
 }
 
-/** Donut with a center label. Values are absolute; colors are CSS values. */
-export function Donut({ segments, label, sub }: { segments: { value: number; color: string }[]; label: string; sub: string }) {
-  const total = segments.reduce((s, x) => s + x.value, 0) || 1
-  const r = 42
-  const circ = 2 * Math.PI * r
-  const offsets = segments.reduce<number[]>((acc, _s, i) => [...acc, (acc[i - 1] ?? 0) + (segments[i - 1] ? (segments[i - 1].value / total) * circ : 0)], [])
-  return (
-    <div className="donut">
-      <svg viewBox="0 0 100 100" aria-hidden>
-        <circle cx="50" cy="50" r={r} className="donut-track" />
-        {segments.map((s, i) => {
-          const len = (s.value / total) * circ
-          return <circle key={i} cx="50" cy="50" r={r} stroke={s.color} strokeDasharray={`${len} ${circ - len}`} strokeDashoffset={-offsets[i]} className="donut-seg" />
-        })}
-      </svg>
-      <div className="donut-center">
-        <span className="donut-sub">{sub}</span>
-        <span className="donut-label">{label}</span>
-      </div>
-    </div>
-  )
-}
-
 export interface BarDay {
   label: string
   /** The day the bar is: the readout names it ("Thu, Oct 22"); without it the axis label stands in. */
@@ -116,7 +93,7 @@ export function StackedBars({ days, unit, formatTick, average, integer = false, 
           <g className="bars-avg-group">
             <line x1={padL} x2={W - 6} y1={6 + innerH - (average / max) * innerH} y2={6 + innerH - (average / max) * innerH} className="bars-avg" />
             <text x={W - 6} y={Math.max(14, 6 + innerH - (average / max) * innerH - 4)} className="bars-avg-label" textAnchor="end">
-              avg {formatTick(average)}
+              avg
             </text>
           </g>
         ) : null}

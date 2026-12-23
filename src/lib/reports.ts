@@ -1,5 +1,5 @@
 /**
- * The numbers Reports leads with: one day's totals against what is usual for this child and typical
+ * The numbers History leads with: one day's totals against what is usual for this child and typical
  * for the age (the Day view's glance), and a range's daily averages per category (the Summary overview).
  * Pure functions over the event sets, so the page stays layout.
  */
@@ -12,7 +12,7 @@ import { growthEntryTime } from './growth-note'
 import { compareDiapers, compareFeeds, compareSleep, diaperNormFor, feedingNormFor, feverStatus, fToC, sleepNormFor, type NormStatus, type Sex } from './science'
 import { holdNote, judgedAge, type AgeFrom } from './preterm'
 import { percentileAt, placedLabel, type Placed } from './growth-reference'
-import { formatDurationShort, parseDate, parseDuration as parseDur } from './time'
+import { formatDurationShort, formatTime, parseDate, parseDuration as parseDur } from './time'
 import { convertLength, convertVolume, convertWeight, formatLength, formatTemp, formatWeight, roundTo, volumeLabel, type UnitPrefs, type VolumeUnit } from './units'
 
 /** A glance figure: whole mL, one decimal of oz ("12.2 oz", not "12.18 oz"). */
@@ -50,7 +50,7 @@ function usualOf(values: number[]): number | null {
  * One day at a glance. For today the sleep figure is the last 24 h (a day in progress has not had its
  * night yet) and feeds/diapers are judged against the hours elapsed, as the Home card does; a past day
  * is judged whole. The day runs from `dayStartHour` (the same window as the Day view's strip: 0 for
- * midnight, the child's day start when Reports starts days there), so a tile counts what the strip draws.
+ * midnight, the child's day start when History starts days there), so a tile counts what the strip draws.
  */
 export function dayGlance(events: EventSets, child: Child, units: UnitPrefs, day: Date, now: Date = new Date(), dayStartHour = 0, age: AgeFrom = child.birth_date): GlanceStat[] {
   const win = dayWindow(day, dayStartHour)
@@ -242,7 +242,9 @@ export interface ExtraStat {
   label: string
   value: string
   detail: string
-  /** The Summary category a tap opens. */
+  /** What it adds beside the day's own rows ("normal", "25 min in all"); null when the rows already say it. */
+  note?: string | null
+  /** The Trends category a tap opens. */
   cat: 'feed' | 'growth' | 'temperature' | 'medicine' | 'activity' | 'solids'
 }
 
@@ -262,7 +264,7 @@ export function ageMonthsOn(date: string | Date, birthDate: string): number {
 /**
  * Where one growth entry (its value in `units`) sits on the chart for its own date: the Fenton preterm chart until
  * 50 weeks for a baby born early, the WHO standard otherwise (`growth-reference.ts`); null when there is none (no
- * sex set, a day no chart covers). The one rule Reports, the pediatrician report and the Child page share, so the
+ * sex set, a day no chart covers). The one rule History, the pediatrician report and the Child page share, so the
  * same height never reads 64th on one screen and 62nd on another.
  */
 export function growthPlaced(entry: GrowthEntry, age: AgeFrom, sex: Sex | null | undefined, units: UnitPrefs): Placed | null {
@@ -388,7 +390,7 @@ export function dayExtras(events: EventSets, growth: GrowthSets | undefined, chi
     const c = units.temp === 'f' ? fToC(t.temperature) : t.temperature
     const fever = feverStatus(c, ctx.ageMonths)
     const word = fever.level === 'normal' ? 'normal' : fever.level === 'low-grade' ? 'low-grade fever' : fever.level === 'fever' ? 'fever' : 'high fever, call the pediatrician'
-    out.push({ key: 'temperature', label: 'Temperature', value: formatTemp(t.temperature, units.temp), detail: `${format(parseDate(t.time), 'h:mm a')} · ${word}${temps.length > 1 ? ` · ${temps.length} readings` : ''}`, cat: 'temperature' })
+    out.push({ key: 'temperature', label: 'Temperature', value: formatTemp(t.temperature, units.temp), detail: `${format(parseDate(t.time), 'h:mm a')} · ${word}${temps.length > 1 ? ` · ${temps.length} readings` : ''}`, cat: 'temperature', note: word })
   }
   const meds = events.medication.filter((m) => onDay(m.time))
   if (meds.length) {
@@ -398,7 +400,7 @@ export function dayExtras(events: EventSets, growth: GrowthSets | undefined, chi
   const tummy = events.tummy.filter((t) => onDay(t.start))
   if (tummy.length) {
     const minutes = Math.round(tummy.reduce((s, t) => s + parseDur(t.duration), 0) / 60)
-    out.push({ key: 'tummy', label: 'Tummy time', value: `${minutes} min`, detail: `${tummy.length} session${tummy.length === 1 ? '' : 's'}`, cat: 'activity' })
+    out.push({ key: 'tummy', label: 'Tummy time', value: `${minutes} min`, detail: `${tummy.length} session${tummy.length === 1 ? '' : 's'}`, cat: 'activity', note: tummy.length > 1 ? `${minutes} min in all` : null })
   }
   const solids = events.feedings.filter((f) => f.type === 'solid food' && onDay(f.start))
   if (solids.length) {
@@ -415,7 +417,7 @@ export function dayExtras(events: EventSets, growth: GrowthSets | undefined, chi
 
 // ---- the day's breakdown: everything logged that day, by kind --------------------------------------------
 
-export type DayLogKey = 'feeds' | 'diapers' | 'sleep' | 'pumping' | 'solids' | 'other'
+export type DayLogKey = 'feeds' | 'diapers' | 'sleep' | 'pumping' | 'solids' | 'temperature' | 'medicine' | 'tummy' | 'activity' | 'other'
 export interface DayLogGroup {
   key: DayLogKey
   title: string
@@ -435,9 +437,13 @@ const LOG_GROUP: Partial<Record<TimelineItem['kind'], DayLogKey>> = {
   sleep: 'sleep',
   pumping: 'pumping',
   solids: 'solids',
+  temperature: 'temperature',
+  medicine: 'medicine',
+  tummy: 'tummy',
+  activity: 'activity',
 }
-const LOG_TITLE: Record<DayLogKey, string> = { feeds: 'Feeds', diapers: 'Diapers', sleep: 'Sleep', pumping: 'Pumping', solids: 'Solids', other: 'Everything else' }
-const LOG_ORDER: DayLogKey[] = ['feeds', 'diapers', 'sleep', 'pumping', 'solids', 'other']
+const LOG_TITLE: Record<DayLogKey, string> = { feeds: 'Feeds', diapers: 'Diapers', sleep: 'Sleep', pumping: 'Pumping', solids: 'Solids', temperature: 'Temperature', medicine: 'Medicine', tummy: 'Tummy time', activity: 'Activities', other: 'Everything else' }
+const LOG_ORDER: DayLogKey[] = ['feeds', 'diapers', 'sleep', 'pumping', 'solids', 'temperature', 'medicine', 'tummy', 'activity', 'other']
 
 /**
  * Everything logged on one day (the same window as the tiles and the strip), grouped so a family can check
@@ -459,4 +465,26 @@ export function dayLog(items: TimelineItem[], day: Date, dayStartHour = 0): DayL
     }
     return { key, title: LOG_TITLE[key], items: list, longestGap }
   }).filter((g) => g.items.length > 0)
+}
+
+/**
+ * One entry of the day's log in a line, under its kind's heading: when, and what neither the heading nor the clock
+ * says already ("8:00 – 9:30 AM", "Nap · 1h 30m"; "90 mL · breast milk", since an amount is a bottle; "Pee", never "Diaper").
+ */
+export function logLine(item: TimelineItem, group: DayLogKey): { when: string; text: string } {
+  const when = formatTime(item.at)
+  if (group === 'sleep' && item.end) {
+    const to = formatTime(item.end)
+    const sameHalf = when.slice(-2) === to.slice(-2)
+    return { when: `${sameHalf ? when.slice(0, -3) : when} – ${to}`, text: `${item.title} · ${formatDurationShort((item.end.getTime() - item.at.getTime()) / 1000)}` }
+  }
+  if (item.kind === 'bottle') {
+    const [, ...rest] = item.detail.split(' · ')
+    const at = rest.findIndex((p) => /^[\d.]+ (mL|oz)$/.test(p))
+    // "Bottle · not finished": the finish rides in the title on the timeline.
+    const finish = item.title.split(' · ')[1]
+    return { when, text: [at >= 0 ? rest[at] : 'Bottle', ...rest.filter((_, i) => i !== at), finish].filter(Boolean).join(' · ') }
+  }
+  if (item.kind === 'potty' || group === 'activity' || group === 'other') return { when, text: item.detail.startsWith(item.title) ? item.detail : [item.title, item.detail].filter(Boolean).join(' · ') }
+  return { when, text: item.detail || item.title }
 }

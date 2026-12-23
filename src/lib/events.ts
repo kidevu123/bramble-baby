@@ -273,7 +273,7 @@ export interface DaySummary {
 }
 
 /**
- * The span a day covers when it starts at `startHour` (0 = midnight; Reports can start the day at the
+ * The span a day covers when it starts at `startHour` (0 = midnight; History can start the day at the
  * child's day start, e.g. 8 = 8 AM to 8 AM). Calendar day, not 24 h: DST days are 23 or 25 hours long.
  */
 export function dayWindow(day: Date, startHour = 0): { start: Date; end: Date } {

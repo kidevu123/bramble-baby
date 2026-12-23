@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Reminder } from './api/companion'
-import { clearQuestion, groupReminders, skipItems, splitUpcoming } from './inbox'
+import { clearQuestion, groupReminders, plannedRows, skipItems, splitUpcoming } from './inbox'
 
 let id = 0
 const rem = (title: string, at: string, tag: string, over: Partial<Reminder> = {}): Reminder => ({ id: ++id, child: 1, at, title, body: '', tag, sent: false, ...over })
@@ -46,35 +46,71 @@ describe('the Inbox groups milk reminders that fall together', () => {
   })
 })
 
-describe('the Inbox leads with the next day and can take rows off the plan', () => {
-  const now = new Date('2026-11-11T05:00:00Z')
-  const rows = groupReminders([
-    rem('Nap window soon · 12:47 AM', '2026-11-11T05:32:00Z', 'nap:near'),
-    rem('No wet diaper in 7 h', '2026-11-11T10:02:00Z', 'nudge:diaper'),
-    ...[3, 4, 5].map((n) => rem(`Milk expiring soon · 71 mL (2.4 oz) (premade bottle ${n})`, '2026-11-11T14:16:00Z', `milk:${n}`)),
-    rem('Milk expiring soon · 120 mL (4.1 oz) (J23PFX)', '2027-04-02T14:00:00Z', 'milk:20'),
-    rem('Milk expired · 120 mL (4.1 oz) (J23PFX)', '2027-04-09T14:00:00Z', 'milk:20'),
-    rem("Oscar is 9 weeks old", '2026-11-14T14:00:00Z', 'nudge:guide'),
-  ])
+describe('what is planned is said as what is ahead, never as if it had happened', () => {
+  // Local clock times, so the words are the same in any zone.
+  const now = new Date(2026, 11, 23, 9, 0)
+  const at = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi).toISOString()
+  const freezer = rem('Milk expiring soon · 80 mL (2.7 oz) (QQ7L8U)', at(2027, 4, 1, 9, 41), 'milk:20')
+  const all = [
+    rem('Milk expired · 80 mL (2.7 oz) (QQ7L8U)', at(2027, 4, 8, 9, 41), 'milk:20'),
+    freezer,
+    rem('Milk expiring soon · 57 mL (1.9 oz) (WXMBJM)', at(2026, 12, 23, 19, 45), 'milk:7'),
+    rem('Milk expired · 57 mL (1.9 oz) (WXMBJM)', at(2026, 12, 24, 7, 45), 'milk:7'),
+    ...[3, 4, 5].flatMap((n) => [
+      rem(`Milk expiring soon · 71 mL (2.4 oz) (premade bottle ${n})`, at(2026, 12, 23, 14, 16), `milk:${n}`),
+      rem(`Milk expired · 71 mL (2.4 oz) (premade bottle ${n})`, at(2026, 12, 24, 2, 16), `milk:${n}`),
+    ]),
+    rem('Fridge the milk by 1:10 PM · 60 mL (2.0 oz) (K7WQ2M)', at(2026, 12, 23, 12, 10), 'milk:8'),
+    rem('Milk out too long · 60 mL (2.0 oz) (K7WQ2M)', at(2026, 12, 23, 13, 10), 'milk:8'),
+    rem('No wet diaper in 7 h', at(2026, 12, 23, 11), 'nudge:diaper'),
+    rem('Oscar is 9 weeks old', at(2026, 12, 26, 9), 'nudge:guide'),
+  ]
+  const rows = plannedRows(all, now)
+  const { soon, later, milkNote } = splitUpcoming(rows, now)
 
-  it('what is due within a day is listed; the rest is one line saying what it mostly is', () => {
-    const { soon, later, laterNote } = splitUpcoming(rows, now)
-    expect(soon.map((r) => r.title)).toEqual(['Nap window soon · 12:47 AM', 'No wet diaper in 7 h', 'Milk expiring soon · 3 premade bottles'])
-    expect(later).toHaveLength(3)
-    expect(laterNote).toBe('3 later · mostly milk use-by dates')
-    expect(splitUpcoming(rows.slice(3, 5), now).laterNote).toBe('2 later · milk use-by dates')
-    expect(splitUpcoming(rows.slice(0, 2), now).laterNote).toBe('')
+  it('a container of milk is one row with the moment to use it by and its reminders under it', () => {
+    expect(soon.map((r) => [r.title, r.detail, r.when])).toEqual([
+      ['Wet diaper check', 'Only sent if none is logged by then', 'Today, 11:00 AM'],
+      ['Fridge the milk by 1:10 PM', 'Bag K7WQ2M · 60 mL (2.0 oz)', 'Reminders 12:10 PM and 1:10 PM today'],
+      ['Use milk by 2:16 AM tomorrow', 'Premade bottles 3, 4 and 5 · 71 mL (2.4 oz) each', 'Reminders 2:16 PM today and 2:16 AM tomorrow'],
+      ['Use milk by 7:45 AM tomorrow', 'Bag WXMBJM · 57 mL (1.9 oz)', 'Reminders 7:45 PM today and 7:45 AM tomorrow'],
+    ])
+    expect(rows.some((r) => /expired|expiring|too long/.test(r.title))).toBe(false)
   })
 
-  it('a merged row removes every reminder it stands for, each named by id and by tag and moment', () => {
-    const { soon } = splitUpcoming(rows, now)
-    expect(skipItems([soon[2]]).map((i) => i.tag)).toEqual(['milk:3', 'milk:4', 'milk:5'])
-    expect(skipItems([soon[0]])[0]).toEqual({ id: soon[0].first.id, tag: 'nap:near', at: '2026-11-11T05:32:00Z' })
+  it('a check that has not run yet does not read as an alarm', () => {
+    const rows = plannedRows([rem('No wet diaper in 6 h', at(2026, 12, 23, 14), 'nudge:diaper'), rem('Ada usually eats about now', at(2026, 12, 23, 15), 'nudge:feed'), rem('Nap window now · 4:00 PM', at(2026, 12, 23, 16), 'nap:now')], now)
+    expect(rows.map((r) => [r.title, r.detail, r.when])).toEqual([
+      ['Wet diaper check', 'Only sent if none is logged by then', 'Today, 2:00 PM'],
+      ['Next feed due', null, 'Today, 3:00 PM'],
+      ['Nap window · 4:00 PM', null, 'Today, 4:00 PM'],
+    ])
   })
 
-  it('Clear says how many will not be sent and how many of them are milk alerts', () => {
-    const { soon } = splitUpcoming(rows, now)
-    expect(clearQuestion(soon)).toBe('Take these 5 off the list? They will not be sent. 3 of them are milk use-by alerts: the Stash tab still shows what is due. New ones are planned as usual.')
-    expect(clearQuestion([soon[0]])).toBe('Take this one off the list? It will not be sent. New ones are planned as usual.')
+  it('names what shares a deadline by kind', () => {
+    const t = at(2026, 12, 23, 14)
+    const [row] = plannedRows([rem('Milk expiring soon · 200 mL (6.8 oz) (batch 7ENFFH)', t, 'milk:30'), ...[1, 2].map((n) => rem(`Milk expiring soon · 71 mL (2.4 oz) (premade bottle ${n})`, t, `milk:${30 + n}`))], now)
+    expect(row.detail).toBe('Batch 7ENFFH and premade bottles 1 and 2')
+  })
+
+  it('milk that keeps longer is one line, not a row a bag; anything else later is a tap away', () => {
+    expect(later.map((r) => r.title)).toEqual(['Oscar is 9 weeks old'])
+    expect(milkNote).toBe('One bag or bottle keeps longer; the next milk reminder is on Apr 1, 2027. Every date is on the Stash tab.')
+    expect(splitUpcoming(plannedRows(all.slice(2), now), now).milkNote).toBe('')
+  })
+
+  it('with only the last reminder left the row still says when, and with only the first it does not guess', () => {
+    expect(plannedRows([all[3]], now)[0]).toMatchObject({ title: 'Use milk by 7:45 AM tomorrow', when: 'Reminder 7:45 AM tomorrow' })
+    expect(plannedRows([freezer], now)[0].title).toBe('Milk to use soon')
+  })
+
+  it('removing a row removes every reminder of every container in it, by id and by tag and moment', () => {
+    expect(skipItems([soon[2]]).map((i) => i.tag).sort()).toEqual(['milk:3', 'milk:3', 'milk:4', 'milk:4', 'milk:5', 'milk:5'])
+    expect(skipItems([soon[0]])[0]).toEqual({ id: soon[0].first.id, tag: 'nudge:diaper', at: soon[0].first.at })
+  })
+
+  it('Clear counts the rows on the list and says where the milk dates stay', () => {
+    expect(clearQuestion(soon)).toBe('Take these 4 off the list? Their notifications will not be sent. The Stash tab still shows when milk runs out. New ones are planned as usual.')
+    expect(clearQuestion([soon[0]])).toBe('Take this one off the list? Its notification will not be sent. New ones are planned as usual.')
   })
 })
