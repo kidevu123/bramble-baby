@@ -1,10 +1,9 @@
 import { differenceInCalendarDays, startOfDay, subDays } from 'date-fns'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useRef, useState } from 'react'
-import { CheckIcon, TummyIcon } from '../../components/icons'
+import { CheckIcon, ShuffleIcon } from '../../components/icons'
 import { TopBar } from '../../components/nav/TopBar'
 import { About } from '../../components/ui/About'
-import { Button } from '../../components/ui/Button'
 import { useChildren } from '../../hooks/useChildren'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import { ck, useCompanionEvents } from '../../hooks/useCompanionEvents'
@@ -13,16 +12,21 @@ import { describeApiError } from '../../lib/api/client'
 import { companion, type Activity } from '../../lib/api/companion'
 import { withCaregiverTag } from '../../lib/caregiver'
 import { isExpecting } from '../../lib/child'
-import { areaLabel, areaTally, dayKey, doneOn, ideaTag, nextStage, PLAY_AREAS, PLAY_SOURCES, stageFor, todaysIdeas, tummyGuide, TUMMY_UNTIL_MONTHS, type PlayIdea, type PlaySourceId } from '../../lib/play'
+import { areaLabel, dayKey, doneOn, ideaTag, nextStage, PLAY_AREAS, PLAY_SOURCES, stageFor, todaysIdeas, tummyGuide, TUMMY_FULL_FROM_DAYS, TUMMY_FULL_MINUTES, TUMMY_UNTIL_MONTHS, weekIdeas, type PlayIdea, type PlaySourceId } from '../../lib/play'
 import { ageBasis, ageHold, judgedMonths, normsFrom } from '../../lib/preterm'
 import { formatDurationShort, formatTime, parseDate, secondsBetween } from '../../lib/time'
 import { LogSheet, type LogRequest } from '../log/LogSheet'
+import { artOf } from './art'
+import { dayWord, toneOfArea } from './play-ui'
+import { IdeaSheet } from './IdeaSheet'
+import { PlayArt } from './PlayArt'
 import './play.css'
 
 /**
- * Play: things to do with the child at their age. Three for today (a different area each, changing daily), tummy
- * time against the AAP's figure while it applies, what was done this week by area, and every idea for the age.
- * "Did it" logs an ordinary Play activity tagged with the idea, so it is on the timeline and in History like any
+ * Play: things to do with the child at their age. Three for today as big tiles with a drawing (a different area each,
+ * changing daily), tummy time against the AAP's figure while it applies, a shelf of what was done this week, and every
+ * idea for the age. A tap opens the idea (IdeaSheet): what to do, why, and Did it, so its words (some are about safety)
+ * are read before it is marked. "Did it" logs an ordinary Play activity tagged with the idea, so it is on the timeline and in History like any
  * other; nothing is scored. The ideas and their sources live in `src/lib/play.ts`.
  */
 export function PlayPage() {
@@ -36,7 +40,8 @@ export function PlayPage() {
   const qc = useQueryClient()
   const acting = useRef(false)
   const [turn, setTurn] = useState(0)
-  const [busy, setBusy] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState<PlayIdea | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [request, setRequest] = useState<LogRequest | null>(null)
   if (!child) return null
@@ -62,62 +67,42 @@ export function PlayPage() {
   const picks = todaysIdeas(stage, today, child.id, 3, turn)
   const plays = logged.activities.filter((a) => a.type === 'play')
   const done = doneOn(plays, today)
-  const tally = areaTally(plays, now)
+  const week = weekIdeas(plays, now)
+  const weekTotal = week.reduce((n, w) => n + w.times, 0)
+  const all = PLAY_AREAS.flatMap((a) => stage.ideas.filter((i) => i.area === a.id))
   const tummySeconds = events.tummy.reduce((sum, t) => sum + Math.max(0, secondsBetween(t.start, t.end)), 0)
+  const tummyMinutes = Math.floor(tummySeconds / 60)
 
-  const act = async (key: string, fn: () => Promise<unknown>) => {
+  const act = async (fn: () => Promise<unknown>) => {
     // One at a time, and busy until the list has been read again: the card still said "Did it" between the save and
     // the refetch, so a second tap on a slow connection logged the same idea twice.
-    if (acting.current) return
+    if (acting.current) return false
     acting.current = true
-    setBusy(key)
+    setBusy(true)
     setError(null)
     try {
       await fn()
       await qc.invalidateQueries({ queryKey: ck.all(child.id) })
+      return true
     } catch (err) {
       setError(describeApiError(err))
+      return false
     } finally {
       acting.current = false
-      setBusy(null)
+      setBusy(false)
     }
   }
-  const did = (idea: PlayIdea) =>
-    act(idea.id, () => companion.activities.create(withCaregiverTag({ child: child.id, type: 'play', start: new Date().toISOString(), end: null, notes: idea.title, tags: [ideaTag(idea.id)] }) as Omit<Activity, 'id'>))
-  const undo = (idea: PlayIdea, entry: Activity) => act(idea.id, () => companion.activities.remove(entry.id))
-
-  const card = (idea: PlayIdea, compact = false) => {
-    const entry = done.get(idea.id)
-    return (
-      <article key={idea.id} className={compact ? 'play-idea compact' : 'card card-pad play-idea'} data-area={idea.area} data-testid={compact ? 'play-row' : 'play-today'}>
-        {compact ? null : (
-          <p className="play-area">
-            <span className="play-dot" aria-hidden /> {areaLabel(idea.area)}
-          </p>
-        )}
-        <h3 className="play-title">{idea.title}</h3>
-        <p className="play-text">{idea.text}</p>
-        {idea.why ? <p className="small muted play-why">{idea.why}</p> : null}
-        <div className="play-foot">
-          {entry ? (
-            <>
-              <span className="play-done" data-testid="play-done">
-                <CheckIcon className="play-check" aria-hidden /> Done {formatTime(entry.start)}
-              </span>
-              <button type="button" className="link-btn" disabled={busy !== null} onClick={() => undo(idea, entry)}>
-                Undo
-              </button>
-            </>
-          ) : (
-            <Button variant={compact ? 'outline' : 'primary'} onClick={() => did(idea)} loading={busy === idea.id} disabled={busy !== null && busy !== idea.id} aria-label={`Did it: ${idea.title}`}>
-              Did it
-            </Button>
-          )}
-        </div>
-      </article>
-    )
+  const show = (idea: PlayIdea) => {
+    setError(null)
+    setOpen(idea)
   }
+  const did = async (idea: PlayIdea) => {
+    const saved = await act(() => companion.activities.create(withCaregiverTag({ child: child.id, type: 'play', start: new Date().toISOString(), end: null, notes: idea.title, tags: [ideaTag(idea.id)] }) as Omit<Activity, 'id'>))
+    if (saved) setOpen(null)
+  }
+  const undo = (entry: Activity) => act(() => companion.activities.remove(entry.id))
 
+  const openEntry = open ? done.get(open.id) : undefined
   const sources = [...new Set(stage.ideas.flatMap((i) => i.src))] as PlaySourceId[]
 
   return (
@@ -135,76 +120,97 @@ export function PlayPage() {
           </section>
         ) : (
           <>
-            <section className="play-hero">
-              <p className="xs muted play-kicker" data-testid="play-stage">
-                {stage.label} · {stage.from_list}
-              </p>
-              <h2>Today with {child.first_name}</h2>
-              <p className="small muted">Three things to try, a different kind each. Do them in any order, or not at all: nothing here is scored.</p>
+            <section className="play-today" aria-label={`Today with ${child.first_name}`}>
+              <div className="play-head">
+                <div className="grow">
+                  <h2>Today with {child.first_name}</h2>
+                  <p className="small muted" data-testid="play-stage">
+                    {stage.label}
+                  </p>
+                </div>
+                {stage.ideas.length > 3 ? (
+                  <button type="button" className="play-others" data-testid="play-others" onClick={() => setTurn(turn + 1)}>
+                    <ShuffleIcon aria-hidden /> Three others
+                  </button>
+                ) : null}
+              </div>
+              {picks.map((idea) => {
+                const entry = done.get(idea.id)
+                return (
+                  <button key={idea.id} type="button" className="play-tile" data-tone={toneOfArea(idea.area)} data-testid="play-today" onClick={() => show(idea)}>
+                    <span className="play-tile-text">
+                      <span className="play-area">{areaLabel(idea.area)}</span>
+                      <span className="play-title">{idea.title}</span>
+                      {entry ? (
+                        <span className="play-done" data-testid="play-done">
+                          <CheckIcon aria-hidden /> Done {formatTime(entry.start)}
+                        </span>
+                      ) : null}
+                    </span>
+                    <PlayArt name={artOf(idea.id)} />
+                  </button>
+                )
+              })}
             </section>
-
-            {error ? (
-              <p className="log-error" role="alert">
-                {error}
-              </p>
-            ) : null}
-
-            {picks.map((idea) => card(idea))}
-
-            {stage.ideas.length > 3 ? (
-              <button type="button" className="link-btn play-others" data-testid="play-others" onClick={() => setTurn(turn + 1)}>
-                Three others
-              </button>
-            ) : null}
 
             {months < TUMMY_UNTIL_MONTHS ? (
-              <button type="button" className="card card-pad play-tummy" data-testid="play-tummy" onClick={() => setRequest({ kind: 'tummy' })}>
-                <span className="icon-circle tone-tummy" aria-hidden>
-                  <TummyIcon />
+              <button type="button" className="play-tummy" data-tone="activity" data-testid="play-tummy" onClick={() => setRequest({ kind: 'tummy' })}>
+                <span className="play-tummy-line">
+                  <span className="strong">Tummy time</span>
+                  <span className="play-tummy-n">{tummyMinutes > 0 ? `${formatDurationShort(tummySeconds)} today` : 'none yet today'}</span>
                 </span>
-                <span className="grow">
-                  <span className="strong play-tummy-line">Tummy time today · {tummySeconds >= 60 ? formatDurationShort(tummySeconds) : 'none logged'}</span>
-                  <span className="small muted play-tummy-guide">{tummyGuide(ageDays)} Awake and watched. Tap to log some.</span>
-                </span>
+                {ageDays >= TUMMY_FULL_FROM_DAYS ? (
+                  <span className="play-tummy-bar" aria-hidden>
+                    <span className="play-tummy-band" />
+                    <span className="play-tummy-fill" style={{ width: `${Math.min(100, (tummyMinutes / TUMMY_FULL_MINUTES[1]) * 100)}%` }} />
+                  </span>
+                ) : null}
+                <span className="small play-tummy-guide">{tummyGuide(ageDays)} Always awake and watched.</span>
               </button>
             ) : null}
 
-            <section className="card card-pad stack" data-testid="play-week">
-              <h3>The last 7 days</h3>
-              <div className="play-tally">
-                {PLAY_AREAS.map((a) => (
-                  <div key={a.id} className="play-tally-cell" data-area={a.id}>
-                    <span className="play-tally-n">
-                      <span className="play-dot" aria-hidden /> {tally[a.id]}
-                    </span>
-                    <span className="xs muted">{a.label}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="xs muted">{tally.total === 0 ? 'Tap Did it on an idea and it counts here, and shows on the timeline as Play.' : 'Ideas marked as done, by kind. A count, not a target.'}</p>
-            </section>
+            {week.length > 0 ? (
+              <section className="card card-pad stack" data-testid="play-week">
+                <div className="play-week-head">
+                  <h3 className="grow">The last 7 days</h3>
+                  <span className="small muted">{weekTotal === 1 ? '1 idea done' : `${weekTotal} ideas done`}</span>
+                </div>
+                <div className="play-shelf">
+                  {week.map((w) => (
+                    <button key={w.idea.id} type="button" className="play-sticker" data-tone={toneOfArea(w.idea.area)} data-testid="play-sticker" aria-label={`${w.idea.title}, ${dayWord(w.last, now)}${w.times > 1 ? `, ${w.times} times` : ''}`} onClick={() => show(w.idea)}>
+                      <span className="play-sticker-art">
+                        <PlayArt name={artOf(w.idea.id)} />
+                        {w.times > 1 ? <span className="play-times">×{w.times}</span> : null}
+                      </span>
+                      <span className="small muted">{dayWord(w.last, now)}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
             <section className="stack" data-testid="play-all">
               <h3 className="play-all-title">
-                All {stage.ideas.length} ideas for {stage.label.toLowerCase()}
+                All {all.length} ideas for {stage.label.toLowerCase()}
               </h3>
-              {PLAY_AREAS.map((a) => {
-                const ideas = stage.ideas.filter((i) => i.area === a.id)
-                if (ideas.length === 0) return null
-                return (
-                  <details key={a.id} className="card play-group" data-area={a.id}>
-                    <summary className="play-group-head">
-                      <span className="play-dot" aria-hidden />
-                      <span className="grow">
-                        <span className="strong">{a.label}</span>
-                        <span className="xs muted play-group-about">{a.about}</span>
-                      </span>
-                      <span className="small muted">{ideas.length}</span>
-                    </summary>
-                    <div className="play-group-body">{ideas.map((i) => card(i, true))}</div>
-                  </details>
-                )
-              })}
+              <div className="play-grid">
+                {all.map((idea) => (
+                  <button key={idea.id} type="button" className="play-card" data-tone={toneOfArea(idea.area)} data-testid="play-row" onClick={() => show(idea)}>
+                    <span className="play-card-art">
+                      <PlayArt name={artOf(idea.id)} />
+                      {done.has(idea.id) ? (
+                        <span className="play-card-done" role="img" aria-label="Done today">
+                          <CheckIcon aria-hidden />
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="play-card-text">
+                      <span className="play-card-area">{areaLabel(idea.area)}</span>
+                      <span className="play-card-title">{idea.title}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
             </section>
 
             {coming ? (
@@ -229,6 +235,10 @@ export function PlayPage() {
 
         <About label="About these ideas" testId="play-about">
           <p>
+            Three things to try each day, a different kind each, in any order or not at all: nothing here is scored. The four kinds are CDC's: {PLAY_AREAS.map((a) => `${a.label.toLowerCase()} (${a.about.charAt(0).toLowerCase()}${a.about.slice(1)})`).join(', ')}. Did it logs the idea
+            on the timeline as Play.
+          </p>
+          <p>
             From 2 months, each idea is one of CDC's own "What you can do" tips for the age, in CDC's words with only "he" and "she" made neutral. Before 2 months CDC has no list, so the ideas are written from the NHS's pages for babies from
             birth and the AAP's page on tummy time. The tips CDC gives about feeding, sleep, safety and behaviour are not play and are left to What to expect on the Child tab.
           </p>
@@ -250,6 +260,7 @@ export function PlayPage() {
           </p>
         </About>
       </main>
+      <IdeaSheet idea={open} doneAt={openEntry?.start ?? null} busy={busy} error={error} onClose={() => setOpen(null)} onDid={() => open && void did(open)} onUndo={() => openEntry && void undo(openEntry)} />
       <LogSheet request={request} child={child} onClose={() => setRequest(null)} />
     </>
   )

@@ -97,6 +97,9 @@ a {
 :focus-visible {
   outline: 3px solid var(--accent-ink);
   outline-offset: 2px;
+}
+/* Only for what has no corners of its own: a focused field or pill keeps its shape. */
+:where(:focus-visible) {
   border-radius: 6px;
 }
 

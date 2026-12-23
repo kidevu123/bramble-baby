@@ -1,7 +1,7 @@
 import type { EventKind } from './api/types'
 
 /** The colours of the app (src/styles/tones.css): each says what is being logged. 'default' is Bramble green. */
-export type Tone = 'default' | 'sleep' | 'feed' | 'solids' | 'diaper' | 'pumping' | 'contractions' | 'milestones' | 'medicine' | 'activity' | 'growth' | 'temperature'
+export type Tone = 'default' | 'sleep' | 'feed' | 'solids' | 'diaper' | 'pumping' | 'contractions' | 'milestones' | 'medicine' | 'activity' | 'growth' | 'temperature' | 'play-social' | 'play-language' | 'play-thinking' | 'play-movement'
 
 const TONE_OF: Record<EventKind, Tone> = {
   sleep: 'sleep',

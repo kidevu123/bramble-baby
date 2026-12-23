@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { EventKind } from '../../lib/api/types'
-import { toneOf } from '../../lib/tone'
+import { toneOf, type Tone } from '../../lib/tone'
 import { CloseIcon } from '../icons'
 import { KIND_MARK } from '../icons/kinds'
 import { markSheetClosed } from './sheet-state'
@@ -15,10 +15,12 @@ interface Props {
   action?: ReactNode
   /** What is being logged: the sheet takes that tile's colour and drawing. Without it the sheet is plain. */
   kind?: EventKind | null
+  /** A colour of its own for a sheet that is about something but logs no kind of entry with a tile (a play idea). */
+  tone?: Tone | null
 }
 
 /** Full-height modal sheet: X and the title on the left, an action on the right; a log sheet looks like the tile it came from. */
-export function Sheet({ open, title, onClose, children, footer, action, kind = null }: Props) {
+export function Sheet({ open, title, onClose, children, footer, action, kind = null, tone: own = null }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -71,9 +73,9 @@ export function Sheet({ open, title, onClose, children, footer, action, kind = n
     return () => el.removeEventListener('cancel', onCancel)
   }, [onClose])
 
-  const tone = kind ? toneOf(kind) : 'default'
-  const toned = kind !== null && tone !== 'default'
-  const Mark = toned ? KIND_MARK[kind] : null
+  const tone = kind ? toneOf(kind) : (own ?? 'default')
+  const toned = tone !== 'default'
+  const Mark = toned && kind ? KIND_MARK[kind] : null
 
   return (
     <dialog ref={ref} className={toned ? 'sheet toned' : 'sheet'} data-tone={toned ? tone : undefined} aria-label={title}>

@@ -14,6 +14,21 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.2.0',
+    date: 'Dec 23',
+    items: [
+      'The Play tab is new. Today’s three ideas are big tiles, each with a drawing; tap one for what to do and Did it.',
+      'What you did in the last 7 days sits on a shelf of its own, and every idea for {name}’s age is below as a picture card.',
+    ],
+  },
+  {
+    version: '2.1.2',
+    date: 'Dec 23',
+    items: [
+      'The sign-in page and the page that adds a child have the new look. Show lets you read the password as you type it, and “Forgot your password?” says who can set a new one.',
+    ],
+  },
+  {
     version: '2.1.1',
     date: 'Dec 23',
     items: [

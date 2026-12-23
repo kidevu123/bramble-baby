@@ -213,18 +213,29 @@ export function doneOn<T extends DoneEntry>(entries: T[], day: string): Map<stri
   return out
 }
 
-/** How many ideas were done in each area over the last `days` days (today included), and in all. */
-export function areaTally(entries: DoneEntry[], now: Date, days = 7): Record<PlayArea, number> & { total: number } {
+export interface WeekIdea {
+  idea: PlayIdea
+  /** How often it was done in the window, and the latest time. */
+  times: number
+  last: Date
+}
+
+/** The ideas done in the last `days` days (today included), the latest first, each once with how often. */
+export function weekIdeas(entries: DoneEntry[], now: Date, days = 7): WeekIdea[] {
   const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).getTime()
-  const tally = { social: 0, language: 0, thinking: 0, movement: 0, total: 0 }
+  const found = new Map<string, WeekIdea>()
   for (const e of entries) {
     const idea = ideaById(ideaOf(e.tags) ?? '')
     const at = new Date(e.start).getTime()
     if (!idea || at < since || at > now.getTime() + 60_000) continue
-    tally[idea.area] += 1
-    tally.total += 1
+    const seen = found.get(idea.id)
+    if (!seen) found.set(idea.id, { idea, times: 1, last: new Date(at) })
+    else {
+      seen.times += 1
+      if (at > seen.last.getTime()) seen.last = new Date(at)
+    }
   }
-  return tally
+  return [...found.values()].sort((a, b) => b.last.getTime() - a.last.getTime())
 }
 
 // ---- tummy time (the AAP's page: how long, how often)
@@ -233,6 +244,8 @@ export function areaTally(entries: DoneEntry[], now: Date, days = 7): Record<Pla
 export const TUMMY_UNTIL_MONTHS = 6
 /** "Work up to 15 to 30 minutes each day by 7 weeks" (AAP). */
 export const TUMMY_FULL_FROM_DAYS = 49
+/** Those 15 to 30 minutes. */
+export const TUMMY_FULL_MINUTES = [15, 30] as const
 
 /** What the AAP's tummy time page says for the age, in a line. `days` is the age in days (corrected for a baby born early). */
 export function tummyGuide(days: number): string {

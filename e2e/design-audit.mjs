@@ -84,6 +84,9 @@ async function tour(base) {
       await page.getByRole('tab', { name: /^(Trends|Summary)$/ }).click() // Summary in a reference build before 2.1
       for (const c of ['Overview', 'Sleep', 'Feeding', 'Diapers', 'Pumping', 'Growth']) { await page.getByRole('button', { name: c, exact: true }).click(); await settle(500); await take(`reports ${c}`) }
     }
+    if (path === '/play') {
+      await page.getByTestId('play-today').first().click(); await settle(400); await take('sheet play idea'); await page.keyboard.press('Escape'); await settle(200)
+    }
     if (path === '/milk') {
       const open = async (n, loc) => { await loc.click(); await settle(400); await take(n); await page.keyboard.press('Escape'); await settle(200) }
       await open('sheet premade bottle', page.getByRole('button', { name: /^Premade bottle 1,/ }))

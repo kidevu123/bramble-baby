@@ -1,17 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Logo } from '../../components/icons'
+import { About } from '../../components/ui/About'
 import { Button } from '../../components/ui/Button'
 import { TextField } from '../../components/ui/Field'
 import { login } from '../../lib/api/auth'
 import { tokenStore } from '../../lib/api/client'
 import { qk } from '../../lib/api/keys'
-import './auth.css'
+import { AuthShell } from './AuthShell'
 
 export function LoginPage() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [shown, setShown] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
@@ -44,25 +45,37 @@ export function LoginPage() {
   }
 
   return (
-    <main className="auth-page">
-      <div className="auth-hero">
-        <Logo className="auth-logo" />
-        <h1>Bramble</h1>
-        <p className="muted">Your baby's day, in one shared space.</p>
+    <AuthShell title="Bramble" sub="Your baby's day, in one shared space." onSubmit={onSubmit}>
+      <TextField label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required />
+      <div className="auth-password">
+        <TextField
+          label="Password"
+          type={shown ? 'text' : 'password'}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          required
+        />
+        <button type="button" className="auth-show" onClick={() => setShown(!shown)}>
+          {shown ? 'Hide' : 'Show'}
+          <span className="sr-only"> password</span>
+        </button>
       </div>
-      <form className="auth-card card" onSubmit={onSubmit}>
-        <TextField label="Username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" required />
-        <TextField label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-        {error ? (
-          <p className="auth-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <Button type="submit" size="lg" block loading={busy}>
-          Sign in
-        </Button>
-        <p className="xs muted auth-foot">Uses your Baby Buddy account. Every caregiver signs in with their own login and sees the same data instantly.</p>
-      </form>
-    </main>
+      {error ? (
+        <p className="auth-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <Button type="submit" size="lg" block loading={busy}>
+        Sign in
+      </Button>
+      <About label="Forgot your password?">
+        <p>An admin in your family can set a new one: Settings › People, then your name. If nobody can get in, it is reset on the server.</p>
+        <p>Each person has their own login, the same one as in Baby Buddy.</p>
+      </About>
+    </AuthShell>
   )
 }

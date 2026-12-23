@@ -1,41 +1,79 @@
+/* The berry takes whatever height the form leaves it and is tucked behind the panel, so the page always fills
+   the phone and the form is at the bottom, where the thumb is. */
 .auth-page {
+  --auth-sky: #fde6cf; /* the icon's cream */
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: var(--space-6);
-  padding: var(--space-6) var(--space-4) calc(var(--safe-b) + var(--space-6));
-  max-width: 480px;
-  margin: 0 auto;
-  background:
-    radial-gradient(120% 60% at 50% -10%, var(--bg-deep) 0%, transparent 60%),
-    var(--bg);
+  background: linear-gradient(var(--bg), var(--auth-sky) 45%);
+}
+:root[data-theme='dark'] .auth-page {
+  --auth-sky: #2a2340;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .auth-page {
+    --auth-sky: #2a2340;
+  }
 }
 .auth-hero {
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
+  position: relative;
+  flex: 1 1 0;
+  min-height: 132px;
+  overflow: hidden;
 }
 .auth-logo {
-  width: 72px;
-  height: 72px;
-  margin-bottom: var(--space-2);
+  position: absolute;
+  left: 50%;
+  bottom: -32px; /* its lowest beads go behind the panel */
+  height: calc(100% - var(--safe-t) + 12px);
+  max-height: 420px;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
 }
-.auth-card {
-  padding: var(--space-5);
+.auth-panel {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) calc(var(--safe-b) + var(--space-3));
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  background: var(--surface);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: 0 -10px 30px rgba(29, 39, 54, 0.12);
+}
+.auth-head h1 {
+  font-size: 2.25rem;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.auth-head p {
+  margin-top: var(--space-1);
+}
+.auth-panel .text-input {
+  min-height: 54px;
+}
+.auth-password {
+  position: relative;
+}
+.auth-password .text-input {
+  padding-right: 76px;
+}
+.auth-show {
+  position: absolute;
+  right: 4px;
+  bottom: 5px;
+  min-width: 64px;
+  height: 44px;
+  font-weight: var(--w-label);
+  color: var(--green-text);
 }
 .auth-error {
-  color: var(--red);
+  color: var(--red-text);
   font-size: var(--text-sm);
   background: var(--red-soft);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   border-radius: var(--radius-sm);
-}
-.auth-foot {
-  text-align: center;
 }

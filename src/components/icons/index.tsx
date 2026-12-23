@@ -319,6 +319,12 @@ export const SkinIcon = (p: P) => (
     <path d="M14 3.5c1.5-1.5 4 0 3 2.5-1 2-3 3-3 3s-2-1-3-3c-1-2.5 1.5-4 3-2.5Z" />
   </svg>
 )
+export const ShuffleIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.7 0 2.9-1.1 3.9-2.6M13.600 9.600c1-1.5 2.2-2.6 3.9-2.6H21" />
+    <path d="m18 4 3 3-3 3M18 14l3 3-3 3" />
+  </svg>
+)
 export const PlayBlocksIcon = (p: P) => (
   <svg {...base(p)}>
     <rect x="4" y="12" width="7" height="7" rx="1" />

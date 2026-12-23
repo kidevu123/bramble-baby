@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areaTally, dayKey, doneOn, ideaById, ideaOf, ideaTag, nextStage, PLAY_AREAS, PLAY_SOURCES, PLAY_STAGES, stageFor, todaysIdeas, tummyGuide } from './play'
+import { dayKey, doneOn, ideaById, ideaOf, ideaTag, nextStage, PLAY_AREAS, PLAY_SOURCES, PLAY_STAGES, stageFor, todaysIdeas, tummyGuide, weekIdeas } from './play'
 
 describe('play ideas by age', () => {
   it('every stage has ideas in at least three areas, each with a title, a source and an id of its own', () => {
@@ -63,7 +63,7 @@ describe('play ideas by age', () => {
     }
   })
 
-  it('a done idea is a tagged entry: found for its day, counted by area over the week', () => {
+  it('a done idea is a tagged entry: found for its day, and once on the shelf with how often', () => {
     const stage = stageFor(3)
     const [a, b] = stage.ideas
     const now = new Date(2026, 10, 18, 15, 0)
@@ -81,9 +81,9 @@ describe('play ideas by age', () => {
     const today = doneOn(entries, dayKey(now))
     expect([...today.keys()]).toEqual([a.id])
     expect(today.get(a.id)?.id).toBe(2) // the latest of the day
-    const tally = areaTally(entries, now)
-    expect(tally.total).toBe(3)
-    expect(tally[a.area]).toBeGreaterThanOrEqual(2)
+    const week = weekIdeas(entries, now)
+    expect(week.map((w) => [w.idea.id, w.times])).toEqual([[a.id, 2], [b.id, 1]])
+    expect(week[0].last.getHours()).toBe(14)
   })
 
   it("tummy time is the AAP's figure for the age", () => {

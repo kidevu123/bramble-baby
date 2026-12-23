@@ -1,138 +1,323 @@
-/* Play: ideas by age. Each area has one colour, carried by a dot (text stays in the ordinary ink). */
+/* Play: ideas by age, told in drawings (PlayArt.tsx). The colour is the kind of play (tones.css, `play-*`). */
 .play-page {
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
-.play-page [data-area='social'] {
-  --play: var(--berry);
-}
-.play-page [data-area='language'] {
-  --play: var(--purple);
-}
-.play-page [data-area='thinking'] {
-  --play: var(--orange);
-}
-.play-page [data-area='movement'] {
-  --play: var(--teal);
-}
-.play-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--play, var(--line-strong));
+
+/* ---- the drawings: flat shapes in white, a softer white, one yellow, navy lines; the same on every colour */
+.play-art {
   flex: none;
+  overflow: visible;
 }
-.play-hero h2 {
-  margin: 2px 0 var(--space-1);
+.play-art .w {
+  fill: #fff;
 }
-.play-kicker {
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+.play-art .s {
+  fill: rgba(255, 255, 255, 0.5);
 }
-.play-idea {
+.play-art .y {
+  fill: #ffd94a;
+}
+.play-art .i {
+  fill: #1d2736;
+}
+.play-art .dim {
+  opacity: 0.55;
+}
+.play-art .k,
+.play-art .l,
+.play-art .ring {
+  fill: none;
+  stroke: #1d2736;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.play-art .l,
+.play-art .ring {
+  stroke: #fff;
+  stroke-width: 3;
+}
+.play-art .ring {
+  stroke: #ffd94a;
+  stroke-width: 4;
+}
+.play-art .l.thick {
+  stroke-width: 5;
+}
+.play-art .k.thick {
+  stroke-width: 3.4;
+}
+.play-art .dash {
+  stroke-dasharray: 1 5;
+}
+
+/* ---- today: three tiles, like Home's */
+.play-today {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 10px;
 }
-.card.play-idea {
-  background: color-mix(in srgb, var(--play) 13%, var(--surface));
-  box-shadow: none;
-}
-.card.play-idea .play-title {
-  font-size: 1.375rem;
-  letter-spacing: -0.02em;
-}
-.card.play-idea .play-area {
-  color: var(--text-strong);
-}
-.play-area {
+.play-head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: var(--w-label);
-  color: var(--text-muted);
-}
-.play-title {
-  margin: 0;
-}
-.play-text {
-  margin: 0;
-  color: var(--text-strong);
-}
-.play-why {
-  margin: 0;
-}
-.play-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
-  min-height: 44px;
-  margin-top: var(--space-1);
+  margin-bottom: var(--space-1);
 }
-.play-foot .btn {
-  margin-left: auto;
+.play-head h2 {
+  margin: 0;
 }
-.play-done {
+.play-others {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-weight: var(--w-label);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
   color: var(--text-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--w-label);
+  white-space: nowrap;
 }
-.play-check {
+.play-others svg {
   width: 20px;
   height: 20px;
-  color: var(--accent-ink);
 }
-.play-others {
-  align-self: center;
-  min-height: 44px;
-}
-.play-tummy {
+.play-tile {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   width: 100%;
+  min-height: 132px;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+  border-radius: 24px;
+  background: var(--tile);
+  color: var(--tile-text);
   text-align: left;
-  color: var(--text-strong);
+  transition: transform var(--duration-normal) var(--ease-out), filter var(--duration-fast);
 }
-.play-tummy-line,
-.play-tummy-guide {
-  display: block;
+.play-tile:active,
+.play-card:active,
+.play-tummy:active,
+.play-sticker:active {
+  transform: scale(0.97);
+  filter: brightness(0.95);
 }
-.play-tally {
+.play-tile .play-art {
+  width: 104px;
+  height: 104px;
+}
+.play-tile-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26), 0 0 1px rgba(0, 0, 0, 0.18);
+}
+.play-area {
+  font-size: 0.9375rem;
+  font-weight: var(--w-label);
+}
+.play-title {
+  font-size: 1.5rem;
+  font-weight: var(--w-head);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.play-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--space-1);
+  padding: 4px 12px 4px 8px;
+  border-radius: var(--radius-pill);
+  background: #fff;
+  color: #1d2736;
+  font-size: var(--text-sm);
+  font-weight: var(--w-label);
+  text-shadow: none;
+}
+.play-done svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---- tummy time: the activity tile's lime, with the day's minutes against the AAP's range */
+.play-tummy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-4) var(--space-5);
+  border-radius: 24px;
+  background: var(--tile);
+  color: var(--tile-text);
+  text-align: left;
+  transition: transform var(--duration-normal) var(--ease-out), filter var(--duration-fast);
+}
+.play-tummy-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.play-tummy-line .strong {
+  font-size: 1.375rem;
+  font-weight: var(--w-head);
+  letter-spacing: -0.02em;
+  color: inherit;
+}
+.play-tummy-n {
+  font-weight: var(--w-label);
+}
+.play-tummy-bar {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.45);
+  overflow: hidden;
+}
+.play-tummy-band {
+  position: absolute;
+  inset: 0 0 0 50%;
+  background: rgba(255, 255, 255, 0.55);
+}
+.play-tummy-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 7px;
+  background: var(--tile-status);
+}
+
+/* ---- the week: what was done, as stickers */
+.play-week-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.play-week-head h3 {
+  margin: 0;
+}
+.play-shelf {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  gap: var(--space-4) var(--space-2);
 }
-.play-tally-cell {
+.play-sticker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: transform var(--duration-normal) var(--ease-out);
+}
+.play-sticker-art {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--tile);
+}
+.play-sticker .play-art {
+  width: 40px;
+  height: 40px;
+}
+.play-times {
+  position: absolute;
+  right: -6px;
+  top: -4px;
+  min-width: 26px;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--text-strong);
+  color: var(--surface);
+  font-size: var(--text-xs);
+  font-weight: var(--w-head);
+}
+
+/* ---- every idea for the age: a picture shelf, two across */
+.play-all-title {
+  margin: 0;
+}
+.play-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.play-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  text-align: left;
+  transition: transform var(--duration-normal) var(--ease-out), filter var(--duration-fast);
+}
+.play-card-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 104px;
+  background: var(--tile);
+}
+.play-card .play-art {
+  width: 72px;
+  height: 72px;
+}
+.play-card-done {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  color: #1d2736;
+}
+.play-card-done svg {
+  width: 18px;
+  height: 18px;
+}
+.play-card-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--space-3) var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  min-width: 0;
+  padding: var(--space-3);
 }
-.play-tally-cell .xs {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.play-card-area {
+  font-size: var(--text-sm);
+  font-weight: var(--w-label);
+  color: var(--accent-ink);
 }
-.play-tally-n {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--text-xl);
+.play-card-title {
   font-weight: var(--w-head);
   color: var(--text-strong);
-  line-height: 1.1;
+  line-height: 1.25;
 }
-.play-all-title {
-  margin: var(--space-2) 0 0;
+/* An odd one out at the end takes the whole row, picture beside words. */
+.play-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  flex-direction: row;
 }
+.play-card:last-child:nth-child(odd) .play-card-art {
+  flex: 0 0 calc(50% - 5px);
+}
+.play-card:last-child:nth-child(odd) .play-card-text {
+  justify-content: center;
+  padding: var(--space-3) var(--space-4);
+}
+
+/* ---- the next age, folded */
 .play-group {
   overflow: hidden;
 }
@@ -151,18 +336,6 @@
 .play-group-about {
   display: block;
 }
-.play-group-body {
-  display: flex;
-  flex-direction: column;
-  padding: 0 var(--space-4) var(--space-2);
-}
-.play-idea.compact {
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
-}
-.play-idea.compact .play-title {
-  font-size: var(--text-base);
-}
 .play-next-list {
   margin: 0;
   padding: 0 var(--space-4) var(--space-4) calc(var(--space-4) + 18px);
@@ -177,9 +350,84 @@
   flex-direction: column;
   gap: var(--space-1);
 }
-/* A narrow phone: two by two, so the four names are whole. */
+
+/* ---- one idea, opened: its tile, larger, then the words */
+/* The drawing runs up into the header: no paper corners between them. */
+.sheet.toned > .sheet-body:has(> .idea-hero) {
+  border-radius: 0;
+}
+.idea-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-4)) 0;
+  padding: var(--space-3) var(--space-5) var(--space-6);
+  border-radius: 0 0 28px 28px;
+  background: var(--tile);
+  color: var(--tile-text);
+}
+.idea-hero .play-art {
+  width: 168px;
+  height: 168px;
+}
+.idea-title {
+  margin: 0;
+  color: inherit;
+  font-size: 1.75rem;
+  font-weight: var(--w-head);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26), 0 0 1px rgba(0, 0, 0, 0.18);
+}
+.idea-text {
+  margin: 0;
+  font-size: 1.1875rem;
+  line-height: 1.5;
+  color: var(--text-strong);
+}
+.idea-why,
+.idea-src {
+  margin: 0;
+}
+.idea-src {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.idea-src a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.idea-done {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.idea-done-at {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--w-label);
+  color: var(--text-strong);
+}
+.idea-done-at svg {
+  width: 22px;
+  height: 22px;
+  color: var(--accent-ink);
+}
 @media (max-width: 359px) {
-  .play-tally {
-    grid-template-columns: repeat(2, 1fr);
+  .play-tile {
+    padding-left: var(--space-4);
+  }
+  .play-tile .play-art {
+    width: 84px;
+    height: 84px;
+  }
+  .play-title {
+    font-size: 1.375rem;
   }
 }

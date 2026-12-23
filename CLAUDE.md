@@ -80,7 +80,8 @@ installing and deploying; `README.md` is the public front page (screenshots from
   An idea is added, reworded or moved to another age only against CDC's page for that age, never from memory, an app or another site; care
   advice (feeding, sleep, safety, behaviour, screens, comforting) is not play and stays out. The weeks before CDC's first list are written
   from named NHS and AAP pages in Bramble's own sentences (`FIRST_WEEKS` in `src/lib/play.ts`): NHS wording is never copied (its terms forbid
-  attributing adapted text to it). An idea's `id` is what a done idea is tagged with (`idea:<id>`): never changed, never reused. The Play
+  attributing adapted text to it). An idea's `id` is what a done idea is tagged with (`idea:<id>`): never changed, never reused, and it has a drawing in
+  `src/features/play/art.ts` (`PlayArt.tsx`: our own, in that one style). An idea's words are read in its sheet before it can be marked done. The Play
   tab counts what was done and never scores the child or the parents, and makes no promise about development.
 - **Milestone checklists are CDC's own lists (`src/lib/milestones.ts`)**: an item is added, moved to another age or reworded only against CDC's
   "Learn the Signs. Act Early." checklists, never from memory or another site, and its `text` is the title a logged milestone carries (a

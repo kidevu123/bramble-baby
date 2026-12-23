@@ -73,7 +73,7 @@ It was built for one family's newborn and is used by them every day; everything 
 - A **Play** tab with things to do together at the baby's age: three for today, a different kind each (social,
   language, thinking, movement), and every idea for the age underneath. From 2 months they are CDC's own tips for the
   age, word for word; the first weeks are from the NHS and the AAP.
-- **Did it** logs the idea as a Play activity, so it is on the timeline and counted in the week. Nothing is scored.
+- **Did it** logs the idea as a Play activity, so it is on the timeline and on the week's shelf. Nothing is scored.
 - **Tummy time today** against what the AAP suggests for the age, for the first six months.
 
 ### Why play comes first
