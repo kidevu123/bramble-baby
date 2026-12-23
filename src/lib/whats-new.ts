@@ -14,6 +14,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.82.4',
+    date: 'Dec 23',
+    items: [
+      'Enfamil NeuroPro Gentlease is one of the formulas in Settings › Calories & fortifying. Its recipes come in level spoons and in grams, from the figures its maker publishes (about 2.3 g a level teaspoon).',
+      'At 24 kcal/oz, 120 mL of breast milk takes 1⅝ teaspoons, or 3.6 g on a scale; one level scoop from the can is right for about 290 mL. The scale is the exact way.',
+    ],
+  },
+  {
     version: '1.82.3',
     date: 'Dec 16',
     items: [

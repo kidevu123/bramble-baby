@@ -228,6 +228,76 @@ describe("Enfamil A.R., from Mead Johnson's own sheets", () => {
   })
 })
 
+describe("Enfamil NeuroPro Gentlease, from Mead Johnson's own sheets", () => {
+  const ge = POWDERS.find((p) => p.id === 'enfamil-gentlease')!
+  const at = (kcalPerOz: number): FortifySettings => ({ kcalPerOz, with: 'powder', powder: 'enfamil-gentlease' })
+
+  it("carries the maker's stated figures: 5.1 Cal and 0.77 mL a gram, 2.3 g a level teaspoon, 6.9 g a tablespoon, a scoop of 8.74 g and 45 Cal", () => {
+    expect(ge.kcalPerG).toBe(5.1)
+    expect(ge.mlPerG).toBe(0.77)
+    expect(ge.gPerTbsp).toBe(6.9)
+    expect(ge.gPerTbsp! / 3).toBeCloseTo(2.3, 6)
+    expect(Math.round(ge.gPerScoop * ge.kcalPerG)).toBe(45)
+    expect(ge.maxKcalPerOz).toBeUndefined()
+  })
+
+  // Table 476, "Dilutions Per 1 Scoop": mL of water to one scoop, and the yield.
+  it.each([
+    [20, 59, 66],
+    [22, 53, 60],
+    [24, 48, 55],
+    [26, 44, 51],
+    [27, 42, 49],
+    [28, 40, 47],
+    [30, 37, 44],
+  ])("reproduces the maker's scoop table: %i kcal/fl oz from 1 scoop in %i mL of water, yielding %i mL", (kcal, water, total) => {
+    const mixed = mixWithPowder(water, ge.gPerScoop, ge, 0)
+    expect(Math.abs(mixed.ml - total)).toBeLessThan(0.6)
+    expect(Math.abs(mixed.kcalPerOz - kcal)).toBeLessThan(0.3)
+  })
+
+  // Table 477, "Yields about 1 Quart": grams of powder and fluid ounces of water.
+  it.each([
+    [20, 125, 28.5],
+    [22, 138, 28.5],
+    [24, 151, 28],
+    [26, 163, 28],
+    [27, 169, 27.5],
+    [28, 176, 27.5],
+    [30, 188, 27],
+  ])("reproduces the maker's quart table: %i kcal/fl oz from %i g in %f fl oz of water", (kcal, grams, waterOz) => {
+    const mixed = mixWithPowder(oz(waterOz), grams, ge, 0)
+    // The table's water is rounded to the half ounce, so its rows are within about 1 % of their strength.
+    expect(Math.abs(mixed.kcalPerOz - kcal)).toBeLessThan(0.3)
+    expect(Math.abs(mixed.ml - oz(32))).toBeLessThan(oz(32) * 0.015)
+  })
+
+  it("agrees with the table's household measures: 125 g is 1 cup + 2 Tbsp at 111 g a cup", () => {
+    expect(Math.abs(111 + 2 * ge.gPerTbsp! - 125)).toBeLessThan(0.5)
+    expect(Math.abs((111 * 4) / 3 + ge.gPerTbsp! / 3 - 151)).toBeLessThan(1)
+  })
+
+  // Worked by hand from the maker's 5.1 Cal and 0.77 mL a gram, breast milk at 20: grams = milk × (t − b) / (5.1 − t × 0.77).
+  it('writes the recipes for breast milk in spoons and grams', () => {
+    expect(recipeText(recipeFor(60, at(22)))).toBe('⅜ teaspoon of Enfamil NeuroPro Gentlease, or 0.9 g on a scale')
+    expect(recipeText(recipeFor(120, at(22)))).toBe('¾ teaspoon of Enfamil NeuroPro Gentlease, or 1.8 g on a scale')
+    expect(recipeText(recipeFor(60, at(24)))).toBe('¾ teaspoon of Enfamil NeuroPro Gentlease, or 1.8 g on a scale')
+    expect(recipeText(recipeFor(120, at(24)))).toBe('1⅝ teaspoons of Enfamil NeuroPro Gentlease, or 3.6 g on a scale')
+    expect(recipeText(recipeFor(300, at(24)))).toBe('1 tablespoon + 1 teaspoon of Enfamil NeuroPro Gentlease (1 scoop), or 9.1 g on a scale')
+    expect(recipeText(recipeFor(360, at(24)))).toBe('1 tablespoon + 1¾ teaspoons of Enfamil NeuroPro Gentlease, or 10.9 g on a scale')
+    expect(powderGrams(100, 24, ge)).toBeCloseTo(3.02, 2)
+    expect(powderGrams(100, 22, ge)).toBeCloseTo(1.49, 2)
+  })
+
+  it('a rounded spoon stays within a quarter of a kcal/oz from 60 mL up, at 22 and at 24', () => {
+    for (const k of [22, 24]) for (let ml = 60; ml <= 600; ml += 10) expect(Math.abs(recipeFor(ml, at(k)).kcalPerOz - k)).toBeLessThan(0.25)
+  })
+
+  it('has no limit of its own: the maker tabulates it to 30', () => {
+    expect(powderLimit(at(30))).toBeNull()
+  })
+})
+
 describe('fortifying with liquid concentrate', () => {
   it('is one part concentrate to four of milk for 24 kcal/oz, and to nine for 22', () => {
     expect(concentrateMl(80, 24)).toBeCloseTo(20, 5)

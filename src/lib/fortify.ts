@@ -83,6 +83,17 @@ export const POWDERS: Powder[] = [
   // - "Enfamil A.R. Powder should not be prepared to caloric concentrations higher than 24 Cal/fl oz because of
   //   increased viscosity." and "shake for about 5 seconds. Let the bottle sit 5 minutes, then shake again."
   { id: 'enfamil-ar', name: 'Enfamil A.R.', kcalPerG: 5.0, gPerScoop: 9, gPerTbsp: 6.06, mlPerG: 0.76, maxKcalPerOz: 24, mixNote: 'Shake well, let it sit 5 minutes, then shake again (Enfamil’s instruction for A.R.).', spoonNote: 'Enfamil gives A.R.’s spoon measures as approximate (about 2 g a level teaspoon, lighter than standard formula) and says to weigh the powder when it has to be exact.' },
+  // Enfamil NeuroPro Gentlease, from Mead Johnson's own sheets, read 2026-12-23: the product page for healthcare
+  // professionals (hcp.meadjohnson.com/products/enfamil-neuropro-gentlease: "1 unpacked level scoop 8.74 g", 510 Cal per
+  // 100 g of powder) and its two dilution tables, which state the figures outright:
+  // - Table 476 ("Dilutions Per 1 Scoop") and Table 477 ("Yields about 1 Quart"), both rev 9/21: "One gram has 5.1
+  //   Calories and displaces 0.77 mL fluid", "one unpacked leveled Tablespoon has about 6.9 grams; one unpacked leveled
+  //   teaspoon has about 2.3 grams", "One scoop (8.7g) has 45 Calories". 1 scoop + 59 mL of water yields 66 mL at 20,
+  //   + 48 mL yields 55 mL at 24; 151 g + 28 fl oz of water is a quart at 24.
+  // - Their tables run to 30 Cal/fl oz and name no upper limit (unlike A.R.), so none is set here.
+  // - "Weighing powder product provides the most accurate final preparation. Approximate household measurements are
+  //   provided as a convenience when a precise dilution is not required."
+  { id: 'enfamil-gentlease', name: 'Enfamil NeuroPro Gentlease', kcalPerG: 5.1, gPerScoop: 8.74, gPerTbsp: 6.9, mlPerG: 0.77, spoonNote: 'Enfamil gives Gentlease’s spoon measures as approximate (about 2.3 g a level teaspoon) and says weighing the powder is the most accurate.' },
 ]
 
 export type FortifyWith = 'powder' | 'concentrate'
