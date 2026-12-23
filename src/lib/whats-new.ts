@@ -14,6 +14,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.1.1',
+    date: 'Dec 23',
+    items: [
+      'Three settings moved from the Child tab to Settings, under {name}: Weight gain goal, Day and night, and Nap window. What you had set is unchanged.',
+      'The Child tab is now about {name}: the age, growth, what to expect and the nap window itself.',
+    ],
+  },
+  {
     version: '2.1.0',
     date: 'Dec 23',
     items: [

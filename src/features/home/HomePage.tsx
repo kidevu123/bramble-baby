@@ -32,7 +32,7 @@ import { useNapSchedule } from '../notifications/useNapSchedule'
 import { ActiveTimers } from '../timer/ActiveTimers'
 import { CustomizeSheet } from './CustomizeSheet'
 import { InboxSheet } from './InboxSheet'
-import { ScheduleCreatorSheet } from '../child/ChildSettingsSheets'
+import { ScheduleCreatorSheet } from '../child/ScheduleCreatorSheet'
 import { HomeTiles, type TileInfo } from './HomeTiles'
 import { QuickType } from './QuickType'
 import { NapBand } from './NapBand'
@@ -150,8 +150,8 @@ export function HomePage() {
     <>
       <TopBar onInbox={() => setInbox(true)} inboxCount={inboxCount} />
       <main className="page home-page">
-        {/* Home leads with logging, not with the next nap, unless the household turned the nap window on (Child ›
-            Nap window settings). Without it the band shows only what is not a prediction: the weeks of pregnancy, and
+        {/* Home leads with logging, not with the next nap, unless the household turned the nap window on (Settings ›
+            Nap window). Without it the band shows only what is not a prediction: the weeks of pregnancy, and
             where a baby in the NICU or before the due date stands. */}
         {expecting || (ageBasisOf && ageHold(ageBasisOf, now)) || settings.napWindow.onHome ? (
           <NapBand child={child} sleeps={events.sleep} now={now} wakeWindowAdjustMinutes={settings.napWindow.wakeWindowAdjustMinutes} asleepSince={asleepSince} onSchedule={() => setSchedule(true)} />

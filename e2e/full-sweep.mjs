@@ -549,7 +549,7 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     ok('Delete from the history row removes the entry', (await page.locator('.growth-row').count()) === 0)
     await shot('child-full', { fullPage: true })
 
-    await page.getByRole('button', { name: /Nap window settings/ }).click(); await settle(); await shot('child-nap-window-settings'); await sheet().getByRole('button', { name: 'Done' }).click(); await settle()
+    ok('the Child tab holds no settings: the goal, day and night and the nap window are in Settings', (await page.getByText(/Weight gain goal|Day and night|Nap window settings/).count()) === 0)
     await page.getByRole('button', { name: /Schedule Creator/ }).click(); await settle(); await shot('child-schedule-creator'); await sheet().getByRole('button', { name: 'Done' }).click(); await settle()
     await page.getByRole('button', { name: 'Edit profile' }).click(); await settle(); await shot('child-edit-profile'); await closeSheet()
     await page.getByRole('button', { name: /Add another child/ }).click(); await settle(); await shot('child-add-child')
@@ -585,7 +585,7 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     const version = await page.getByTestId('version').innerText()
     ok('the version footer shows app, build and server versions', /App \d+\.\d+\.\d+ · build \w+ \(\d{4}-\d{2}-\d{2}\) · server \d+\.\d+\.\d+/.test(version), version)
     const groups = await page.locator('main .settings-group').evaluateAll((els) => els.map((g) => `${g.getAttribute('aria-label')}: ${[...g.querySelectorAll('.settings-row-title')].map((t) => t.textContent).join(', ')}`))
-    ok('Settings is sorted by subject, reminders and units first', groups.length === 4 && groups[0] === 'Reminders and units: Notifications, Units' && groups[1] === 'Milk: Milk labels & printer, Pumps, Calories & fortifying' && groups[2] === `${child.first_name}: Weighing, Born early, Sleep plan` && groups[3].startsWith('Household: People, Integrations, Export CSV'), groups)
+    ok('Settings is sorted by subject, reminders and units first', groups.length === 4 && groups[0] === 'Reminders and units: Notifications, Units' && groups[1] === 'Milk: Milk labels & printer, Pumps, Calories & fortifying' && groups[2] === `${child.first_name}: Weight gain goal, Weighing, Day and night, Nap window, Sleep plan, Born early` && groups[3].startsWith('Household: People, Integrations, Export CSV'), groups)
     ok('Settings shows Back', (await page.getByRole('button', { name: 'Back' }).count()) === 1)
 
     await page.getByRole('button', { name: /^Units/ }).click(); await settle()

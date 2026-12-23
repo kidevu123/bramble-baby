@@ -55,7 +55,7 @@ staff login), nothing on the server:
   and a container left in UTC writes every clock 4–5 hours off for a family in the US.
 - **Settings › Integrations › Hatch scale**: that family's own Hatch sign-in, kept on
   their server (`data/hatch.json`, mode 0600), never on GitHub or in this repo.
-- **Settings › Pumps**: their own pumps (a new household starts with none), **Units**, and the Child tab.
+- **Settings › Pumps**: their own pumps (a new household starts with none), **Units**, and the rows under the child's name.
 
 `BRAMBLE_PRINTER` and `BRAMBLE_VAPID_SUB` in `/opt/bramble-server/data/env` still work and are the fallback: what is
 set in the app wins, and clearing it there goes back to them.

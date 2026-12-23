@@ -63,7 +63,7 @@ for (const ago of [0, 1, 2, 3, 4, 5, 6]) {
   await post('/api/sleep/', { start: daysAgo(ago, 1).toISOString(), end: daysAgo(ago, 4).toISOString(), nap: false, notes: '', tags: [] })
   await post('/api/pumping/', { start: daysAgo(ago, 8).toISOString(), end: daysAgo(ago, 8, 20).toISOString(), amount: 90, notes: '', tags: [] })
 }
-// the pediatrician's goal (Child tab): the report draws it and judges the gain against it
+// the pediatrician's goal (Settings › Weight gain goal): the report draws it and judges the gain against it
 await page.request.put(BASE + '/bramble/settings/' + child.id, { headers, data: { weightGoalGPerDay: 20 } })
 await post('/api/weight/', { weight: 4.6, date: ymd(daysAgo(28)), notes: '9:00 AM' }) // the last visit's weighing
 await post('/api/weight/', { weight: 5.0, date: ymd(daysAgo(8)), notes: '9:00 AM' })

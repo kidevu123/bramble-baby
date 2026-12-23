@@ -46,7 +46,7 @@ export function ReportSettingsSheet({ open, child, onClose }: { open: boolean; c
       <section className="stack">
         <h3>A day starts at</h3>
         <Segmented label="Day view start" options={[{ value: 'day', label: clock12(settings.dayStart) }, { value: 'midnight', label: 'Midnight' }]} value={settings.reportDayStart} onChange={(v) => update({ reportDayStart: v })} />
-        <p className="small muted">{clock12(settings.dayStart)} is the day start set on the Child tab.</p>
+        <p className="small muted">{clock12(settings.dayStart)} is the day start from Settings › Day and night.</p>
       </section>
       <ul className="customize-list">
         {REPORT_CATEGORIES.map((c) => (

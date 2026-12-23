@@ -94,7 +94,7 @@ async function tour(base) {
       await open('sheet add milk', page.getByRole('button', { name: 'Add milk you already have' }))
     }
     if (path === '/settings') {
-      for (const row of ['Notifications', 'Milk labels & printer', 'Pumps', 'Calories & fortifying', 'Weighing', 'Born early', 'Integrations', 'People', 'Units']) {
+      for (const row of ['Notifications', 'Milk labels & printer', 'Pumps', 'Calories & fortifying', 'Weight gain goal', 'Weighing', 'Day and night', 'Nap window', 'Born early', 'Integrations', 'People', 'Units']) {
         await page.locator('main .settings-row', { hasText: row }).first().click()
         await settle(400)
         await take(`settings ${row}`)

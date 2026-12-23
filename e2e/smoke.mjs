@@ -118,11 +118,13 @@ await page.getByRole('button', { name: 'Miniplans' }).click(); await settle(); a
 
 // Child
 await page.getByRole('link', { name: 'Child' }).click(); await settle(1000); await page.getByRole('radio', { name: 'Boy' }).click(); await settle(600); await shot('27-child')
-await page.getByRole('button', { name: /Nap window settings/ }).click(); await settle(); await shot('28-nap-window-settings'); await inDialog().getByRole('button', { name: 'Done' }).click(); await settle()
 await page.getByRole('button', { name: /Schedule Creator/ }).click(); await settle(); await shot('29-schedule'); await inDialog().getByRole('button', { name: 'Done' }).click(); await settle()
 
 // Settings + dark
 await page.goto(BASE + '/settings'); await settle(1000); await shot('30-settings')
+for (const [row, file] of [['Weight gain goal', '28a-weight-goal'], ['Day and night', '28b-day-night'], ['Nap window', '28c-nap-window-settings']]) {
+  await page.getByRole('button', { name: new RegExp(`^${row}`) }).click(); await settle(); await shot(file); await inDialog().getByRole('button', { name: 'Close' }).click(); await settle()
+}
 // Appearance is one round header button: Auto -> Light -> Dark -> Auto.
 await page.getByRole('button', { name: /^Appearance: Auto/ }).click(); await settle(300)
 await page.getByRole('button', { name: /^Appearance: Light/ }).click(); await settle()

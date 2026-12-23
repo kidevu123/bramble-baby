@@ -39,7 +39,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
   from the top bar or a row (Settings, Insights, timers, Contractions; the guide and the nap window from the Child tab) show Back, which pops
   history (`useGoBack`: `navigate(-1)`, Home when there is no history). Sheets open in place, never by
   navigating to another page.
-- **Play first; the nap window is a household's choice, off by default** (`settings.napWindow.onHome`, Child › Nap window settings). Off,
+- **Play first; the nap window is a household's choice, off by default** (`settings.napWindow.onHome`, Settings › Nap window). Off,
   Home starts with the tiles and no nap alert is planned; on, the band leads Home and its alerts follow their switch. The nap window page
   is on the Child tab either way, and Home's band still shows what is not a prediction (the weeks of pregnancy; where a baby in the NICU or
   before the due date stands). Why: sleep is not unimportant, but the app leaned on it everywhere (a tab, the top of Home, two pushes); a

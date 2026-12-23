@@ -726,7 +726,7 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
           ) : null}
           {gainNow.goal !== null && !gainNow.goalStart ? (
             <p className="small goal-start-missing" data-testid="goal-start-missing">
-              Every weighing is held to the {gainNow.goal} g/day goal. Set the day the doctor gave it on the Child tab and the days before it are left alone.
+              Every weighing is held to the {gainNow.goal} g/day goal. Set the day the doctor gave it (Settings › Weight gain goal) and the days before it are left alone.
             </p>
           ) : null}
         </div>
@@ -762,12 +762,12 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
         {gainNow ? (
           <p>
             {gainNow.goal === null
-              ? 'The pediatrician gave a grams-a-day goal? Enter it on the Child tab and every check is held to it.'
+              ? 'The pediatrician gave a grams-a-day goal? Enter it in Settings › Weight gain goal and every check is held to it.'
               : gainNow.sinceGoal
-                ? `Goal set on the Child tab: ${gainNow.goal} g/day from ${format(gainNow.sinceGoal.start, 'MMM d')}. The rate in the line under the tiles runs through every weighing since then, so one heavy or light weighing moves it less.`
+                ? `Goal from Settings: ${gainNow.goal} g/day from ${format(gainNow.sinceGoal.start, 'MMM d')}. The rate in the line under the tiles runs through every weighing since then, so one heavy or light weighing moves it less.`
                 : gainNow.goalStart
-                  ? `Goal set on the Child tab: ${gainNow.goal} g/day from ${format(gainNow.goalStart, 'MMM d')}.`
-                  : `Goal set on the Child tab: ${gainNow.goal} g/day, with no start day yet.`}
+                  ? `Goal from Settings: ${gainNow.goal} g/day from ${format(gainNow.goalStart, 'MMM d')}.`
+                  : `Goal from Settings: ${gainNow.goal} g/day, with no start day yet.`}
           </p>
         ) : null}
       </About>

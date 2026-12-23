@@ -10,7 +10,7 @@ import { CalendarClockIcon, CheckIcon, ChevronRightIcon, MilestoneIcon, MoonIcon
 import { describeDueDate, isExpecting } from '../../lib/child'
 import { ageBasis, beforeDue, correctedAgeText, holdLine } from '../../lib/preterm'
 import { GUIDE, guideIndexFor } from '../../lib/guide'
-import { DayNightCard, ScheduleCreatorSheet, NapSettingsSheet, WeightGoalCard } from './ChildSettingsSheets'
+import { ScheduleCreatorSheet } from './ScheduleCreatorSheet'
 import { buildGrowthItems, GROWTH_LABEL, growthKindOf, type TimelineItem } from '../../lib/events'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import { growthPercentileLabel } from '../../lib/reports'
@@ -37,9 +37,8 @@ export function ChildPage() {
   const [request, setRequest] = useState<LogRequest | null>(null)
   const [historyKind, setHistoryKind] = useState<GrowthKind>('weight')
   const [showAllHistory, setShowAllHistory] = useState(false)
-  // Nap window settings and the Schedule Creator live here; Home and the nap window page open the same
-  // Schedule Creator sheet in place rather than sending the user to this tab.
-  const [sheet, setSheet] = useState<'nap' | 'schedule' | null>(null)
+  // Home and the nap window page open the same Schedule Creator sheet in place rather than sending the user here.
+  const [scheduling, setScheduling] = useState(false)
   const { settings, update: updateSettings } = useChildSettings(child?.id ?? null)
   if (!child) return null
   const expecting = isExpecting(child)
@@ -180,7 +179,6 @@ export function ChildPage() {
           </div>
         </section>
 
-        <WeightGoalCard child={child} />
         <div className="card profile-links">
           {/* The one way in to the nap window page (Home's band was it until Home stopped leading with the next nap). */}
           {expecting ? null : (
@@ -192,14 +190,7 @@ export function ChildPage() {
               <ChevronRightIcon className="chev" />
             </Link>
           )}
-          <button type="button" className="profile-link" onClick={() => setSheet('nap')}>
-            <span className="icon-circle tone-sleep">
-              <MoonIcon />
-            </span>
-            <span className="grow profile-link-title">Nap window settings</span>
-            <ChevronRightIcon className="chev" />
-          </button>
-          <button type="button" className="profile-link" onClick={() => setSheet('schedule')}>
+          <button type="button" className="profile-link" onClick={() => setScheduling(true)}>
             <span className="icon-circle tone-feeding">
               <CalendarClockIcon />
             </span>
@@ -207,8 +198,6 @@ export function ChildPage() {
             <ChevronRightIcon className="chev" />
           </button>
         </div>
-
-        <DayNightCard child={child} />
 
         <section className="stack">
           {children.length > 1 ? <p className="section-title">Children</p> : null}
@@ -241,8 +230,7 @@ export function ChildPage() {
 
       </main>
 
-      <NapSettingsSheet open={sheet === 'nap'} child={child} onClose={() => setSheet(null)} />
-      <ScheduleCreatorSheet open={sheet === 'schedule'} child={child} onClose={() => setSheet(null)} />
+      <ScheduleCreatorSheet open={scheduling} child={child} onClose={() => setScheduling(false)} />
       <ChildEditor key={editing === null ? 'closed' : editing === 'new' ? 'new' : `child-${editing.id}`} target={editing} onClose={() => setEditing(null)} />
       <LogSheet request={request} child={child} onClose={() => setRequest(null)} />
     </>

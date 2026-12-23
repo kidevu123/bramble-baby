@@ -1,6 +1,6 @@
 /**
  * Weight gain in grams a day: History › Trends › Growth shows the gain since the last weighing and over the
- * last week in grams with the ounce beside it, measured against the pediatrician's goal from the Child tab;
+ * last week in grams with the ounce beside it, measured against the pediatrician's goal from Settings;
  * History › Day shows the weight as it stood on the day being looked at. Exits non-zero when a step fails.
  *   node e2e/weight-gain.mjs <out-dir> <base-url> [light|dark]
  * Start from a fresh mock stack (the script creates the child and seeds three weights).
@@ -79,41 +79,63 @@ check('the checks are counted: the week before missed the low end of typical, ye
 // The explanations sit in the card's folded "About this chart"; read them as text without opening it.
 const aboutText = (await page.getByTestId('growth-about').textContent()).replace(/\s+/g, ' ')
 check('… and says one miss is noise and three in a row a pattern (in the fold)', /One weighing can swing ±30 g with feeds, diapers and the time of day, so a single miss is mostly noise; three in a row is worth raising\./.test(aboutText), aboutText)
-check('without a goal the rate is judged against the typical band for the age', /\+20 g\/day \(0\.7 oz\) over the last 8 days, below the typical 21–29 g\/day for this age\./.test(t) && /Enter it on the Child tab/.test(aboutText), t)
+check('without a goal the rate is judged against the typical band for the age', /\+20 g\/day \(0\.7 oz\) over the last 8 days, below the typical 21–29 g\/day for this age\./.test(t) && /Enter it in Settings › Weight gain goal/.test(aboutText), t)
 check('each check has a dashed step at the low end of typical, named in the key', (await page.locator('.line-chart .lc-target').count()) === 2 && /Typical 21 g\/day from each check/.test(await page.getByTestId('chart-key').innerText()) && /21 g a day, the low end of typical for this age/.test(aboutText), aboutText)
 await gain.scrollIntoViewIfNeeded()
 await shot('growth-gain-typical')
 
-// ---- Child tab: the doctor's goal; History then measures against it
-await page.goto(BASE + '/child')
-await settle(1000)
-const goal = page.getByTestId('weight-goal')
-check('the Child tab has the weight gain goal card', (await goal.count()) === 1 && /grams a day/.test(await goal.innerText()))
-// Typed key by key like a phone keyboard: one save when the field is done, not one per digit ("2" then "20").
+// ---- Settings › Weight gain goal: the doctor's goal; History then measures against it
+const openRow = async (name) => {
+  await page.goto(BASE + '/settings')
+  await settle(1000)
+  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+  await settle(600)
+}
+const dialog = page.locator('dialog[open]')
+await openRow('Weight gain goal')
+check('Settings has the weight gain goal, with Save off until something is typed', /grams a day/i.test(await dialog.innerText()) && (await dialog.getByRole('button', { name: 'Save' }).isDisabled()) && (await dialog.getByLabel('Since').count()) === 0)
 const puts = []
 const onPut = (r) => { if (r.method() === 'PUT' && r.url().includes('/bramble/settings/')) puts.push(r.postDataJSON()?.weightGoalGPerDay) }
 page.on('request', onPut)
-const goalField = goal.getByLabel('Weight gain goal in grams a day')
-await goalField.click()
-await goalField.pressSequentially('20', { delay: 120 })
-await goalField.press('Enter')
+await dialog.getByLabel('Grams a day').pressSequentially('20', { delay: 60 })
+check('a goal typed for the first time starts today, and shows it', (await dialog.getByLabel('Since').inputValue()) === ymd(new Date()))
+await shot('settings-goal')
+await dialog.getByLabel('Grams a day').fill('900')
+check('a goal past 200 g is refused in words', /between 1 and 200 grams/.test(await dialog.innerText()) && (await dialog.getByRole('button', { name: 'Save' }).isDisabled()))
+await dialog.getByLabel('Grams a day').fill('20')
+await dialog.getByRole('button', { name: 'Save' }).click()
 await settle(800)
 page.off('request', onPut)
-check('the goal is saved once, when the field is done, not once per digit', puts.length === 1 && puts[0] === 20, JSON.stringify(puts))
-await goal.scrollIntoViewIfNeeded()
-await shot('child-goal')
+check('the goal is saved once', puts.length === 1 && puts[0] === 20, JSON.stringify(puts))
+check('the row says the goal and its day', new RegExp(`20 g a day since ${short(new Date())}`).test(await page.getByRole('button', { name: /^Weight gain goal/ }).innerText()))
 
-// ---- Child tab: the Schedule Creator follows a "Naps per day" changed in nap window Settings in the same visit
-await page.getByRole('button', { name: /Nap window settings/ }).click()
+// ---- Settings › Day and night: the times as they are, a change saved at once
+await openRow('Day and night')
+const wasStart = await dialog.getByLabel('Day start').inputValue()
+await dialog.getByLabel('Day start').fill('06:30')
 await settle(600)
-await page.locator('dialog[open]').getByRole('radio', { name: '3', exact: true }).last().click()
+await shot('settings-day-night')
+await dialog.getByRole('button', { name: 'Done' }).click()
 await settle(400)
-await page.locator('dialog[open]').getByRole('button', { name: 'Done' }).click()
+check('Day and night saves the time and the row says it', /Day is 6:30 AM to/.test((await page.getByRole('button', { name: /^Day and night/ }).innerText()).replace(/\s+/g, ' ')))
+await openRow('Day and night')
+await dialog.getByLabel('Day start').fill(wasStart)
+await settle(600)
+
+// ---- Settings › Nap window: the Schedule Creator on the Child tab follows a "Naps per day" changed there
+await openRow('Nap window')
+await dialog.getByRole('radio', { name: '3', exact: true }).last().click()
+await settle(400)
+await dialog.getByRole('button', { name: 'Done' }).click()
 await settle(500)
+await page.goto(BASE + '/child')
+await settle(1000)
+check('the Child tab keeps no settings', (await page.getByText(/Weight gain goal|Day and night|Nap window settings/).count()) === 0)
+await shot('child-tab')
 await page.getByRole('button', { name: /Schedule Creator/ }).click()
 await settle(600)
 const naps = await page.locator('dialog[open] .plan-slot.kind-nap').count()
-check('the Schedule Creator plans the 3 naps just set in nap window Settings', naps === 3, `${naps} naps`)
+check('the Schedule Creator plans the 3 naps just set in Settings › Nap window', naps === 3, `${naps} naps`)
 check('the Schedule Creator reads the 12-hour clock', /7:00\sAM/.test(await page.locator('dialog[open] .plan-schedule').innerText()))
 await page.locator('dialog[open]').getByRole('button', { name: 'Done' }).click()
 await settle(400)
@@ -139,15 +161,14 @@ t = squash(await gain.innerText())
 check('a goal entered today starts today', saved.weightGoalSince === ymd(new Date()), JSON.stringify(saved.weightGoalSince))
 check('… so the line waits for weighings since then instead of judging the week before', new RegExp(`The doctor's 20 g/day counts from ${short(new Date())}; it is measured once two weighings a day apart are in since then\\.`).test(t) && !/On the doctor's|Below the doctor's/.test(t), t)
 check('… and the chart has no checks yet', (await page.locator('.line-chart .lc-target').count()) === 0)
-// The doctor gave it eight days ago: set the day on the Child tab and History counts from there.
-await page.goto(BASE + '/child')
-await settle(1000)
-const sinceField = page.getByTestId('weight-goal').getByLabel('Day the doctor gave the goal')
-check('the goal card has the day it was given', (await sinceField.inputValue()) === ymd(new Date()), await sinceField.inputValue())
+// The doctor gave it eight days ago: set the day in Settings and History counts from there.
+await openRow('Weight gain goal')
+const sinceField = dialog.getByLabel('Since')
+check('the goal has the day it was given', (await sinceField.inputValue()) === ymd(new Date()), await sinceField.inputValue())
 await sinceField.fill(ymd(daysAgo(8)))
+await shot('settings-goal-since')
+await dialog.getByRole('button', { name: 'Save' }).click()
 await settle(800)
-await page.getByTestId('weight-goal').scrollIntoViewIfNeeded()
-await shot('child-goal-since')
 await page.goto(BASE + '/reports')
 await settle(1000)
 await page.getByRole('tab', { name: 'Trends' }).click()

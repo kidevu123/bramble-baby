@@ -58,7 +58,7 @@ export interface NapSettings {
   /**
    * The nap window is on for this household: its band leads Home and its alerts go out. Off by default, so Home
    * starts with the tiles; the nap window page stays on the Child tab either way. A family whose goal is sleep
-   * turns it on in Child › Nap window settings.
+   * turns it on in Settings › Nap window.
    */
   onHome: boolean
   /** With the nap window on: notify before and at the predicted nap. */
@@ -88,7 +88,7 @@ export interface ChildSettings {
   /** The household's milk storage windows (Settings › Milk labels & printer): they date every bag on the server and
    *  print on every sticker, so they are shared; each phone keeps a copy in its label prefs (`MilkWindowsSync`). */
   milkWindows?: MilkWindows
-  /** Grams a day the pediatrician asked for (Child tab); History › Trends › Growth measures the gain against it. */
+  /** Grams a day the pediatrician asked for (Settings › Weight gain goal); History › Trends › Growth measures the gain against it. */
   weightGoalGPerDay?: number | null
   /** The day the pediatrician gave that goal (yyyy-MM-dd); the gain is counted from then (weeks in the NICU do not count). */
   weightGoalSince?: string | null

@@ -1,8 +1,9 @@
 import { BackButton } from '../../components/nav/BackButton'
 import { useQuery } from '@tanstack/react-query'
+import { format } from 'date-fns'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BellIcon, BottleIcon, HeartIcon, Logo, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SlidersIcon, SunIcon, TagIcon } from '../../components/icons'
+import { BellIcon, BottleIcon, ChartIcon, HeartIcon, Logo, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SleepZIcon, SlidersIcon, SunIcon, TagIcon } from '../../components/icons'
 import { Button } from '../../components/ui/Button'
 import { Segmented } from '../../components/ui/Segmented'
 import { Sheet } from '../../components/ui/Sheet'
@@ -14,7 +15,7 @@ import { usePrinterStatus } from '../../hooks/useMilk'
 import { usePeople } from '../../hooks/usePeople'
 import { usePrefs } from '../../hooks/usePrefs'
 import { fetchProfile, logout } from '../../lib/api/auth'
-import { companion, type NudgeKind, type NudgeSettings as NudgeSettingsValue, type PrinterStatus } from '../../lib/api/companion'
+import { companion, type ChildSettings, type NudgeKind, type NudgeSettings as NudgeSettingsValue, type PrinterStatus } from '../../lib/api/companion'
 import { qk } from '../../lib/api/keys'
 import { downloadText, timelineToCsv } from '../../lib/csv'
 import { buildTimeline } from '../../lib/events'
@@ -22,6 +23,7 @@ import foodCredits from '../../lib/food-credits.json'
 import { integrationsSummary } from '../../lib/integrations'
 import { labelSize } from '../../lib/labels'
 import { capitalise, peopleSummary } from '../../lib/people'
+import { parseDate } from '../../lib/time'
 import type { Theme } from '../../lib/prefs'
 import { volumeLabel } from '../../lib/units'
 import { applyUpdate, BUILD, onUpdateReady } from '../../lib/update'
@@ -40,6 +42,9 @@ import { LabelSettingsSheet } from './LabelSettingsSheet'
 import { PeopleSheet } from './PeopleSheet'
 import { PretermSheet } from './PretermSheet'
 import { WeighingSheet } from './WeighingSheet'
+import { WeightGoalSheet } from './WeightGoalSheet'
+import { DayNightSheet } from './DayNightSheet'
+import { NapSettingsSheet } from './NapSettingsSheet'
 import { diaperText } from '../../lib/growth-note'
 import { CaloriesSheet } from './CaloriesSheet'
 import { powderOf } from '../../lib/fortify'
@@ -50,7 +55,7 @@ import { ageBasis, pretermState } from '../../lib/preterm'
 import { DEFAULT_PUMPS } from '../../lib/pumps'
 import './more.css'
 
-type Section = 'units' | 'notifications' | 'labels' | 'integrations' | 'people' | 'export' | 'pumps' | 'preterm' | 'calories' | 'weighing'
+type Section = 'units' | 'notifications' | 'labels' | 'integrations' | 'people' | 'export' | 'pumps' | 'preterm' | 'calories' | 'weighing' | 'goal' | 'daynight' | 'nap'
 
 /**
  * Settings: every configuration the app has, grouped, each row opening a focused sheet. A daily-use
@@ -206,12 +211,15 @@ export function MorePage() {
           <SettingsRow tone="feed" icon={<BottleIcon />} title="Calories & fortifying" value={calorieSummary(calorieTracking(childSettings))} onClick={() => setOpen('calories')} />
         </SettingsGroup>
 
-        {/* Facts about the child, set once if at all. */}
+        {/* Facts about the child, set once if at all: weight, then the shape of the day, then an early birth. */}
         <SettingsGroup label={child?.first_name ?? 'Your child'} heading>
+          <SettingsRow tone="growth" icon={<ChartIcon />} title="Weight gain goal" value={goalSummary(childSettings.weightGoalGPerDay ?? null, childSettings.weightGoalSince ?? null)} onClick={() => setOpen('goal')} />
           <SettingsRow tone="growth" icon={<ScaleIcon />} title="Weighing" value={childSettings.diaperGrams ? `Dry diaper ${diaperText(childSettings.diaperGrams, prefs.units.weight)}` : 'Take a dry diaper off a weighing'} onClick={() => setOpen('weighing')} />
-          <SettingsRow icon={<HeartIcon />} title="Born early" value={pretermSummary === 'Off' ? 'Corrected age and the NICU stay' : pretermSummary} onClick={() => setOpen('preterm')} />
+          <SettingsRow tone="sleep" icon={<SunIcon />} title="Day and night" value={`Day is ${shortClock(childSettings.dayStart)} to ${shortClock(childSettings.dayEnd)}`} onClick={() => setOpen('daynight')} />
+          <SettingsRow tone="sleep" icon={<SleepZIcon />} title="Nap window" value={napSummary(childSettings.napWindow)} onClick={() => setOpen('nap')} />
           {/* The one way in to the sleep plan: optional, so it sits here and not among the tabs. */}
           <SettingsRow tone="sleep" icon={<MoonIcon />} title="Sleep plan" value={childSettings.sleepPlanAnswers ? 'Built from the questionnaire' : 'Optional · a short questionnaire'} onClick={() => navigate('/plans')} />
+          <SettingsRow icon={<HeartIcon />} title="Born early" value={pretermSummary === 'Off' ? 'Corrected age and the NICU stay' : pretermSummary} onClick={() => setOpen('preterm')} />
         </SettingsGroup>
 
         <SettingsGroup label="Household" heading>
@@ -297,6 +305,13 @@ export function MorePage() {
       <PretermSheet open={open === 'preterm'} onClose={close} />
       <WeighingSheet open={open === 'weighing'} onClose={close} />
       <CaloriesSheet open={open === 'calories'} onClose={close} />
+      {child ? (
+        <>
+          <WeightGoalSheet open={open === 'goal'} child={child} onClose={close} />
+          <DayNightSheet open={open === 'daynight'} child={child} onClose={close} />
+          <NapSettingsSheet open={open === 'nap'} child={child} onClose={close} />
+        </>
+      ) : null}
       <WhatsNewSheet open={news} releases={releasesUpTo(BUILD.version)} onClose={() => setNews(false)} />
 
       <Sheet open={open === 'export'} title="Export CSV" onClose={close}>
@@ -321,6 +336,18 @@ export function MorePage() {
 
 /** "10:00 PM" -> "10 PM": the row has room for a few words, not for zeros. */
 const shortClock = (hhmm: string) => clockLabel(hhmm).replace(':00', '')
+
+/** The Weight gain goal row: "20 g a day since Oct 9". */
+function goalSummary(goal: number | null, since: string | null): string {
+  if (goal === null) return 'None · the typical range is used'
+  return since ? `${goal} g a day since ${format(parseDate(since), 'MMM d')}` : `${goal} g a day · no start day yet`
+}
+
+/** The Nap window row: whether it leads Home, and its alerts when it does. */
+function napSummary(nap: ChildSettings['napWindow']): string {
+  if (!nap.onHome) return 'Not on Home, no alerts'
+  return nap.notify ? `On Home · alert ${nap.leadMinutes} min before` : 'On Home, no alerts'
+}
 
 const NUDGE_KINDS: NudgeKind[] = ['feed', 'pump', 'diaper', 'summary', 'weight', 'supply', 'activity']
 
