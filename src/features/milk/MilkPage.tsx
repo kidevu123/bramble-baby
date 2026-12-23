@@ -697,6 +697,7 @@ function BagActions({ bag, all, unit, now, busy, error, onSpot, onBottles, onUnd
         </p>
       ) : null}
       {adjustForm}
+      {state === 'expired' ? <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} /> : null}
       {state !== 'expired' ? (
         <Button size="lg" block onClick={onBottle} disabled={busy}>
           Make a bottle with this bag
@@ -706,7 +707,6 @@ function BagActions({ bag, all, unit, now, busy, error, onSpot, onBottles, onUnd
           <TrashIcon className="btn-icon" /> Discard expired milk
         </Button>
       )}
-      {state === 'expired' ? <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} /> : null}
       {state === 'expired' && bag.location === 'room' ? (
         <InTimeMove bag={bag} now={now} at={fridgedAt} onAt={setFridgedAt} busy={busy} onMove={(at) => onMove('fridge', at)} />
       ) : null}
@@ -806,7 +806,7 @@ function FedInTime({ bag, now, busy, onLog }: { bag: MilkBag; now: Date; busy: b
           {isNightBottle(bag) ? 'If this bottle was fed in time and the feed was never logged' : isBatch(bag) ? 'If a bottle from this batch was fed in time and never logged' : 'If milk from this bag was fed in time and never logged'}, log the feed now with the time it happened. It then counts as fed, not thrown away.
         </p>
       </div>
-      <Button variant="outline" block onClick={onLog} disabled={busy}>
+      <Button size="lg" block onClick={onLog} disabled={busy}>
         Log that feed
       </Button>
     </section>
@@ -904,6 +904,7 @@ function BatchActions({ bag, all, unit, now, busy, error, adjusting, adjustForm,
         </p>
       ) : null}
       {adjustForm}
+      {state === 'expired' ? <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} /> : null}
       {state !== 'expired' ? (
         <Button size="lg" block onClick={onBottle} disabled={busy}>
           Pour a bottle from this batch
@@ -919,7 +920,6 @@ function BatchActions({ bag, all, unit, now, busy, error, adjusting, adjustForm,
         </Button>
       ) : null}
       {state !== 'expired' ? <p className="xs muted">Only what she drank (and what was thrown away with that bottle) comes out; the rest stays here. Pour into a clean bottle each time and never pour a bottle back.</p> : null}
-      {state === 'expired' ? <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} /> : null}
       {bag.mixed_at ? <MixedTime key={bag.mixed_at} bag={bag} now={now} busy={busy} onMixed={onMixed} /> : null}
       <div className="bag-actions-ghosts">
         {!adjusting ? (
@@ -938,7 +938,9 @@ function BatchActions({ bag, all, unit, now, busy, error, adjusting, adjustForm,
           <TrashIcon className="btn-icon" /> Discard this batch
         </Button>
       ) : null}
-      {poured ? null : confirming ? (
+      {/* Undo is for a batch that was not really mixed. One that has run out is never put back: its milk would be on
+          the bags as good milk again (the server refuses it too). */}
+      {poured || state === 'expired' ? null : confirming ? (
         <div className="stack unmake-confirm" data-testid="unmake-confirm">
           <p className="small">
             Put the milk back on {sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}? For a batch that was not really mixed.
@@ -1034,7 +1036,9 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
         <Button size="lg" block onClick={onBottle} disabled={busy}>
           Feed this bottle
         </Button>
-      ) : null}
+      ) : (
+        <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} />
+      )}
       <Button variant="danger" block onClick={onDiscard} loading={busy}>
         <TrashIcon className="btn-icon" /> {state === 'expired' ? 'Discard expired bottle' : 'Discard this bottle'}
       </Button>
@@ -1055,9 +1059,11 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
         </div>
       ) : null}
       {state !== 'expired' ? <p className="xs muted">Feed it and the whole bottle leaves the stash: she drinks what she drinks and the rest is thrown away.{bag.spot ? ' Its spot is free again.' : ''}</p> : null}
-      {state === 'expired' ? <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} /> : null}
       {bag.mixed_at ? <MixedTime key={bag.mixed_at} bag={bag} now={now} busy={busy} onMixed={onMixed} /> : null}
-      {confirming ? (
+      {/* Undo is for a bottle that was not really made. One that has run out is never put back: its milk would be
+          on its bags (or a newer batch) as good milk again, and "put it back" read as "make it usable". What can be
+          true of an expired bottle is a feed never logged, a wrong mixing time, or the sink. */}
+      {state === 'expired' ? null : confirming ? (
         <div className="stack unmake-confirm" data-testid="unmake-confirm">
           <p className="small">
             Put the {formatMl(bag.remaining_ml, unit)} back {fromBatch ? 'in the batch' : `on ${sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}`}{bag.spot ? ` and free spot ${bag.spot}` : ''}?

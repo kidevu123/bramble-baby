@@ -2539,6 +2539,37 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("POST", f"/milk/{bag['id']}/unmake", {})[0], 400)
         self.assertEqual(self.call("POST", "/milk/999999/unmake", {})[0], 404)
 
+    def test_a_bottle_past_its_time_is_not_undone_into_good_milk(self):
+        # A fortified bottle made from a fridge bag keeps 24 hours; the bag keeps days. A day later the bottle has run
+        # out: undoing it would put milk that had formula in it back on the bag as good milk.
+        bag = self._bag(100)
+        bottle = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 2, "kcal_per_oz": 24, "added_ml": 2, "takes": [{"bag": bag["id"], "amount_ml": 90}], "client_key": "undo-expired-0001"}]})[1][0]
+        now = datetime.now(timezone.utc)
+        made = now - timedelta(hours=25)
+        self.app.store.x("UPDATE milk_bags SET mixed_at=?, expires_at=? WHERE id=?", (made.isoformat(), (made + timedelta(hours=24)).isoformat(), bottle["id"]))
+        status, body = self.call("POST", f"/milk/{bottle['id']}/unmake", {})
+        self.assertEqual(status, 400)
+        self.assertIn("Premade bottle 2 ran out at", body["detail"])
+        self.assertIn("log that feed", body["detail"])
+        self.assertEqual(self.call("GET", f"/milk/{bottle['id']}")[1]["status"], "stored")  # nothing changed
+        self.assertEqual(self.call("GET", f"/milk/{bag['id']}")[1]["remaining_ml"], 10)
+        # The feed it went into, logged late at its own time, is still taken (row 141).
+        fed = (made + timedelta(hours=3)).isoformat()
+        self.assertEqual(self.call("PUT", "/milk/feeding/9911", {"takes": [{"bag": bottle["id"], "amount_ml": bottle["remaining_ml"]}], "at": fed})[0], 200)
+
+    def test_a_bottle_is_not_undone_into_a_container_that_was_discarded(self):
+        # The batch was thrown away while one bottle poured from it stayed in its spot: undoing that bottle would
+        # delete it and put its milk on a discarded batch, out of sight. Refused, nothing changed.
+        bags = [self._bag(200), self._bag(200)]
+        batch = self.call("POST", "/milk/batch", {"child": 1, "takes": [{"bag": b["id"], "amount_ml": 200} for b in bags], "kcal_per_oz": 24, "added_ml": 10, "client_key": "undo-gone-batch-01"})[1]
+        bottle = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 1, "takes": [{"bag": batch["id"], "amount_ml": 90}], "client_key": "undo-gone-0001"}]})[1][0]
+        self.assertEqual(self.call("PATCH", f"/milk/{batch['id']}", {"status": "discarded"})[0], 200)
+        status, body = self.call("POST", f"/milk/{bottle['id']}/unmake", {})
+        self.assertEqual(status, 400)
+        self.assertIn(f"batch {batch['code']} was discarded", body["detail"])
+        self.assertEqual(self.call("GET", f"/milk/{bottle['id']}")[1]["status"], "stored")
+        self.assertEqual(self.call("GET", f"/milk/{batch['id']}")[1]["remaining_ml"], batch["remaining_ml"] - 90)
+
     def test_a_mix_of_thawed_and_fresh_milk_keeps_only_as_long_as_its_soonest_milk(self):
         """Review 2026-11-24: a bottle or batch was dated from its oldest pump and earliest thaw alone, and thawed milk
         by that reads thaw + 24 h, even when fresh milk poured in with it runs out sooner."""

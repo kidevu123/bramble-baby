@@ -200,7 +200,14 @@ await settle(700)
 const mixedPanel = sheet().getByRole('region', { name: 'When it was mixed' })
 const setMixed = mixedPanel.getByRole('button', { name: 'Set the mixing time' })
 const fedPanel = sheet().getByRole('region', { name: 'Fed before it expired' })
-check('an expired fortified bottle offers Discard, Undo, a feed that was never logged and its mixing time as a quiet line, and no Feed', /expired 1h ago/.test(squash(await sheet().innerText())) && (await sheet().getByRole('button', { name: 'Feed this bottle' }).count()) === 0 && (await sheet().getByRole('button', { name: /Discard expired bottle/ }).count()) === 1 && (await sheet().getByRole('button', { name: 'Undo this bottle' }).count()) === 1 && (await fedPanel.getByRole('button', { name: 'Log that feed' }).count()) === 1 && /^Fed before \d{1,2}:\d\d [AP]M\?/.test(squash(await fedPanel.innerText())) && (await mixedPanel.count()) === 0 && (await sheet().getByTestId('mixed-time-link').count()) === 1, squash(await sheet().innerText()).slice(0, 400))
+check('an expired fortified bottle offers a feed that was never logged, Discard and its mixing time as a quiet line, and no Feed', /expired 1h ago/.test(squash(await sheet().innerText())) && (await sheet().getByRole('button', { name: 'Feed this bottle' }).count()) === 0 && (await sheet().getByRole('button', { name: /Discard expired bottle/ }).count()) === 1 && (await fedPanel.getByRole('button', { name: 'Log that feed' }).count()) === 1 && /^Fed before \d{1,2}:\d\d [AP]M\?/.test(squash(await fedPanel.innerText())) && (await mixedPanel.count()) === 0 && (await sheet().getByTestId('mixed-time-link').count()) === 1, squash(await sheet().innerText()).slice(0, 400))
+// An expired bottle is never "put back": undone, its milk would be on its bags as good milk again.
+check('an expired bottle has no Undo', (await sheet().getByRole('button', { name: 'Undo this bottle' }).count()) === 0 && (await sheet().getByRole('button', { name: 'Put it back' }).count()) === 0)
+{
+  const log = await fedPanel.getByRole('button', { name: 'Log that feed' }).boundingBox()
+  const bin = await sheet().getByRole('button', { name: /Discard expired bottle/ }).boundingBox()
+  check('logging the feed leads, above Discard', Boolean(log && bin && log.y + log.height <= bin.y), JSON.stringify([log, bin]))
+}
 await shot('expired-bottle')
 await sheet().getByTestId('mixed-time-link').click()
 await settle(300)

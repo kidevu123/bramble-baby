@@ -14,6 +14,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.82.3',
+    date: 'Dec 16',
+    items: [
+      'Fixed: “Undo this bottle” then “Put it back” on a premade bottle that had run out made the bottle vanish. Its milk went back on its bags as good milk, or onto a batch that had already been thrown away, where nothing showed it. A bottle or batch past its time no longer has Undo.',
+      'An expired bottle, batch or bag now opens on “Log that feed”: if {name} drank it in time and the feed was never logged, log it there with the time it happened. Discard is under it.',
+      'A bottle whose batch was thrown away is no longer undone into it: Bramble says why and the bottle stays where it is.',
+    ],
+  },
+  {
     version: '1.82.2',
     date: 'Dec 12',
     items: [

@@ -38,7 +38,9 @@ await ctx.addInitScript(() => { if (!localStorage.getItem('bramble.prefs')) loca
 const page = await ctx.newPage()
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`console: ${m.text().slice(0, 300)}`) })
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
-page.on('response', (r) => { if (r.status() >= 400 && !/\/api\/profile|\/login\//.test(r.url())) problems.push(`http ${r.status()} ${r.request().method()} ${r.url()}`) })
+// The one refusal this probe asks for on purpose (undo into a discarded batch) is not a problem.
+let refusal = false
+page.on('response', (r) => { if (r.status() >= 400 && !/\/api\/profile|\/login\//.test(r.url()) && !(refusal && r.status() === 400 && /\/unmake$/.test(r.url()))) problems.push(`http ${r.status()} ${r.request().method()} ${r.url()}`) })
 const settle = (ms = 600) => page.waitForTimeout(ms)
 let n = 0
 const shot = async (name, fullPage = false) => { n += 1; await page.screenshot({ path: `${OUT}/${String(n).padStart(2, '0')}-${name}-${SCHEME}.png`, fullPage }) }
@@ -223,6 +225,22 @@ const newerNow = bags.find((b) => b.id === newer.id)
 check('three bottles of 85 mL at 24 kcal/oz', three.length === 3 && three.every((b) => b.volume_ml === 85 && b.kcal_per_oz === 24), JSON.stringify(three.map((b) => [b.spot, b.volume_ml, b.kcal_per_oz])))
 check('the topped-up bottle keeps only as long as the older batch, the others as long as the newer', three[0].expires_at === olderNow.expires_at && three[1].expires_at === newerNow.expires_at && three[2].expires_at === newerNow.expires_at && olderNow.expires_at < newerNow.expires_at, JSON.stringify([three.map((b) => b.expires_at), olderNow.expires_at, newerNow.expires_at]))
 check('the older batch is finished and the newer keeps the rest', olderNow.status === 'used' && Math.abs(newerNow.remaining_ml - 24) < 0.5, JSON.stringify([olderNow.status, newerNow.remaining_ml]))
+
+// ---- the newer batch is thrown away while its bottles stay: undoing one has nowhere to put the milk back
+await companion('PATCH', `/milk/${newer.id}`, { status: 'discarded' })
+await openStash()
+await block().getByRole('button', { name: /^Premade bottle 2/ }).click()
+await settle(700)
+await sheet().getByRole('button', { name: 'Undo this bottle' }).click()
+await settle(300)
+refusal = true
+await sheet().getByRole('button', { name: 'Put it back' }).click()
+await settle(1200)
+refusal = false
+const refused = squash(await sheet().getByRole('alert').innerText().catch(() => 'no error'))
+check('undo into a discarded batch is refused in words', new RegExp(`^Premade bottle 2 cannot be undone: batch ${newer.code} was discarded, so there is nothing to put its milk back into\\. Feed it or discard it instead\\.$`).test(refused), refused)
+bags = await stash()
+check('the bottle is still in its spot and the batch is as it was', bags.some((b) => b.kind === 'bottle' && b.spot === 2 && b.status === 'stored') && Math.abs(bags.find((b) => b.id === newer.id).remaining_ml - 24) < 0.5, JSON.stringify(bags.filter((b) => b.kind !== 'bag' && b.kind).map((b) => [b.kind, b.spot, b.status, b.remaining_ml])))
 
 await browser.close()
 for (const p of problems) console.log('problem:', p)

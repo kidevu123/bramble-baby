@@ -91,7 +91,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
   picked bag empties first) and never writes bag balances itself.
   Night bottles (`kind: 'bottle'`, `spot` 1–5) are made only through `companion.milk.makeBottles` (Stash › Make night bottles):
   the milk leaves the bags then (`combined` uses), and a feed from a bottle takes it whole; an unfed bottle is undone only
-  through `companion.milk.unmakeBottle` (the pours given back, the bottle removed), and changes spot only through
+  through `companion.milk.unmakeBottle` (the pours given back, the bottle removed; never once its time has run out or when anything it was poured from was discarded: an undo neither makes milk good again nor loses it), and changes spot only through
   `companion.milk.moveBottle` (`POST /milk/<id>/spot`; a bottle already in that spot swaps into the old one). Two stored bottles
   never share a spot: one coming back into the stash (its feed deleted, Undo) keeps its spot only while nothing else is in it,
   else takes the lowest free one, else none (`_free_spot`; the Stash tab lists it under the spots). Something made ahead keeps

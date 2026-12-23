@@ -1178,7 +1178,9 @@ class MilkStore:
         """Undo a premade bottle that was not really made (or made from the wrong bags): every bag it was poured
         from gets its milk back (`_give_back`: the `combined` use goes, a bag the pour had emptied is stored
         again), and the bottle leaves the stash and frees its spot. Refused once any of it was fed or adjusted:
-        that milk is gone, so the bottle is fed or discarded instead. Returns the bags as they are now."""
+        that milk is gone, so the bottle is fed or discarded instead. Refused too once its time has run out, and
+        when anything it was poured from has been discarded: an undo never makes milk good again and never loses
+        it. A refusal changes nothing. Returns the bags as they are now."""
         with self.store.atomic():
             bottle = self.get(bottle_id)
             if not bottle:
@@ -1192,7 +1194,20 @@ class MilkStore:
                 if self.store.q("SELECT 1 FROM milk_uses WHERE bag=? AND kind='combined' LIMIT 1", (bottle_id,)):
                     raise MilkError(f"Premade bottles were poured from {item_name(bottle, capital=False)}. Undo those bottles first (their milk goes back in it), or feed or discard it.")
                 raise MilkError(f"{name} was already fed from, so its milk cannot go back in the bags. Feed or discard it instead.")
+            what = "batch" if bottle.get("kind") == "batch" else "bottle"
+            # Past its time, it is not put back: its milk would be on the bags (or a newer batch) as good milk again,
+            # formula and all. What can be true of it is a feed never logged, a wrong mixing time, or the sink.
+            if self.parse_iso(bottle["expires_at"]) <= datetime.now(timezone.utc):
+                ran_out = self.parse_iso(bottle["expires_at"]).astimezone(self.zone()).strftime("%a %-I:%M %p")
+                raise MilkError(f"{name} ran out at {ran_out}, so its milk is not put back in the stash as good milk. If it was fed before then, log that feed with the time it happened; if not, discard the {what}.")
             pours = self.store.q("SELECT * FROM milk_uses WHERE into_bag=? AND kind='combined' ORDER BY id", (bottle_id,))
+            # Every pour needs somewhere to go back to: milk given back to a container that was thrown away (or is
+            # no longer on record) would leave the stash with the bottle, without a word.
+            for use in pours:
+                source = self.get(use["bag"])
+                if not source or source["status"] == "discarded":
+                    gone = f"{item_name(source, capital=False)} was discarded" if source else "what it was poured from is no longer on record"
+                    raise MilkError(f"{name} cannot be undone: {gone}, so there is nothing to put its milk back into. Feed it or discard it instead.")
             for use in pours:
                 self._give_back(use)
             self._delete_rows(bottle_id)
