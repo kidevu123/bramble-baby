@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Button } from '../../components/ui/Button'
 import { Sheet } from '../../components/ui/Sheet'
 import { useInvalidateMilk } from '../../hooks/useMilk'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag } from '../../lib/api/companion'
+import { SheetFooter } from '../log/SheetFooter'
 import type { Id } from '../../lib/api/types'
 import { formatMl } from '../../lib/milk'
 import { isColostrum, nicuDefaultPick } from '../../lib/nicu-stash'
@@ -45,7 +45,7 @@ function Trip({ child, candidates, birth, unit, now, onClose }: { child: Id; can
     })
   if (!candidates.length) return <p className="small muted">Nothing at home to take in: every bag is in the NICU already, used or past its window.</p>
   return (
-    <div className="stack">
+    <div className="stack bag-sheet">
       <p className="small muted" style={{ margin: 0 }}>
         Tap a bag to leave it home. They leave the stash once taken in; Undo on a bag brings it back.
       </p>
@@ -54,14 +54,13 @@ function Trip({ child, candidates, birth, unit, now, onClose }: { child: Id; can
           <BagRow key={b.id} bag={b} unit={unit} now={now} picked={picked.has(b.id)} colostrum={isColostrum(b.pumped_at, birth)} onOpen={() => flip(b.id)} />
         ))}
       </ul>
-      {take.isError ? (
-        <p className="log-error" role="alert">
-          {describeApiError(take.error)}
-        </p>
-      ) : null}
-      <Button size="lg" block disabled={!chosen.length || take.isPending} onClick={() => take.mutate(chosen.map((b) => b.id))}>
-        {chosen.length ? `Taken in · ${chosen.length} ${chosen.length === 1 ? 'bag' : 'bags'} · ${formatMl(ml, unit)}` : 'Pick the bags going in'}
-      </Button>
+      <SheetFooter
+        label={chosen.length ? `Taken in · ${chosen.length} ${chosen.length === 1 ? 'bag' : 'bags'} · ${formatMl(ml, unit)}` : 'Pick the bags going in'}
+        onSave={() => take.mutate(chosen.map((b) => b.id))}
+        busy={take.isPending}
+        disabled={!chosen.length}
+        error={take.isError ? describeApiError(take.error) : null}
+      />
     </div>
   )
 }

@@ -14,6 +14,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.3.0',
+    date: 'Dec 23',
+    items: [
+      'Making bottles is drawn now: tap the bottles on the shelf for how many, use − and + for how much, and watch them fill.',
+      'Batches, premade bottles and bags open on a picture of what is left and until when it is good, with everything you can do listed under it.',
+    ],
+  },
+  {
     version: '2.2.0',
     date: 'Dec 23',
     items: [

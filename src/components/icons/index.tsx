@@ -475,6 +475,13 @@ export const PlugIcon = (p: P) => (
     <path d="M12 16.5V21" />
   </svg>
 )
+/** Put back: an arrow curling to the left. */
+export const UndoIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M8.5 5 4 9.5 8.5 14" />
+    <path d="M4 9.5h10a5.5 5.5 0 0 1 0 11h-3" />
+  </svg>
+)
 export const MonitorIcon = (p: P) => (
   <svg {...base(p)}>
     <rect x="4" y="3" width="16" height="13" rx="3" />

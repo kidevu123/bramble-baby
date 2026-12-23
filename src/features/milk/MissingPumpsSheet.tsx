@@ -11,6 +11,7 @@ import { expectedExpiry, formatMl, toMl } from '../../lib/milk'
 import { pumpOf } from '../../lib/pumps'
 import { parseDate, toIso } from '../../lib/time'
 import type { VolumeUnit } from '../../lib/units'
+import { PickRow } from './MilkKit'
 import './milk.css'
 
 /**
@@ -62,7 +63,7 @@ export function MissingPumpsSheet({ open, child, sessions, unit, now, onClose }:
     <Sheet
       kind="pumping"
       open={open}
-      title="Pumped, not in the stash"
+      title="Not in the stash yet"
       onClose={onClose}
       footer={
         <Button size="lg" block onClick={() => void add()} loading={busy} disabled={!picked.length}>
@@ -70,27 +71,7 @@ export function MissingPumpsSheet({ open, child, sessions, unit, now, onClose }:
         </Button>
       }
     >
-      <p className="small muted">These sessions were saved without their milk going into the stash. Leave ticked the ones whose milk is still there; untick milk already fed, mixed or thrown away.</p>
-      <ul className="night-sources" aria-label="Pumping sessions not in the stash" data-testid="missing-list">
-        {sessions.map((p) => {
-          const out = off.has(p.id)
-          const pump = pumpOf(p.tags)
-          const until = expectedExpiry({ pumpedAt: parseDate(p.start), location: place, thawedAt: null }, windows)
-          return (
-            <li key={p.id}>
-              <button type="button" className={`night-source${out ? ' is-out' : ''}`} aria-pressed={!out} onClick={() => toggle(p.id)} aria-label={`${format(parseDate(p.start), 'EEE h:mm a')}, ${formatMl(toMl(p.amount ?? 0, unit), unit)}${pump ? `, ${pump}` : ''}${out ? ', left out' : ''}`}>
-                <span className="strong">{formatMl(toMl(p.amount ?? 0, unit), unit)}</span>
-                <span className="grow small muted">
-                  {format(parseDate(p.start), 'EEE h:mm a')}
-                  {pump ? ` · ${pump}` : ''}
-                </span>
-                <span className="xs night-source-use">{out ? 'left out' : until.getTime() <= now.getTime() ? 'past its time there' : `until ${format(until, place === 'freezer' ? 'MMM d' : 'EEE h:mm a')}`}</span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-      <FieldGroup title="The milk is in" hint="For all the ticked ones. A bag that is somewhere else is moved from its own sheet afterwards.">
+      <FieldGroup title="The milk is in" hint="For all the ticked ones. One that is somewhere else is moved from its own sheet afterwards.">
         <PillChoice
           value={place}
           onChange={setPlace}
@@ -99,6 +80,27 @@ export function MissingPumpsSheet({ open, child, sessions, unit, now, onClose }:
             { value: 'freezer', label: 'Freezer' },
           ]}
         />
+      </FieldGroup>
+      <FieldGroup title="Still there" hint="These sessions were saved without their milk going in. Untick milk already fed, mixed or thrown away.">
+        <ul className="night-sources" aria-label="Pumping sessions not in the stash" data-testid="missing-list">
+          {sessions.map((p) => {
+            const out = off.has(p.id)
+            const pump = pumpOf(p.tags)
+            const until = expectedExpiry({ pumpedAt: parseDate(p.start), location: place, thawedAt: null }, windows)
+            const amount = formatMl(toMl(p.amount ?? 0, unit), unit)
+            return (
+              <PickRow
+                key={p.id}
+                on={!out}
+                onToggle={() => toggle(p.id)}
+                name={`${format(parseDate(p.start), 'EEE h:mm a')}, ${amount}${pump ? `, ${pump}` : ''}${out ? ', left out' : ''}`}
+                title={amount}
+                sub={`${format(parseDate(p.start), 'EEE h:mm a')}${pump ? ` · ${pump}` : ''}`}
+                end={out ? 'left out' : until.getTime() <= now.getTime() ? 'past its time there' : `until ${format(until, place === 'freezer' ? 'MMM d' : 'EEE h:mm a')}`}
+              />
+            )
+          })}
+        </ul>
       </FieldGroup>
       {error ? (
         <p className="log-error" role="alert">

@@ -60,7 +60,7 @@ export function MilkIntakeForm({ draft, onChange, unit, windows, now, added, las
     <section ref={formRef} className="stack intake-form" aria-label="Milk you already have">
       {added.length === 0 ? (
         <p className="small muted">
-          For milk that was pumped earlier, like bottles sent home from the hospital. Each container gets its own code and label, and its time left counts from when it was pumped.
+          For milk pumped earlier, like bottles sent home from the hospital. Each container gets its own label.
         </p>
       ) : null}
       {restored ? (
@@ -86,7 +86,7 @@ export function MilkIntakeForm({ draft, onChange, unit, windows, now, added, las
         </div>
       ) : null}
 
-      <div className="card card-pad stack stash-card">
+      <div className="stack stash-card intake-fields">
         {/* "Volume [ 120 ] mL" in one box, as on the pumping sheet and the pumping timer. */}
         <ValueField
           label="Volume"

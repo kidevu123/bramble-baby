@@ -74,6 +74,11 @@
   color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
+/* A word where the number goes is a word, not a number. */
+.value-field-input[placeholder='optional']::placeholder {
+  font-size: 1.125rem;
+  letter-spacing: 0;
+}
 .value-field-input::placeholder {
   color: var(--text-muted);
   font-weight: var(--w-body);

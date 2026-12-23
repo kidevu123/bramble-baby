@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { About } from '../../components/ui/About'
 import { Button } from '../../components/ui/Button'
 import { FieldGroup } from '../../components/ui/Field'
 import { Segmented } from '../../components/ui/Segmented'
@@ -12,7 +13,7 @@ import { batchFor, FORTIFIED_KEEP_HOURS, type FortifySettings } from '../../lib/
 import { bagStamp, expectedExpiry, formatMl, newClientKey, nightBottleSources, planBatch, toMl } from '../../lib/milk'
 import { parseDate } from '../../lib/time'
 import { convertVolume, volumeLabel, type VolumeUnit } from '../../lib/units'
-import { ValueField } from '../log/LogFields'
+import { AmountStepper, JugPic, Tag } from './MilkKit'
 import { BatchSteps, SourceList } from './NightBottlesSheet'
 import { RecipeFold } from './Recipe'
 import './milk.css'
@@ -110,21 +111,27 @@ export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify 
         <p className="small muted">No milk in the fridge to pour from. {frozen ? 'Thaw a bag in the fridge first; frozen milk is not used.' : 'Add milk to the stash first.'}</p>
       ) : (
         <>
-          <div className="night-size is-batch">
-            <ValueField label="Milk in the batch" unit={volumeLabel(unit)} name={`Milk in the batch in ${volumeLabel(unit)}`} type="number" inputMode="decimal" min={0} step={unit === 'oz' ? 0.5 : 10} value={milkText} onChange={(e) => setMilkText(e.target.value)} />
-          </div>
+          <section className="make-card is-batch" aria-label="The batch">
+            <JugPic ml={milkMl} fullMl={Math.max(holds, milkMl, 1)} className="make-jug" />
+            <AmountStepper label="Milk in the batch" unit={unit} step={unit === 'oz' ? 0.5 : 10} value={milkText} onChange={setMilkText} />
+            {covered ? (
+              <div className="milk-tags">
+                <Tag clock testId="batch-until">
+                  Good until {bagStamp(goodUntil(), now, { today: '' })}
+                </Tag>
+              </div>
+            ) : null}
+          </section>
           {fortify ? (
-            <FieldGroup title="Fortify">
-              <Segmented
-                label="Fortify the batch"
-                options={[
-                  { value: 'fortified', label: `Fortified · ${fortify.kcalPerOz}` },
-                  { value: 'plain', label: 'Plain milk' },
-                ]}
-                value={fortified}
-                onChange={setFortified}
-              />
-            </FieldGroup>
+            <Segmented
+              label="Fortify the batch"
+              options={[
+                { value: 'fortified', label: `Fortified · ${fortify.kcalPerOz}` },
+                { value: 'plain', label: 'Plain milk' },
+              ]}
+              value={fortified}
+              onChange={setFortified}
+            />
           ) : null}
           {batch ? (
             <BatchSteps keep batch={batch} fortify={mix!} unit={unit} sizeMl={milkMl} onSize={(ml) => setMilkText(String(unit === 'oz' ? Math.round(convertVolume(ml, 'ml', 'oz') * 10) / 10 : Math.round(ml)))} />
@@ -152,29 +159,28 @@ export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify 
               ) : null}
             </div>
           ) : null}
-          {covered ? (
-            <p className="small" data-testid="batch-until">
-              Good until {bagStamp(goodUntil(), now)}.
-            </p>
-          ) : null}
           {overADay ? (
             <p className="small text-pumping" role="status" data-testid="batch-over">
               That is more than {name} takes by bottle in a day (about {formatMl(dayMl!, unit)}). A fortified batch keeps {FORTIFIED_KEEP_HOURS} hours; what is left after that is thrown away.
             </p>
           ) : null}
+          {milkMl > 0 && !tooSmall ? <p className="small muted">Pour into a clean bottle each time. What she leaves in the bottle is thrown away, never poured back.</p> : null}
           {all.length ? (
-            <FieldGroup title="Poured from" hint="Soonest to expire first. Tap a bag to leave it out.">
+            <FieldGroup title="Poured from" hint={`Soonest to expire first. Tap a bag to leave it out.${frozen ? ' Frozen milk is not used: thaw it in the fridge first.' : ''}`}>
               <SourceList all={all} left={left} takes={plan.takes} unit={unit} now={now} onToggle={toggle} />
             </FieldGroup>
           ) : null}
-          {frozen ? <p className="xs muted">Frozen milk is not used: thaw a bag in the fridge first.</p> : null}
-          <p className="xs muted">
-            {mix
-              ? `A fortified batch keeps ${FORTIFIED_KEEP_HOURS} hours from now (sooner if its milk runs out first) and is never frozen.`
-              : "A plain batch is good until its oldest milk's fridge time ends."}{' '}
-            When she is hungry, open Bottle, tap the batch and set what she drank: only that comes out of it. Pour into a clean bottle each time; what she leaves in the bottle is thrown away, never poured back.
-          </p>
-          {mix ? <RecipeFold fortify={mix} unit={unit} /> : null}
+          <div className="sheet-folds">
+            <About label="About a batch">
+              <p>
+                {mix
+                  ? `A fortified batch keeps ${FORTIFIED_KEEP_HOURS} hours from now (sooner if its milk runs out first) and is never frozen.`
+                  : "A plain batch is good until its oldest milk's fridge time ends."}
+              </p>
+              <p>When she is hungry, open Bottle, tap the batch and set what she drank: only that comes out of it.</p>
+            </About>
+            {mix ? <RecipeFold fortify={mix} unit={unit} /> : null}
+          </div>
           {make.isError ? (
             <p className="log-error" role="alert">
               {describeApiError(make.error)}

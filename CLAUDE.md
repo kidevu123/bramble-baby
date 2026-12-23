@@ -20,6 +20,9 @@ installing and deploying; `README.md` is the public front page (screenshots from
   "selected") and never a `tone` prop on a control. Outside a log the accent is green. No coloured side stripes: a tint or a dot says how something stands.
   A sheet's Save is a `SheetFooter`, always at the foot. After a visual change run `e2e/design-audit.mjs` (contrast, 44 px, overflow, and with
   a second build beside it, text that shrank) and look at `e2e/design-tour.mjs` in light, dark and at 320.
+- **The milk sheets are built from `src/features/milk/MilkKit.tsx`**: a sheet about a container opens on its picture filled to what is left (`JugPic`, `BagPic`,
+  `BottlePic`), the amount and a deadline `Tag`; what can be done is a list of `ActionRow`s, never a stack of buttons, with Discard in a card of its own; the one
+  main action is in the `SheetFooter`. A row is drawn a bottle only when the bottles differ. A deadline or a warning is never folded away.
 - **History (the tab called Reports until 2.1; its route is still `/reports`) says each thing once**: Day is one day (the tiles hold the counts, the log
   under them adds none), Week the seven days hour by hour (a tap opens the day), Trends the averages by category. A figure is in one place on a
   card: the number and what it is read against (the typical range, the goal) in its tile, never again in a sentence, a chart label or a second

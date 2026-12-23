@@ -5,11 +5,13 @@ import { TopBar } from '../../components/nav/TopBar'
 import { Button } from '../../components/ui/Button'
 import { QrScanner } from '../../components/ui/QrScanner'
 import { Sheet } from '../../components/ui/Sheet'
-import { ChevronDownIcon, JugIcon, PlusIcon, QrIcon, TrashIcon } from '../../components/icons'
+import { BottleIcon, CheckIcon, ChevronDownIcon, FridgeIcon, JugIcon, PlusIcon, PrinterIcon, PumpIcon, QrIcon, SlidersIcon, SnowflakeIcon, ThermoIcon, TrashIcon, UndoIcon } from '../../components/icons'
 import { TextField, TimeField } from '../../components/ui/Field'
 import { volumeLabel } from '../../lib/units'
 import { bottleLevel } from './bottle-level'
 import { BagRow, StashKey } from './BagRow'
+import { ActionRow, BagPic, BottlePic, Fact, JugPic, madeFrom, Tag } from './MilkKit'
+import { SheetFooter } from '../log/SheetFooter'
 import { NicuTripSheet } from './NicuTripSheet'
 import { BatchSheet } from './BatchSheet'
 import { MissingPumpsSheet } from './MissingPumpsSheet'
@@ -325,20 +327,27 @@ export function MilkPage() {
           {(canPour || Boolean(tracking?.fortify)) && !rearranging ? (
             <div className="made-ahead-actions">
               {canMake ? (
-                <Button
-                  variant="secondary"
-                  block
+                <button
+                  type="button"
+                  className="way-tile"
+                  aria-label="Make premade bottles"
                   onClick={() => {
                     setMakingFrom(null)
                     setMaking(true)
                   }}
                 >
-                  Make premade bottles
-                </Button>
+                  <span className="icon-circle sm tone-feeding" aria-hidden>
+                    <BottleIcon />
+                  </span>
+                  Make bottles
+                </button>
               ) : null}
-              <Button variant="secondary" block onClick={() => setBatching(true)}>
+              <button type="button" className="way-tile" onClick={() => setBatching(true)}>
+                <span className="icon-circle sm tone-feeding" aria-hidden>
+                  <JugIcon />
+                </span>
                 Make a batch
-              </Button>
+              </button>
             </div>
           ) : null}
         </section>
@@ -360,23 +369,28 @@ export function MilkPage() {
             ahead the block is only a way to make some, and waits under the summary. */}
         {madeAhead ? ahead : null}
         {/* The two ways in, side by side. */}
-        <div className="row stash-actions">
-          <Button size="lg" block onClick={() => { setScanError(null); setScanning(true) }}>
-            <QrIcon className="btn-icon" /> Scan a bag
-          </Button>
-          <Button size="lg" variant="secondary" block onClick={() => setAdding(true)} aria-label="Add milk you already have">
-            <PlusIcon className="btn-icon" /> Add milk
-          </Button>
+        <div className="stash-actions">
+          <button type="button" className="way-tile" onClick={() => { setScanError(null); setScanning(true) }}>
+            <span className="icon-circle sm tone-scan" aria-hidden>
+              <QrIcon />
+            </span>
+            Scan a bag
+          </button>
+          <button type="button" className="way-tile" onClick={() => setAdding(true)} aria-label="Add milk you already have">
+            <span className="icon-circle sm tone-pumping" aria-hidden>
+              <PlusIcon />
+            </span>
+            Add milk
+          </button>
         </div>
         {missing.length ? (
-          <section className="card card-pad missing-pumps" aria-label="Pumped, not in the stash" data-testid="missing-pumps">
-            <span className="strong">
-              {missing.length} pumping {missing.length === 1 ? 'session is' : 'sessions are'} not in the stash · {formatMl(missing.reduce((sum, p) => sum + toMl(p.amount ?? 0, unit), 0), unit)}
-            </span>
-            <span className="small muted">Saved without {missing.length === 1 ? 'its' : 'their'} milk going in. Add what is still there.</span>
-            <Button variant="secondary" block onClick={() => setBackfilling(true)}>
-              Add to the stash
-            </Button>
+          <section className="card missing-pumps" aria-label="Pumped, not in the stash" data-testid="missing-pumps">
+            <ActionRow icon={<PumpIcon />} tone="tone-pumping" opens onClick={() => setBackfilling(true)}>
+              <span className="act-title">
+                {missing.length} pumping {missing.length === 1 ? 'session is' : 'sessions are'} not in the stash
+              </span>{' '}
+              <span className="small muted act-sub">{formatMl(missing.reduce((sum, p) => sum + toMl(p.amount ?? 0, unit), 0), unit)} · Add to the stash</span>
+            </ActionRow>
           </section>
         ) : null}
         {/* What there is, in one card: how long it lasts, then where it is. */}
@@ -679,97 +693,147 @@ function BagActions({ bag, all, unit, now, busy, error, onSpot, onBottles, onUnd
     )
   }
   return (
-    <div className="stack">
-      <div className="bag-head">
-        <p className="strong bag-head-vol">
-          {bagLeft(bag, unit)}
-          {partly ? <span className="bag-head-left"> left</span> : null}
-        </p>
-        {partly ? (
-          <div className="bag-gauge" role="img" aria-label={`${formatMl(bag.remaining_ml, unit)} of ${bagVolume(bag, unit)} left`}>
-            <span className="bag-gauge-fill" style={{ width: `${Math.max(4, Math.round((bag.remaining_ml / bag.volume_ml) * 100))}%` }} />
-          </div>
-        ) : null}
-        <p className={`small ${state === 'expired' ? 'text-health' : state === 'soon' ? 'text-pumping' : 'muted'}`}>
-          Pumped {format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')} · {LOCATION_LABEL[bag.location]}
-          {bag.thawed ? ', thawed' : ''} · {state === 'expired' ? `expired ${formatAgo(bag.expires_at, now)}` : `good until ${format(parseDate(bag.expires_at), 'EEE MMM d, h:mm a')}`}
-        </p>
-      </div>
-      {bag.uses.length ? (
-        <ul className="bag-uses" aria-label="What came out of this bag">
-          {bag.uses.map((u) => (
-            <li key={u.id}>
-              <span>{describeUse(u, unit, u.into_bag ? all.find((b) => b.id === u.into_bag) : null)}</span>
-              <span className="xs muted">{format(parseDate(u.at), 'EEE MMM d, h:mm a')}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {error ? (
-        <p className="log-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+    <div className="stack bag-sheet">
+      <ItemHead
+        pic={<BagPic ml={bag.remaining_ml} fullMl={bag.volume_ml} />}
+        amount={
+          <>
+            {formatMl(bag.remaining_ml, unit)}
+            {partly ? <span className="bag-head-left"> left</span> : null}
+          </>
+        }
+        sub={`${partly ? `of ${bagVolume(bag, unit)} · ` : ''}${LOCATION_LABEL[bag.location]}${bag.thawed ? ' · thawed' : ''}`}
+        bag={bag}
+        now={now}
+      />
+      <section className="facts">
+        <Fact label="Pumped">{format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}</Fact>
+        {bag.thawed && bag.thawed_at ? <Fact label="Thawed">{format(parseDate(bag.thawed_at), 'EEE MMM d, h:mm a')}</Fact> : null}
+      </section>
+      <Uses bag={bag} all={all} unit={unit} what="bag" />
       {adjustForm}
-      {state === 'expired' ? <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} /> : null}
-      {state !== 'expired' ? (
-        <Button size="lg" block onClick={onBottle} disabled={busy}>
-          Make a bottle with this bag
-        </Button>
-      ) : (
-        <Button size="lg" block variant="danger" onClick={onDiscard} loading={busy}>
-          <TrashIcon className="btn-icon" /> Discard expired milk
-        </Button>
-      )}
-      {state === 'expired' && bag.location === 'room' ? (
-        <InTimeMove bag={bag} now={now} at={fridgedAt} onAt={setFridgedAt} busy={busy} onMove={(at) => onMove('fridge', at)} />
+      {state === 'expired' ? (
+        <>
+          {error ? <ErrorLine text={error} /> : null}
+          <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} />
+          {bag.location === 'room' ? <InTimeMove bag={bag} now={now} at={fridgedAt} onAt={setFridgedAt} busy={busy} onMove={(at) => onMove('fridge', at)} /> : null}
+        </>
       ) : null}
-      {state !== 'expired' ? (
-      <div className="row">
-        {bag.location !== 'freezer' && !bag.thawed ? (
-          <Button variant="secondary" block onClick={() => onMove('freezer')} disabled={busy}>
-            Move to freezer
-          </Button>
+      <div className="act-list">
+        {state !== 'expired' ? (
+          <>
+            {bag.location !== 'fridge' ? (
+              <ActionRow icon={<FridgeIcon />} tone="tone-pumping" onClick={() => onMove('fridge')} disabled={busy}>
+                {bag.location === 'freezer' ? 'Thaw in fridge' : 'Move to fridge'}
+              </ActionRow>
+            ) : null}
+            {bag.location !== 'freezer' && !bag.thawed ? (
+              <ActionRow icon={<SnowflakeIcon />} tone="tone-sleep" onClick={() => onMove('freezer')} disabled={busy}>
+                Move to freezer
+              </ActionRow>
+            ) : null}
+            {bag.location !== 'room' ? (
+              <ActionRow icon={<ThermoIcon />} tone="tone-feeding" onClick={() => onMove('room')} disabled={busy}>
+                Out on counter
+              </ActionRow>
+            ) : null}
+          </>
         ) : null}
-        {bag.location !== 'fridge' ? (
-          <Button variant="secondary" block onClick={() => onMove('fridge')} disabled={busy}>
-            {bag.location === 'freezer' ? 'Thaw in fridge' : 'Move to fridge'}
-          </Button>
-        ) : null}
-        {bag.location !== 'room' ? (
-          <Button variant="secondary" block onClick={() => onMove('room')} disabled={busy}>
-            Out on counter
-          </Button>
-        ) : null}
-      </div>
-      ) : null}
-      {bag.location === 'freezer' && state !== 'expired' ? <p className="xs muted">Thawed milk keeps 24 hours in the fridge and is never refrozen; the clock restarts when you thaw it.</p> : null}
-      <div className="bag-actions-ghosts">
         {!adjusting ? (
-          <Button variant="ghost" block onClick={() => setAdjusting(true)} disabled={busy}>
+          <ActionRow icon={<SlidersIcon />} opens onClick={() => setAdjusting(true)} disabled={busy}>
             Adjust what's left
-          </Button>
+          </ActionRow>
         ) : null}
-        <Button variant="ghost" block onClick={onReprint} disabled={busy}>
+        <ActionRow icon={<PrinterIcon />} opens onClick={onReprint} disabled={busy}>
           Reprint label
-        </Button>
+        </ActionRow>
         {state !== 'expired' ? (
-          <Button variant="ghost" block onClick={onTravel} disabled={busy}>
-            It's on a travel sticker
-          </Button>
-        ) : null}
-        {state !== 'expired' ? (
-          <Button variant="ghost" block onClick={onUsedElsewhere} disabled={busy}>
-            {partly ? 'Rest used without a bottle' : 'Used without a bottle'}
-          </Button>
+          <>
+            <ActionRow icon={<QrIcon />} opens onClick={onTravel} disabled={busy}>
+              It's on a travel sticker
+            </ActionRow>
+            <ActionRow icon={<CheckIcon />} onClick={onUsedElsewhere} disabled={busy}>
+              {partly ? 'Rest used without a bottle' : 'Used without a bottle'}
+            </ActionRow>
+          </>
         ) : null}
       </div>
-      {state !== 'expired' ? (
-        <Button variant="danger" block onClick={onDiscard} disabled={busy}>
-          <TrashIcon className="btn-icon" /> Discard this milk
-        </Button>
-      ) : null}
+      <div className="act-list">
+        <ActionRow icon={<TrashIcon />} danger onClick={onDiscard} disabled={busy}>
+          {state === 'expired' ? 'Discard expired milk' : 'Discard this milk'}
+        </ActionRow>
+      </div>
+      {bag.location === 'freezer' && state !== 'expired' ? <p className="xs muted">Thawed milk keeps 24 hours in the fridge and is never refrozen; the clock restarts when you thaw it.</p> : null}
+      {state !== 'expired' && !adjusting ? <SheetFooter label="Make a bottle with this bag" onSave={onBottle} busy={false} disabled={busy} error={error} /> : null}
     </div>
+  )
+}
+
+/** The picture of it, what it holds, large, and how long it keeps: the top of every bag, batch and bottle sheet. */
+function ItemHead({ pic, amount, sub, bag, now, gone = false }: { pic: ReactNode; amount: ReactNode; sub: string; bag: MilkBag; now: Date; /** Already out of the stash: no deadline to give. */ gone?: boolean }) {
+  const state = bagState(bag, now)
+  return (
+    <header className="bag-head">
+      {pic}
+      <div className="bag-head-main">
+        <p className="bag-head-vol">{amount}</p>
+        <p className="small muted bag-head-sub">{sub}</p>
+        {gone ? null : (
+          <Tag clock tone={state === 'expired' ? 'expired' : state === 'soon' ? 'soon' : undefined}>
+            {state === 'expired' ? `Expired ${formatAgo(bag.expires_at, now)}` : `Good until ${bagStamp(parseDate(bag.expires_at), now, { today: '', time: bag.location !== 'freezer' })}`}
+          </Tag>
+        )}
+      </div>
+    </header>
+  )
+}
+
+function ErrorLine({ text }: { text: string }) {
+  return (
+    <p className="log-error" role="alert">
+      {text}
+    </p>
+  )
+}
+
+/** What came out of it so far, the first pour on top. */
+function Uses({ bag, all, unit, what }: { bag: MilkBag; all?: MilkBag[]; unit: 'oz' | 'ml'; what: 'bag' | 'batch' }) {
+  if (!bag.uses.length) return null
+  return (
+    <ul className="bag-uses" aria-label={`What came out of this ${what}`}>
+      {bag.uses.map((u) => (
+        <li key={u.id}>
+          <span>{describeUse(u, unit, u.into_bag ? all?.find((b) => b.id === u.into_bag) : null)}</span>
+          <span className="xs muted">{format(parseDate(u.at), 'EEE MMM d, h:mm a')}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** When a batch or a bottle was mixed, the oldest milk in it, and what it was poured from. */
+function MadeFacts({ bag, now, busy, onMixed }: { bag: MilkBag; now: Date; busy: boolean; onMixed: (at: Date) => void }) {
+  const { from, rest } = madeFrom(bag.notes)
+  return (
+    <section className="facts">
+      {bag.mixed_at ? <MixedTime key={bag.mixed_at} bag={bag} now={now} busy={busy} onMixed={onMixed} /> : null}
+      <Fact label="Oldest milk">{format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}</Fact>
+      {bag.thawed ? <Fact label="Thawed milk">Yes, some of it</Fact> : null}
+      {from.length ? (
+        <Fact label="Poured from">
+          {from.map((line) => (
+            <span key={line} className="fact-line">
+              {line}
+            </span>
+          ))}
+        </Fact>
+      ) : null}
+      {rest.map((line) => (
+        <p key={line} className="xs muted fact-note">
+          {line}
+        </p>
+      ))}
+    </section>
   )
 }
 
@@ -834,27 +898,19 @@ function FedInTime({ bag, now, busy, onLog }: { bag: MilkBag; now: Date; busy: b
 function GoneBag({ bag, unit, now, busy, error, onUndo, onReprint }: { bag: MilkBag; unit: 'oz' | 'ml'; now: Date; busy: boolean; error: string | null; onUndo: () => void; onReprint: () => void }) {
   return (
     <div className="stack">
-      <div className="bag-head">
-        <p className="strong bag-head-vol">{bagVolume(bag, unit)}</p>
-        <p className="small text-health strong" role="status">
+      <ItemHead gone pic={isMadeAhead(bag) && !isBatch(bag) ? <BottlePic spot={bag.spot ?? null} level={bottleLevel(0, 1)} /> : isBatch(bag) ? <JugPic ml={0} fullMl={1} /> : <BagPic ml={0} fullMl={1} />} amount={bagVolume(bag, unit)} sub="Not in the stash" bag={bag} now={now} />
+      <section className="facts">
+        <p className="small text-health strong fact-note" role="status">
           {historyLine(bag, unit)}
-          {bag.used_at ? ` ${formatAgo(bag.used_at, now)} · ${format(parseDate(bag.used_at), 'EEE MMM d, h:mm a')}` : ''} · not in the stash
+          {bag.used_at ? ` ${formatAgo(bag.used_at, now)} · ${format(parseDate(bag.used_at), 'EEE MMM d, h:mm a')}` : ''}
         </p>
-        <p className="small muted">
-          Pumped {format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')} · {LOCATION_LABEL[bag.location]}
+        <Fact label="Pumped">{format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}</Fact>
+        <Fact label="It was in">
+          {LOCATION_LABEL[bag.location]}
           {bag.thawed ? ', thawed' : ''}
-        </p>
-      </div>
-      {bag.uses.length ? (
-        <ul className="bag-uses" aria-label="What came out of this bag">
-          {bag.uses.map((u) => (
-            <li key={u.id}>
-              <span>{describeUse(u, unit)}</span>
-              <span className="xs muted">{format(parseDate(u.at), 'EEE MMM d, h:mm a')}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+        </Fact>
+      </section>
+      <Uses bag={bag} unit={unit} what={isBatch(bag) ? 'batch' : 'bag'} />
       {error ? (
         <p className="log-error" role="alert">
           {error}
@@ -884,77 +940,58 @@ function BatchActions({ bag, all, unit, now, busy, error, adjusting, adjustForm,
   const sources = (bag.notes?.match(/ of bag /g) ?? []).length
   const poured = bag.uses.length > 0
   return (
-    <div className="stack" data-testid="batch-actions">
-      <div className="bag-head">
-        <p className="strong bag-head-vol">
-          {formatMl(bag.remaining_ml, unit)}
-          <span className="bag-head-left"> left</span>
-        </p>
-        <div className="bag-gauge" role="img" aria-label={`${formatMl(bag.remaining_ml, unit)} of ${bagVolume(bag, unit)} left`}>
-          <span className="bag-gauge-fill" style={{ width: `${Math.max(4, Math.min(100, Math.round((bag.remaining_ml / Math.max(1, bag.volume_ml)) * 100)))}%` }} />
-        </div>
-        <p className={`small ${state === 'expired' ? 'text-health' : state === 'soon' ? 'text-pumping' : 'muted'}`}>
-          {bagVolume(bag, unit)} mixed · {batchStrength(bag)} · {state === 'expired' ? `expired ${formatAgo(bag.expires_at, now)}` : `good until ${format(parseDate(bag.expires_at), 'EEE MMM d, h:mm a')}`}
-          {bag.thawed ? ' · has thawed milk' : ''}
-        </p>
-        <p className="xs muted">
-          Oldest milk pumped {format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}
-          {bag.notes ? ` · ${bag.notes}` : ''}
-        </p>
-      </div>
-      {bag.uses.length ? (
-        <ul className="bag-uses" aria-label="What came out of this batch">
-          {bag.uses.map((u) => (
-            <li key={u.id}>
-              <span>{describeUse(u, unit, u.into_bag ? all.find((b) => b.id === u.into_bag) : null)}</span>
-              <span className="xs muted">{format(parseDate(u.at), 'EEE MMM d, h:mm a')}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {error ? (
-        <p className="log-error" role="alert">
-          {error}
-        </p>
-      ) : null}
+    <div className="stack bag-sheet" data-testid="batch-actions">
+      <ItemHead
+        pic={<JugPic ml={bag.remaining_ml} fullMl={bag.volume_ml} />}
+        amount={
+          <>
+            {formatMl(bag.remaining_ml, unit)}
+            <span className="bag-head-left"> left</span>
+          </>
+        }
+        sub={`of ${bagVolume(bag, unit)} mixed · ${batchStrength(bag)}`}
+        bag={bag}
+        now={now}
+      />
+      <MadeFacts bag={bag} now={now} busy={busy} onMixed={onMixed} />
+      <Uses bag={bag} all={all} unit={unit} what="batch" />
       {adjustForm}
-      {state === 'expired' ? <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} /> : null}
-      {state !== 'expired' ? (
-        <Button size="lg" block onClick={onBottle} disabled={busy}>
-          Pour a bottle from this batch
-        </Button>
-      ) : (
-        <Button size="lg" block variant="danger" onClick={onDiscard} loading={busy}>
-          <TrashIcon className="btn-icon" /> Discard what is left
-        </Button>
-      )}
-      {state !== 'expired' && onBottles ? (
-        <Button variant="secondary" block onClick={onBottles} disabled={busy} data-testid="batch-to-bottles">
-          Fill premade bottles from it
-        </Button>
+      {state === 'expired' ? (
+        <>
+          {error ? <ErrorLine text={error} /> : null}
+          <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} />
+        </>
       ) : null}
-      {state !== 'expired' ? <p className="xs muted">Only what she drank (and what was thrown away with that bottle) comes out; the rest stays here. Pour into a clean bottle each time and never pour a bottle back.</p> : null}
-      {bag.mixed_at ? <MixedTime key={bag.mixed_at} bag={bag} now={now} busy={busy} onMixed={onMixed} /> : null}
-      <div className="bag-actions-ghosts">
+      <div className="act-list">
+        {state !== 'expired' && onBottles ? (
+          <ActionRow icon={<BottleIcon />} tone="tone-feeding" opens onClick={onBottles} disabled={busy} testId="batch-to-bottles">
+            Fill premade bottles from it
+          </ActionRow>
+        ) : null}
         {!adjusting ? (
-          <Button variant="ghost" block onClick={onAdjust} disabled={busy}>
+          <ActionRow icon={<SlidersIcon />} opens onClick={onAdjust} disabled={busy}>
             Adjust what's left
-          </Button>
+          </ActionRow>
         ) : null}
         {state !== 'expired' ? (
-          <Button variant="ghost" block onClick={onTravel} disabled={busy}>
+          <ActionRow icon={<QrIcon />} opens onClick={onTravel} disabled={busy}>
             It's on a travel sticker
-          </Button>
+          </ActionRow>
         ) : null}
+        {/* Undo is for a batch that was not really mixed. One that has run out is never put back: its milk would be on
+            the bags as good milk again (the server refuses it too). */}
+        {poured || state === 'expired' || confirming ? null : (
+          <ActionRow icon={<UndoIcon />} opens onClick={() => setConfirming(true)} disabled={busy}>
+            Undo this batch
+          </ActionRow>
+        )}
       </div>
-      {state !== 'expired' ? (
-        <Button variant="danger" block onClick={onDiscard} disabled={busy}>
-          <TrashIcon className="btn-icon" /> Discard this batch
-        </Button>
-      ) : null}
-      {/* Undo is for a batch that was not really mixed. One that has run out is never put back: its milk would be on
-          the bags as good milk again (the server refuses it too). */}
-      {poured || state === 'expired' ? null : confirming ? (
+      <div className="act-list">
+        <ActionRow icon={<TrashIcon />} danger onClick={onDiscard} disabled={busy}>
+          {state === 'expired' ? 'Discard what is left' : 'Discard this batch'}
+        </ActionRow>
+      </div>
+      {!poured && state !== 'expired' && confirming ? (
         <div className="stack unmake-confirm" data-testid="unmake-confirm">
           <p className="small">
             Put the milk back on {sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}? For a batch that was not really mixed.
@@ -968,11 +1005,9 @@ function BatchActions({ bag, all, unit, now, busy, error, adjusting, adjustForm,
             </Button>
           </div>
         </div>
-      ) : (
-        <Button variant="outline" block onClick={() => setConfirming(true)} disabled={busy}>
-          Undo this batch
-        </Button>
-      )}
+      ) : null}
+      {state !== 'expired' ? <p className="xs muted">Only what she drank (and what was thrown away with that bottle) comes out; the rest stays here. Pour into a clean bottle each time and never pour a bottle back.</p> : null}
+      {state !== 'expired' && !adjusting ? <SheetFooter label="Pour a bottle from this batch" onSave={onBottle} busy={false} disabled={busy} error={error} /> : null}
     </div>
   )
 }
@@ -998,13 +1033,16 @@ function MixedTime({ bag, now, busy, onMixed }: { bag: MilkBag; now: Date; busy:
   const still = until !== null && until.getTime() <= now.getTime()
   if (!open) {
     return (
-      <button type="button" className="link-btn mixed-time-link" data-testid="mixed-time-link" onClick={() => setOpen(true)}>
-        Mixed {format(mixed, 'EEE h:mm a')} · Change
+      <button type="button" className="fact mixed-time-link" data-testid="mixed-time-link" onClick={() => setOpen(true)}>
+        <span className="muted">Mixed</span>{' '}
+        <span className="fact-value">
+          {format(mixed, 'EEE h:mm a')} <span className="fact-change">Change</span>
+        </span>
       </button>
     )
   }
   return (
-    <section className="in-time-move stack" aria-label="When it was mixed" data-testid="mixed-time">
+    <section className="in-time-move stack is-inset" aria-label="When it was mixed" data-testid="mixed-time">
       <div>
         <p className="strong in-time-title">Mixed {format(mixed, 'EEE h:mm a')}?</p>
         <p className="small muted in-time-note">Fortified milk keeps 24 hours in the fridge from when the formula went in. Bramble counts from when this {isBatch(bag) ? 'batch' : 'bottle'} was made in the app. If the formula went in at another time, set it.</p>
@@ -1029,33 +1067,20 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
   /** Poured from a batch: undone, its milk goes back in the batch. */
   const fromBatch = / of batch /.test(bag.notes ?? '')
   return (
-    <div className="stack" data-testid="bottle-actions">
-      <div className="bag-head">
-        <p className="strong bag-head-vol">{formatMl(bag.remaining_ml, unit)}</p>
-        <p className={`small ${state === 'expired' ? 'text-health' : state === 'soon' ? 'text-pumping' : 'muted'}`}>
-          {bag.spot ? `In spot ${bag.spot} in the fridge` : 'In the fridge, without a spot'} · {state === 'expired' ? `expired ${formatAgo(bag.expires_at, now)}` : `good until ${format(parseDate(bag.expires_at), 'EEE MMM d, h:mm a')}`}
-          {bag.thawed ? ' · has thawed milk' : ''}
-        </p>
-        <p className="xs muted">
-          Oldest milk pumped {format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}
-          {bag.notes ? ` · ${bag.notes}` : ''}
-        </p>
-      </div>
-      {error ? (
-        <p className="log-error" role="alert">
-          {error}
-        </p>
+    <div className="stack bag-sheet" data-testid="bottle-actions">
+      <ItemHead
+        pic={<BottlePic spot={bag.spot ?? null} level={bottleLevel(1, 1)} state={state} />}
+        amount={formatMl(bag.remaining_ml, unit)}
+        sub={`${bag.spot ? `In spot ${bag.spot} in the fridge` : 'In the fridge, without a spot'} · ${batchStrength(bag)}`}
+        bag={bag}
+        now={now}
+      />
+      {state === 'expired' ? (
+        <>
+          {error ? <ErrorLine text={error} /> : null}
+          <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} />
+        </>
       ) : null}
-      {state !== 'expired' ? (
-        <Button size="lg" block onClick={onBottle} disabled={busy}>
-          Feed this bottle
-        </Button>
-      ) : (
-        <FedInTime bag={bag} now={now} busy={busy} onLog={onBottle} />
-      )}
-      <Button variant="danger" block onClick={onDiscard} loading={busy}>
-        <TrashIcon className="btn-icon" /> {state === 'expired' ? 'Discard expired bottle' : 'Discard this bottle'}
-      </Button>
       {(!bag.spot || shares) && state !== 'expired' ? (
         <div className="stack" data-testid="stray-spot">
           <p className="small">
@@ -1072,12 +1097,23 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
           ) : null}
         </div>
       ) : null}
-      {state !== 'expired' ? <p className="xs muted">Feed it and the whole bottle leaves the stash: she drinks what she drinks and the rest is thrown away.{bag.spot ? ' Its spot is free again.' : ''}</p> : null}
-      {bag.mixed_at ? <MixedTime key={bag.mixed_at} bag={bag} now={now} busy={busy} onMixed={onMixed} /> : null}
-      {/* Undo is for a bottle that was not really made. One that has run out is never put back: its milk would be
-          on its bags (or a newer batch) as good milk again, and "put it back" read as "make it usable". What can be
-          true of an expired bottle is a feed never logged, a wrong mixing time, or the sink. */}
-      {state === 'expired' ? null : confirming ? (
+      <MadeFacts bag={bag} now={now} busy={busy} onMixed={onMixed} />
+      <div className="act-list">
+        {/* Undo is for a bottle that was not really made. One that has run out is never put back: its milk would be
+            on its bags (or a newer batch) as good milk again, and "put it back" read as "make it usable". What can be
+            true of an expired bottle is a feed never logged, a wrong mixing time, or the sink. */}
+        {state === 'expired' || confirming ? null : (
+          <ActionRow icon={<UndoIcon />} opens onClick={() => setConfirming(true)} disabled={busy}>
+            Undo this bottle
+          </ActionRow>
+        )}
+      </div>
+      <div className="act-list">
+        <ActionRow icon={<TrashIcon />} danger onClick={onDiscard} disabled={busy}>
+          {state === 'expired' ? 'Discard expired bottle' : 'Discard this bottle'}
+        </ActionRow>
+      </div>
+      {state !== 'expired' && confirming ? (
         <div className="stack unmake-confirm" data-testid="unmake-confirm">
           <p className="small">
             Put the {formatMl(bag.remaining_ml, unit)} back {fromBatch ? 'in the batch' : `on ${sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}`}{bag.spot ? ` and free spot ${bag.spot}` : ''}?
@@ -1091,11 +1127,9 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
             </Button>
           </div>
         </div>
-      ) : (
-        <Button variant="outline" block onClick={() => setConfirming(true)} disabled={busy}>
-          Undo this bottle
-        </Button>
-      )}
+      ) : null}
+      {state !== 'expired' ? <p className="xs muted">Feed it and the whole bottle leaves the stash: she drinks what she drinks and the rest is thrown away.{bag.spot ? ' Its spot is free again.' : ''}</p> : null}
+      {state !== 'expired' ? <SheetFooter label="Feed this bottle" onSave={onBottle} busy={false} disabled={busy} error={error} /> : null}
     </div>
   )
 }

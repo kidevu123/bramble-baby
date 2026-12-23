@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronRightIcon, PrinterIcon } from '../../components/icons'
 import { Button } from '../../components/ui/Button'
 import { PillChoice } from '../../components/ui/Field'
 import { ValueField } from './LogFields'
@@ -84,7 +85,7 @@ function matchesDraft(bag: MilkBag, draft: IntakeDraft, unit: MilkLabelInput['un
 export function MilkLabelSheet({ open, input, onClose, child = null, pumpingId = null, location = 'fridge', bag = null, onRegistered, onAmount, intake = false }: Props) {
   const adding = intake && child !== null
   return (
-    <Sheet open={open && input !== null} title={adding ? 'Add milk you already have' : 'Milk label'} kind="pumping" onClose={onClose}>
+    <Sheet open={open && input !== null} title={adding ? 'Add milk' : 'Milk label'} kind="pumping" onClose={onClose}>
       {!input ? null : adding ? (
         <IntakeRounds input={input} child={child} />
       ) : (
@@ -498,10 +499,16 @@ function LabelBody({ input: given, child, pumpingId, place = 'fridge', existing,
       )}
 
       <button type="button" className="label-settings-link" onClick={() => setSettingsOpen(true)}>
-        <span className="strong">Milk labels &amp; printer</span>
-        <span className="xs muted">
-          {labelSize(labels.size).label} · {labels.showStorage ? 'use-by dates' : 'no use-by dates'} · {labels.bothUnits ? 'oz + mL' : 'one unit'} · printer
+        <span className="act-icon" aria-hidden>
+          <PrinterIcon />
         </span>
+        <span className="grow label-settings-main">
+          <span className="strong">Milk labels &amp; printer</span>
+          <span className="xs muted">
+            {labelSize(labels.size).label} · {labels.showStorage ? 'use-by dates' : 'no use-by dates'} · {labels.bothUnits ? 'oz + mL' : 'one unit'} · printer
+          </span>
+        </span>
+        <ChevronRightIcon className="act-chev" aria-hidden />
       </button>
       <LabelSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>

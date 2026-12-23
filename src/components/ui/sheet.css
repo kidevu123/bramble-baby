@@ -120,8 +120,8 @@
 }
 .sheet-mark {
   position: absolute;
-  right: 4px;
-  bottom: -8px;
+  right: -14px;
+  bottom: -14px;
   width: 104px;
   height: 104px;
   opacity: 0.26;

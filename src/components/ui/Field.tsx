@@ -249,31 +249,3 @@ export function PillChoice<T extends string>({
     </div>
   )
 }
-
-/** Pills picked together: a tap puts one in or takes it out. What a tap may do is the caller's (`onToggle`). */
-export function PillToggles<T extends string>({
-  options,
-  values,
-  onToggle,
-  label,
-}: {
-  options: { value: T; label: string }[]
-  values: T[]
-  onToggle: (v: T) => void
-  /** Accessible name; inside a FieldGroup the group's title names it. */
-  label?: string
-}) {
-  const name = useGroupName(label)
-  return (
-    <div className="pill-choice" role="group" {...name}>
-      {options.map((o) => {
-        const on = values.includes(o.value)
-        return (
-          <button key={o.value} type="button" aria-pressed={on} className={on ? 'pill-opt active' : 'pill-opt'} onClick={() => onToggle(o.value)}>
-            {o.label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}

@@ -72,10 +72,6 @@
 .stash-out {
   white-space: nowrap;
 }
-/* Scan and Add share one row; the labels stay whole at 320 px. */
-.stash-actions .btn {
-  white-space: nowrap;
-}
 /* The usable bag that expires first, marked in the list (it was a sentence above the list). */
 .bag-first-tag {
   display: inline-block;
@@ -91,11 +87,6 @@
 .bag-row:disabled,
 .bag-row.is-expired-pick {
   opacity: 0.55;
-}
-.bag-actions-ghosts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
 }
 /* A place is one card; its bags are rows in it. */
 .bag-list {
@@ -253,9 +244,6 @@
   min-height: 44px;
   padding: 4px 6px;
 }
-.milk-label .stash-card {
-  background: var(--surface-2);
-}
 
 /* ---- a bottle from the stash (bottle sheet): the bag it draws on ---- */
 .stash-pick {
@@ -364,56 +352,6 @@
   letter-spacing: 0;
   color: var(--text-muted);
 }
-.bag-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.bag-head p {
-  margin: 0;
-}
-.bag-head-vol {
-  font-size: var(--text-xl);
-  line-height: 1.2;
-}
-.bag-head-left {
-  font-size: var(--text-base);
-  font-weight: var(--w-label);
-  color: var(--accent-ink);
-}
-.bag-gauge {
-  height: 10px;
-  border-radius: 999px;
-  background: var(--surface-3);
-  overflow: hidden;
-}
-.bag-gauge-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-}
-.bag-uses {
-  list-style: none;
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-}
-.bag-uses li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  align-items: baseline;
-}
-.bag-uses li span:first-child {
-  color: var(--text-strong);
-}
 .bag-adjust {
   padding: var(--space-3);
   border-radius: var(--radius);
@@ -459,6 +397,11 @@
   font-size: 14px;
   font-weight: 800;
   color: var(--on-green);
+}
+.bag-check svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 3;
 }
 .bag-check.on {
   background: var(--accent);
@@ -711,12 +654,6 @@
   border-radius: inherit;
   background: var(--orange);
 }
-/* Two full-width buttons, one under the other: side by side "Make premade bottles" broke onto two lines at 390. */
-.made-ahead-actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
 /* the bottle sheet: one tap on the batch, then set what she drank */
 .batch-pick {
   display: flex;
@@ -746,11 +683,6 @@
   line-height: 1.2;
   font-weight: var(--w-head);
 }
-.missing-pumps {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
 .batch-short {
   display: flex;
   flex-direction: column;
@@ -766,109 +698,6 @@
   max-width: 260px;
 }
 
-/* Poured from a batch: what the bottles take and what stays, above the button so it never scrolls away. */
-.night-foot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.batch-live {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-.batch-live-cell {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.batch-live-cell.is-left {
-  align-items: flex-end;
-  text-align: right;
-}
-.batch-live-num {
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-.batch-live-num.is-done {
-  color: var(--accent-ink);
-}
-.batch-even {
-  align-self: flex-start;
-  text-align: left;
-}
-
-/* the sheet that makes them */
-.night-size .value-field {
-  max-width: 220px;
-}
-/* "Milk in the batch" is a longer label than "Each bottle": the number needs its room beside it. */
-.night-size.is-batch .value-field {
-  max-width: 320px;
-}
-.night-plan,
-.night-sources {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.night-plan-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.night-plan-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.spot-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-on);
-  font-size: var(--text-lg);
-  font-weight: var(--w-strong);
-}
-.night-source {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  min-height: 48px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  border: 1.5px solid var(--line);
-  text-align: left;
-  color: var(--text);
-}
-.night-source.is-out {
-  opacity: 0.6;
-  border-style: dashed;
-}
-.night-source-use {
-  white-space: nowrap;
-  color: var(--accent-ink);
-  font-weight: var(--w-label);
-}
-.night-source.is-out .night-source-use {
-  color: var(--text-muted);
-}
 /* Undo a premade bottle: one confirm before the milk goes back on its bags. */
 .unmake-confirm {
   padding: var(--space-3);
@@ -930,26 +759,471 @@
 .fortify-table td { font-variant-numeric: tabular-nums; }
 .fortify-table td:nth-child(2) { width: 24%; }
 .fortify-note { margin: var(--space-1) 0 0; }
-.night-plan-mix { font-weight: 600; }
+/* A line the state above has nothing to say in. */
+.stash-pick > .xs:empty {
+  display: none;
+}
 
-/* a batch of fortified bottles: numbered steps, the two numbers that matter large */
-.batch-steps {
+/* ==== The milk sheets' own pieces (MilkKit.tsx) ================================================================ */
+
+/* The four ways to put milk in or get it out, as tiles two across: what it is about in its colour, then the words. */
+.stash-actions,
+.made-ahead-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: var(--space-3);
+}
+.made-ahead-actions {
+  margin-top: var(--space-1);
+}
+.way-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 68px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text-strong);
+  font-weight: var(--w-head);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-align: left;
+  transition: transform var(--duration-fast) var(--ease-out);
+  font-size: 1.125rem;
+}
+.way-tile:active {
+  transform: scale(0.97);
+}
+.way-tile .icon-circle.sm {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+.way-tile .icon-circle.sm svg {
+  width: 21px;
+  height: 21px;
+}
+.icon-circle.tone-scan {
+  background: var(--green);
+  color: var(--navy);
+}
+.missing-pumps {
+  padding: 0;
+  overflow: hidden;
+}
+.act-title {
+  display: block;
+  font-weight: var(--w-head);
+  line-height: 1.25;
+}
+.act-sub {
+  display: block;
+  margin-top: 2px;
+}
+
+/* Containers, drawn flat in the colour of the sheet they are in: glass, milk to its level, a few marks. */
+.milk-pic {
+  --milk: color-mix(in srgb, var(--accent) 48%, var(--surface));
+  --glass: var(--surface-3);
+  flex: none;
+  width: 96px;
+  height: 96px;
+  overflow: visible;
+}
+.pic-glass {
+  fill: var(--glass);
+}
+.pic-milk {
+  fill: var(--milk);
+}
+.pic-cap {
+  fill: var(--accent);
+}
+.pic-line,
+.pic-mark,
+.pic-zip {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pic-line {
+  stroke: var(--line-strong);
+}
+.pic-mark {
+  stroke: color-mix(in srgb, var(--text-strong) 34%, transparent);
+  stroke-width: 3;
+}
+.pic-zip {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+}
+.step-pic {
+  width: 56px;
+  height: 56px;
+  align-self: center;
+}
+
+/* The card a making sheet opens on: the bottles (or the jug) as they will be, and the amount under them. */
+.make-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.make-card .shelf {
+  padding: 24px var(--space-3) 5px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.shelf.is-making .spot {
+  min-height: 116px;
+}
+.shelf.is-making .spot.is-empty {
+  background: transparent;
+}
+.shelf.is-making .spot:active {
+  transform: scale(0.96);
+}
+/* A spot with a bottle in it already: there, but not part of this. */
+.spot.is-taken {
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+.spot.is-taken::before {
+  background: var(--line-strong);
+}
+.make-card.is-batch {
+  align-items: center;
+  padding-top: var(--space-5);
+}
+.make-jug {
+  width: 112px;
+  height: 112px;
+}
+.make-card.is-batch .amount-stepper {
+  width: 100%;
+}
+.amount-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+.amount-nudge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 1.75rem;
+  font-weight: var(--w-head);
+  line-height: 1;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.amount-nudge:active {
+  transform: scale(0.92);
+}
+.amount-nudge:disabled {
+  opacity: 0.45;
+}
+.amount-label {
+  font-size: var(--text-lg);
+  line-height: 1.2;
+  text-align: center;
+}
+.amount-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  cursor: text;
+}
+.amount-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  border-bottom: 2px solid transparent;
+}
+.amount-main:focus-within .amount-row {
+  border-bottom-color: var(--accent);
+}
+.amount-row .amount-input {
+  min-width: 0;
+  max-width: 100%;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  text-align: right;
+  font-size: 2.5rem;
+  font-weight: var(--w-head);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.amount-input::placeholder {
+  color: var(--text-muted);
+}
+.amount-unit {
+  font-size: 1.125rem;
+  font-weight: var(--w-label);
+  color: var(--text-muted);
+}
+
+/* A short fact on a tag, a deadline with its clock. */
+.milk-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-4);
+}
+.milk-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--w-label);
+  line-height: 1.25;
+}
+.milk-tag svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.milk-tag.is-soon {
+  background: var(--yellow-soft);
+  color: var(--text-strong);
+}
+.milk-tag.is-expired {
+  background: var(--red-soft);
+  color: var(--red-text);
+}
+
+/* What to pour from: each batch as its jug, the bags together. */
+.pour-tiles {
+  display: grid;
+  gap: var(--space-2);
+}
+.pour-tiles.of-1,
+.pour-tiles.of-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pour-tiles.of-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pour-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: var(--space-4) 4px var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--text);
+  text-align: center;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.pour-tile:active {
+  transform: scale(0.97);
+}
+.pour-tile.is-on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2.5px var(--accent);
+}
+.pour-tile .milk-pic {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 4px;
+}
+.pour-tile.is-on .milk-pic {
+  --glass: var(--surface);
+}
+.pour-tile .bag-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.pour-tile-amount {
+  font-size: 1.25rem;
+  font-weight: var(--w-head);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-strong);
+}
+.pour-tile.is-on .muted {
+  color: var(--text);
+}
+.pour-tile-until {
+  text-wrap: balance;
+  font-weight: var(--w-label);
+  color: var(--text-strong);
+}
+.mix-choices {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+.sheet-folds {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Rows in one card: what goes in each bottle, the bags to pour from, sessions to add. */
+.night-plan,
+.night-sources,
+.act-list,
+.facts,
+.bag-uses {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   list-style: none;
   margin: 0;
   padding: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.night-plan > * + *,
+.night-sources > * + *,
+.act-list > * + *,
+.facts > * + *,
+.bag-uses > * + * {
+  border-top: 1px solid var(--line);
+}
+.night-plan-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.night-plan-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.night-plan-take {
+  font-weight: var(--w-label);
+  color: var(--text-strong);
+}
+.night-plan-take .muted {
+  font-weight: var(--w-body);
+}
+.night-plan-mix {
+  font-weight: 600;
+}
+.spot-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px 13px 10px 10px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--text-lg);
+  font-weight: var(--w-strong);
+}
+.night-source {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--space-2) var(--space-4);
+  text-align: left;
+  color: var(--text);
+}
+.night-source:active,
+.act-row:active {
+  background: var(--surface-2);
+}
+.night-source-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.night-source-title {
+  font-weight: var(--w-head);
+  color: var(--text-strong);
+}
+.bag-code {
+  font-size: var(--text-base);
+  font-weight: var(--w-body, 600);
+}
+.night-source-use {
+  white-space: nowrap;
+  color: var(--accent-ink);
+  font-weight: var(--w-label);
+}
+.night-source.is-out .night-source-title,
+.night-source.is-out .night-source-use {
+  color: var(--text-muted);
+}
+
+/* A recipe is one card read down a line: the step, its number large, a drawing of it at the side. */
+.batch-steps {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 .batch-step {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius);
-  background: var(--surface);
+  min-height: 80px;
+  padding: var(--space-3) 0;
+}
+.batch-step + .batch-step::before {
+  content: '';
+  position: absolute;
+  top: -30px;
+  left: 15px;
+  width: 2px;
+  height: 38px;
+  background: var(--accent-soft);
+}
+.batch-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 50px;
+  bottom: 0;
+  left: 15px;
+  width: 2px;
+  background: var(--accent-soft);
 }
 .batch-n {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -963,9 +1237,11 @@
 }
 .batch-main {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  padding-top: 3px;
 }
 .batch-fit {
   display: flex;
@@ -981,16 +1257,227 @@
   font-size: calc(var(--text-2xl) * 1.25);
   line-height: 1.15;
   font-weight: var(--w-strong);
+  letter-spacing: -0.02em;
+  color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
 
-/* A fortified bottle's mixing time, as a quiet line on a good bottle. */
-.mixed-time-link {
-  align-self: flex-start;
-  min-height: 44px;
+/* Poured from a batch: what the bottles take and what stays, above the button so it never scrolls away. */
+.night-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.batch-live {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px var(--space-4);
+}
+.batch-live-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.batch-live-cell.is-left {
+  align-items: flex-end;
+  text-align: right;
+}
+.batch-live-num {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+.batch-live-num.is-done {
+  color: var(--accent-ink);
+}
+.batch-live-bar {
+  grid-column: 1 / -1;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+.batch-live-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--duration-normal) var(--ease-out);
+}
+.batch-even {
+  align-self: center;
+  margin: -4px 0;
+  text-align: center;
 }
 
-/* A line the state above has nothing to say in. */
-.stash-pick > .xs:empty {
-  display: none;
+/* One bag, batch or bottle: its picture, what it holds, until when; then what is known, then what can be done. */
+.bag-sheet {
+  flex: 1 0 auto;
+}
+.bag-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+.bag-head p {
+  margin: 0;
+}
+.bag-head-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.bag-head-vol {
+  font-size: 2.25rem;
+  font-weight: var(--w-head);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--text-strong);
+}
+.bag-head-left {
+  font-size: var(--text-lg);
+  font-weight: var(--w-label);
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+.bag-head-sub {
+  margin-bottom: var(--space-2) !important;
+}
+.spot.is-pic {
+  flex: none;
+  width: 72px;
+  height: 104px;
+  margin: 10px 12px 0;
+  border-radius: 20px 20px 16px 16px;
+}
+.spot.is-pic .spot-num {
+  font-size: 2.25rem;
+}
+.fact {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-base);
+  text-align: left;
+  color: var(--text);
+}
+.fact > .muted {
+  flex: none;
+}
+.fact-value {
+  min-width: 0;
+  text-align: right;
+  font-weight: var(--w-label);
+  color: var(--text-strong);
+}
+.fact-line {
+  display: block;
+}
+.fact-change {
+  margin-left: var(--space-2);
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fact-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+.in-time-move.is-inset {
+  border-radius: 0;
+  box-shadow: none;
+}
+.bag-uses li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+}
+.bag-uses li span:first-child {
+  color: var(--text-strong);
+}
+.act-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--space-2) var(--space-4);
+  text-align: left;
+  font-weight: var(--w-label);
+  color: var(--text-strong);
+}
+.act-row:disabled {
+  opacity: 0.55;
+}
+.act-row.is-danger {
+  color: var(--red-text);
+}
+.act-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.act-icon[class*='tone-'] {
+  color: var(--on-accent);
+}
+.act-row .act-icon.tone-sleep {
+  background: var(--teal);
+}
+.act-row .act-icon.tone-feeding {
+  background: var(--orange);
+}
+.act-row .act-icon.tone-pumping {
+  background: var(--purple);
+}
+.act-row.is-danger .act-icon {
+  background: var(--red-soft);
+  color: var(--red-text);
+}
+.act-icon svg {
+  width: 21px;
+  height: 21px;
+}
+.act-chev {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--text-muted);
+}
+/* The narrowest phones: five bottles still hold "100 mL" each, and the picture leaves room for the deadline. */
+@media (max-width: 359px) {
+  .shelf.is-making {
+    gap: 5px;
+    padding-inline: var(--space-2);
+  }
+  .shelf.is-making .spot-vol {
+    letter-spacing: -0.03em;
+  }
+  .bag-head .milk-pic {
+    width: 76px;
+    height: 76px;
+  }
+  .bag-head {
+    gap: var(--space-3);
+    padding-inline: 0;
+  }
+  .bag-head .milk-tag svg {
+    display: none;
+  }
 }
