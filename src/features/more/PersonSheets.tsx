@@ -14,7 +14,7 @@ function RoleField({ value, onChange }: { value: Role | null; onChange: (r: Role
   return (
     <div className="stack people-field" role="group" aria-label="Role">
       <span className="text-field-label">Role on the timeline</span>
-      <PillChoice tone="teal" value={value} onChange={onChange} options={ROLE_OPTIONS} />
+      <PillChoice value={value} onChange={onChange} options={ROLE_OPTIONS} />
     </div>
   )
 }
@@ -276,7 +276,7 @@ function ScreenField({ person, people }: { person: Person; people: People }) {
   return (
     <form className="stack people-form people-section" onSubmit={save} noValidate data-testid="screen-field">
       <h3 className="field-group-title">Their phone shows</h3>
-      <PillChoice tone="teal" value={screen} onChange={(v) => { setScreen(v); setSaved(false) }} options={SCREEN_OPTIONS} />
+      <PillChoice value={screen} onChange={(v) => { setScreen(v); setSaved(false) }} options={SCREEN_OPTIONS} />
       {screen === 'simple' ? (
         <div className="stack screen-actions" role="group" aria-label="Buttons on the simple screen">
           {SIMPLE_ACTIONS.map((a) => (

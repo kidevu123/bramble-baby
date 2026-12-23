@@ -112,7 +112,7 @@ export function MilkIntakeForm({ draft, onChange, unit, windows, now, added, las
 
         <div className="stack intake-where">
           <span className="text-field-label">Where is it now?</span>
-          <PillChoice tone="teal" value={draft.location} onChange={setLocation} options={LOCATIONS} />
+          <PillChoice value={draft.location} onChange={setLocation} options={LOCATIONS} />
         </div>
 
         {draft.location !== 'freezer' ? (

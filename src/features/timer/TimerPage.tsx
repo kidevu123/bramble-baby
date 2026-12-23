@@ -231,7 +231,7 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
   }
 
   return (
-    <main className={`timer-page timer-${tone}`}>
+    <main className="timer-page" data-tone={tone === 'feeding' ? 'feed' : tone === 'tummy' ? 'activity' : tone === 'note' ? 'default' : tone}>
       <header className="timer-head">
         <BackButton onClick={() => leave('back')} />
         <span className="timer-kind">{TITLE[kind]}</span>
@@ -279,7 +279,7 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
         ) : null}
         {kind === 'pumping' && pumpOptions.length ? (
           <FieldGroup title="Pump">
-            <PillChoice options={pumpOptions} value={pump} onChange={(name) => { pumpTouched.current = true; setPump(name === pump ? null : name) }} tone="purple" />
+            <PillChoice options={pumpOptions} value={pump} onChange={(name) => { pumpTouched.current = true; setPump(name === pump ? null : name) }} />
           </FieldGroup>
         ) : null}
         {kind === 'pumping' ? <PlaceChoice place={place} onPlace={setPlace} line={placeNote(place, start, windows)} /> : null}
@@ -343,7 +343,7 @@ function StartedLine({ start, onChange }: { start: Date; onChange: (d: Date) => 
 function PlaceChoice({ place, onPlace, line }: { place: MilkLocation; onPlace: (p: MilkLocation) => void; line: ReturnType<typeof placeNote> }) {
   return (
     <FieldGroup title="Milk goes in">
-      <PillChoice options={PLACE_OPTIONS} value={place} onChange={onPlace} tone="teal" />
+      <PillChoice options={PLACE_OPTIONS} value={place} onChange={onPlace} />
       {line ? (
         <p className={`small ${line.late ? 'text-health' : 'text-pumping'}`} role="status" data-testid="place-note">
           {line.text}

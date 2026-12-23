@@ -36,7 +36,7 @@
   fill: var(--orange);
 }
 .cal-solid {
-  fill: var(--green);
+  fill: var(--tile-solids);
 }
 .cal-pee {
   fill: var(--yellow);
@@ -78,7 +78,7 @@
   background: var(--orange);
 }
 .cal-solid-dot {
-  background: var(--green);
+  background: var(--tile-solids);
 }
 .cal-pee-dot {
   background: var(--yellow);

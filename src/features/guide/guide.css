@@ -30,9 +30,9 @@
   white-space: nowrap;
 }
 .guide-chip.active {
-  background: var(--teal);
-  border-color: var(--teal);
-  color: var(--on-teal);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-on);
 }
 .guide-chip.is-now::after {
   content: '';
@@ -128,7 +128,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--teal);
+  background: var(--accent);
 }
 /* Normal, even if it worries you: the reassuring green; Not yet: quiet grey, nothing to do. */
 .guide-lines.is-normal li::before {
@@ -147,9 +147,6 @@
   margin: 0;
   font-size: var(--text-sm);
   color: var(--text-muted);
-}
-.guide-lines.is-call {
-  border-left: 3px solid var(--orange);
 }
 .guide-lines.is-call li::before {
   background: var(--orange);
@@ -171,7 +168,7 @@
   font-size: var(--text-sm);
 }
 .guide-sources a {
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }
 .guide-pager {
   display: flex;

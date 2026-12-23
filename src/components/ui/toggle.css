@@ -16,7 +16,7 @@
   transition: background-color var(--duration-fast);
 }
 .toggle.on .toggle-track {
-  background: linear-gradient(90deg, var(--teal-dark), var(--teal));
+  background: var(--accent);
 }
 .toggle-knob {
   position: absolute;

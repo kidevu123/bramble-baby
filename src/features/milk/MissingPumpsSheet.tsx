@@ -60,6 +60,7 @@ export function MissingPumpsSheet({ open, child, sessions, unit, now, onClose }:
   }
   return (
     <Sheet
+      kind="pumping"
       open={open}
       title="Pumped, not in the stash"
       onClose={onClose}
@@ -91,7 +92,6 @@ export function MissingPumpsSheet({ open, child, sessions, unit, now, onClose }:
       </ul>
       <FieldGroup title="The milk is in" hint="For all the ticked ones. A bag that is somewhere else is moved from its own sheet afterwards.">
         <PillChoice
-          tone="teal"
           value={place}
           onChange={setPlace}
           options={[

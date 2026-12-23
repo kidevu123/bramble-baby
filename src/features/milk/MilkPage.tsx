@@ -8,6 +8,7 @@ import { Sheet } from '../../components/ui/Sheet'
 import { ChevronDownIcon, JugIcon, PlusIcon, QrIcon, TrashIcon } from '../../components/icons'
 import { TextField, TimeField } from '../../components/ui/Field'
 import { volumeLabel } from '../../lib/units'
+import { bottleLevel } from './bottle-level'
 import { BagRow, StashKey } from './BagRow'
 import { NicuTripSheet } from './NicuTripSheet'
 import { BatchSheet } from './BatchSheet'
@@ -200,34 +201,226 @@ export function MilkPage() {
     setRequest({ kind: 'bottle', bag })
   }
 
+  const fullestMl = Math.max(0, ...[...spotBottles.values()].map((b) => b.remaining_ml))
+  const madeAhead = batches.length > 0 || spotBottles.size > 0 || strays.length > 0
+  const ahead = (
+    <>
+      {!stash.isLoading && batches.length ? (
+        <section className="batches" aria-label="Batch" data-testid="batches">
+          <header className="stash-section-head">
+            <h3>{batches.length === 1 ? 'Batch' : 'Batches'}</h3>
+            <span className="small muted">Pour each bottle from it</span>
+          </header>
+          <ul className="batch-list">
+            {batches.map((b) => {
+              const state = bagState(b, now)
+              return (
+                <li key={b.id}>
+                  <button type="button" className={`batch-row state-${state}`} onClick={() => setSelected(b)} aria-label={`Batch ${b.code}, ${formatMl(b.remaining_ml, unit)} left of ${formatMl(b.volume_ml, unit)}, ${batchStrength(b)}, good until ${bagStamp(parseDate(b.expires_at), now)}`}>
+                    <span className="icon-circle tone-feeding" aria-hidden>
+                      <JugIcon />
+                    </span>
+                    <span className="grow batch-row-main" aria-hidden>
+                      <span className="batch-row-vol">
+                        {formatMl(b.remaining_ml, unit)} <span className="bag-left-tag">left</span>
+                      </span>
+                      <span className="xs muted">
+                        of {formatMl(b.volume_ml, unit)} · {batchStrength(b)}
+                      </span>
+                      <span className="batch-gauge">
+                        <span className="batch-gauge-fill" style={{ width: `${Math.max(3, Math.min(100, Math.round((b.remaining_ml / Math.max(1, b.volume_ml)) * 100)))}%` }} />
+                      </span>
+                    </span>
+                    <span className="bag-due" aria-hidden>
+                      <span className="xs muted">Good until</span>
+                      <span className={`xs bag-when ${state === 'soon' ? 'text-pumping' : ''}`}>{bagStamp(parseDate(b.expires_at), now, { today: '' })}</span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      {/* A household that fortifies gets Make a batch even with no fridge milk in the stash: the recipe for any amount. */}
+      {!stash.isLoading && (spotBottles.size || ((canPour || Boolean(tracking?.fortify)) && !nicu)) ? (
+        <section className="night-bottles" aria-label="Premade bottles" data-testid="night-bottles">
+          <header className="stash-section-head">
+            <h3>Premade bottles</h3>
+            <span className="small muted spot-head-right">
+              {spotBottles.size ? `${spotBottles.size} ready · ${formatMl([...spotBottles.values()].reduce((sum, b) => sum + b.remaining_ml, 0), unit)}` : 'Made ahead, one per spot'}
+              {spotBottles.size ? (
+                <button
+                  type="button"
+                  className="link-btn xs spot-rearrange"
+                  aria-pressed={rearranging}
+                  onClick={() => {
+                    setRearranging((v) => !v)
+                    setMoving(null)
+                    move.reset()
+                  }}
+                >
+                  {rearranging ? 'Done' : 'Rearrange'}
+                </button>
+              ) : null}
+            </span>
+          </header>
+          {rearranging ? (
+            <p className="xs muted spot-hint" role="status">
+              {moving ? `Now tap the spot for bottle ${moving.spot}, or the same bottle to cancel.` : 'Tap a bottle, then the spot to move it to. A bottle already there swaps places.'}
+            </p>
+          ) : null}
+          <ul className="spot-grid shelf">
+            {Array.from({ length: NIGHT_SPOTS }, (_, i) => i + 1).map((spot) => {
+              const b = spotBottles.get(spot)
+              if (!b) {
+                // Empty spots take a bottle while rearranging; otherwise they are only a picture of the fridge.
+                return rearranging && moving ? (
+                  <li key={spot}>
+                    <button type="button" className="spot is-empty is-target" onClick={() => tapSpot(spot, undefined)} aria-label={`Move bottle ${moving.spot} to spot ${spot}`}>
+                      <span className="spot-num">{spot}</span>
+                      <span className="spot-vol">empty</span>
+                    </button>
+                  </li>
+                ) : (
+                  <li key={spot} className="spot is-empty" aria-label={`Spot ${spot}, empty`}>
+                    <span className="spot-num">{spot}</span>
+                    <span className="spot-vol">empty</span>
+                  </li>
+                )
+              }
+              const state = bagState(b, now)
+              return (
+                <li key={spot}>
+                  <button
+                    type="button"
+                    style={bottleLevel(b.remaining_ml, fullestMl)}
+                    className={`spot is-filled state-${state}${rearranging ? ' is-rearranging' : ''}${moving?.id === b.id ? ' is-moving' : ''}`}
+                    onClick={() => tapSpot(spot, b)}
+                    aria-pressed={rearranging ? moving?.id === b.id : undefined}
+                    aria-label={rearranging && moving && moving.id !== b.id ? `Swap bottle ${moving.spot} with bottle ${spot}` : `Premade bottle ${spot}, ${formatMl(b.remaining_ml, unit)}${b.kcal_per_oz ? `, fortified to ${b.kcal_per_oz} kcal/oz` : ''}${state === 'expired' ? ', expired' : ''}`}
+                  >
+                    <span className="spot-num">{spot}</span>
+                    <span className="spot-vol">{state === 'expired' ? 'expired' : formatMl(b.remaining_ml, unit)}</span>
+                    {b.kcal_per_oz && state !== 'expired' ? <span className="spot-kcal">{b.kcal_per_oz} kcal</span> : null}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {move.isError ? (
+            <p className="log-error" role="alert">
+              {describeApiError(move.error)}
+            </p>
+          ) : null}
+          {strays.length ? (
+            <ul className="bag-list" aria-label="Premade bottles without a spot" data-testid="stray-bottles">
+              {strays.map((b) => (
+                <BagRow key={b.id} bag={b} unit={unit} now={now} place={false} onOpen={() => setSelected(b)} />
+              ))}
+            </ul>
+          ) : null}
+          {/* Two ways to make milk ahead: bottles in the numbered spots, or one container to pour from. */}
+          {(canPour || Boolean(tracking?.fortify)) && !rearranging ? (
+            <div className="made-ahead-actions">
+              {canMake ? (
+                <Button
+                  variant="secondary"
+                  block
+                  onClick={() => {
+                    setMakingFrom(null)
+                    setMaking(true)
+                  }}
+                >
+                  Make premade bottles
+                </Button>
+              ) : null}
+              <Button variant="secondary" block onClick={() => setBatching(true)}>
+                Make a batch
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+    </>
+  )
+
   return (
     <>
       <TopBar title="Stash" />
       <main className="page stack milk-page">
-        <section className="stash-summary">
-          <div className="stash-stat">
-            <span className="stash-num">{counts.cold.count}</span>
-            <span className="xs muted stash-sub">{counts.room.count ? (
-                <>
-                  in fridge <span className="stash-out">· {counts.room.count} out</span>
-                </>
-              ) : (
-                'in fridge'
-              )}</span>
-            <span className="xs strong stash-sub">{stashVolume(counts.cold.ml, unit)}</span>
-          </div>
-          <div className="stash-stat">
-            <span className="stash-num">{counts.frozen.count}</span>
-            <span className="xs muted stash-sub">frozen</span>
-            <span className="xs strong stash-sub">{stashVolume(counts.frozen.ml, unit)}</span>
-          </div>
-          <div className="stash-stat">
-            <span className={`stash-num ${counts.expired.count ? 'text-health' : counts.soon.count ? 'text-pumping' : ''}`}>{counts.expired.count || counts.soon.count}</span>
-            <span className="xs muted stash-sub">{counts.expired.count ? 'expired' : 'expiring soon'}</span>
-            <span className="xs strong stash-sub">{stashVolume(counts.expired.count ? counts.expired.ml : counts.soon.ml, unit)}</span>
-          </div>
-        </section>
+        {stash.isError ? (
+          <p className="log-error" role="alert">
+            {describeApiError(stash.error)}
+          </p>
+        ) : null}
 
+        {/* What the next feed comes from leads the page: the batch, then the bottles in their spots. With nothing made
+            ahead the block is only a way to make some, and waits under the summary. */}
+        {madeAhead ? ahead : null}
+        {/* The two ways in, side by side. */}
+        <div className="row stash-actions">
+          <Button size="lg" block onClick={() => { setScanError(null); setScanning(true) }}>
+            <QrIcon className="btn-icon" /> Scan a bag
+          </Button>
+          <Button size="lg" variant="secondary" block onClick={() => setAdding(true)} aria-label="Add milk you already have">
+            <PlusIcon className="btn-icon" /> Add milk
+          </Button>
+        </div>
+        {missing.length ? (
+          <section className="card card-pad missing-pumps" aria-label="Pumped, not in the stash" data-testid="missing-pumps">
+            <span className="strong">
+              {missing.length} pumping {missing.length === 1 ? 'session is' : 'sessions are'} not in the stash · {formatMl(missing.reduce((sum, p) => sum + toMl(p.amount ?? 0, unit), 0), unit)}
+            </span>
+            <span className="small muted">Saved without {missing.length === 1 ? 'its' : 'their'} milk going in. Add what is still there.</span>
+            <Button variant="secondary" block onClick={() => setBackfilling(true)}>
+              Add to the stash
+            </Button>
+          </section>
+        ) : null}
+        {/* What there is, in one card: how long it lasts, then where it is. */}
+        <div className="card card-pad stash-overview">
+          {!stash.isLoading && !nicu ? (
+            <section className="runway" data-testid="stash-runway" aria-label="How long the stash lasts">
+            <span className="runway-head">{runwayHeadline(runway)}</span>
+            <span className="small runway-line">{runwayLine(runway, unit, child.first_name)}</span>
+            {runway.goalDays !== null ? (
+              <>
+                {runway.goalProgress !== null ? (
+                  <span className="runway-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(runway.goalProgress * 100)} aria-label="Stash goal">
+                    <span className="runway-fill" style={{ width: `${Math.max(2, Math.round(runway.goalProgress * 100))}%` }} />
+                  </span>
+                ) : null}
+                <span className="xs muted runway-goal">{goalLine(runway, unit, child.first_name, now)}</span>
+              </>
+            ) : null}
+          </section>
+          ) : null}
+          <section className="stash-summary">
+            <div className="stash-stat">
+              <span className="stash-num">{counts.cold.count}</span>
+              <span className="xs muted stash-sub">{counts.room.count ? (
+                  <>
+                    in fridge <span className="stash-out">· {counts.room.count} out</span>
+                  </>
+                ) : (
+                  'in fridge'
+                )}</span>
+              <span className="xs strong stash-sub">{stashVolume(counts.cold.ml, unit)}</span>
+            </div>
+            <div className="stash-stat">
+              <span className="stash-num">{counts.frozen.count}</span>
+              <span className="xs muted stash-sub">frozen</span>
+              <span className="xs strong stash-sub">{stashVolume(counts.frozen.ml, unit)}</span>
+            </div>
+            <div className="stash-stat">
+              <span className={`stash-num ${counts.expired.count ? 'text-health' : counts.soon.count ? 'text-pumping' : ''}`}>{counts.expired.count || counts.soon.count}</span>
+              <span className="xs muted stash-sub">{counts.expired.count ? 'expired' : 'expiring soon'}</span>
+              <span className="xs strong stash-sub">{stashVolume(counts.expired.count ? counts.expired.ml : counts.soon.ml, unit)}</span>
+            </div>
+          </section>
+        </div>
         {!stash.isLoading && nicu ? (
           <section className="card card-pad runway" data-testid="nicu-stash" aria-label="Taken to the NICU">
             <span className="runway-head">{trips.weekBags ? `${trips.weekBags} ${trips.weekBags === 1 ? 'bag' : 'bags'} · ${formatMl(trips.weekMl, unit)}` : 'Nothing taken in yet'}</span>
@@ -245,187 +438,8 @@ export function MilkPage() {
             ) : null}
           </section>
         ) : null}
-        {!stash.isLoading && !nicu ? (
-          <section className="card card-pad runway" data-testid="stash-runway" aria-label="How long the stash lasts">
-            <span className="runway-head">{runwayHeadline(runway)}</span>
-            <span className="small runway-line">{runwayLine(runway, unit, child.first_name)}</span>
-            {runway.goalDays !== null ? (
-              <>
-                {runway.goalProgress !== null ? (
-                  <span className="runway-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(runway.goalProgress * 100)} aria-label="Stash goal">
-                    <span className="runway-fill" style={{ width: `${Math.max(2, Math.round(runway.goalProgress * 100))}%` }} />
-                  </span>
-                ) : null}
-                <span className="xs muted runway-goal">{goalLine(runway, unit, child.first_name, now)}</span>
-              </>
-            ) : null}
-          </section>
-        ) : null}
-        {/* The two ways in, side by side: the bag list right under them is what the page is for. */}
-        <div className="row stash-actions">
-          <Button size="lg" block onClick={() => { setScanError(null); setScanning(true) }}>
-            <QrIcon className="btn-icon" /> Scan a bag
-          </Button>
-          <Button size="lg" variant="secondary" block onClick={() => setAdding(true)} aria-label="Add milk you already have">
-            <PlusIcon className="btn-icon" /> Add milk
-          </Button>
-        </div>
-        {stash.isError ? (
-          <p className="log-error" role="alert">
-            {describeApiError(stash.error)}
-          </p>
-        ) : null}
 
-        {missing.length ? (
-          <section className="card card-pad missing-pumps" aria-label="Pumped, not in the stash" data-testid="missing-pumps">
-            <span className="strong">
-              {missing.length} pumping {missing.length === 1 ? 'session is' : 'sessions are'} not in the stash · {formatMl(missing.reduce((sum, p) => sum + toMl(p.amount ?? 0, unit), 0), unit)}
-            </span>
-            <span className="small muted">Saved without {missing.length === 1 ? 'its' : 'their'} milk going in. Add what is still there.</span>
-            <Button variant="secondary" block onClick={() => setBackfilling(true)}>
-              Add to the stash
-            </Button>
-          </section>
-        ) : null}
-
-        {!stash.isLoading && batches.length ? (
-          <section className="batches" aria-label="Batch" data-testid="batches">
-            <header className="stash-section-head">
-              <h3>{batches.length === 1 ? 'Batch' : 'Batches'}</h3>
-              <span className="small muted">Pour each bottle from it</span>
-            </header>
-            <ul className="batch-list">
-              {batches.map((b) => {
-                const state = bagState(b, now)
-                return (
-                  <li key={b.id}>
-                    <button type="button" className={`batch-row state-${state}`} onClick={() => setSelected(b)} aria-label={`Batch ${b.code}, ${formatMl(b.remaining_ml, unit)} left of ${formatMl(b.volume_ml, unit)}, ${batchStrength(b)}, good until ${bagStamp(parseDate(b.expires_at), now)}`}>
-                      <span className="icon-circle tone-feeding" aria-hidden>
-                        <JugIcon />
-                      </span>
-                      <span className="grow batch-row-main" aria-hidden>
-                        <span className="batch-row-vol">
-                          {formatMl(b.remaining_ml, unit)} <span className="bag-left-tag">left</span>
-                        </span>
-                        <span className="xs muted">
-                          of {formatMl(b.volume_ml, unit)} · {batchStrength(b)}
-                        </span>
-                        <span className="batch-gauge">
-                          <span className="batch-gauge-fill" style={{ width: `${Math.max(3, Math.min(100, Math.round((b.remaining_ml / Math.max(1, b.volume_ml)) * 100)))}%` }} />
-                        </span>
-                      </span>
-                      <span className="bag-due" aria-hidden>
-                        <span className="xs muted">Good until</span>
-                        <span className={`xs bag-when ${state === 'soon' ? 'text-pumping' : ''}`}>{bagStamp(parseDate(b.expires_at), now, { today: '' })}</span>
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        ) : null}
-
-        {/* A household that fortifies gets Make a batch even with no fridge milk in the stash: the recipe for any amount. */}
-        {!stash.isLoading && (spotBottles.size || ((canPour || Boolean(tracking?.fortify)) && !nicu)) ? (
-          <section className="night-bottles" aria-label="Premade bottles" data-testid="night-bottles">
-            <header className="stash-section-head">
-              <h3>Premade bottles</h3>
-              <span className="small muted spot-head-right">
-                {spotBottles.size ? `${spotBottles.size} ready · ${formatMl([...spotBottles.values()].reduce((sum, b) => sum + b.remaining_ml, 0), unit)}` : 'Made ahead, one per spot'}
-                {spotBottles.size ? (
-                  <button
-                    type="button"
-                    className="link-btn xs spot-rearrange"
-                    aria-pressed={rearranging}
-                    onClick={() => {
-                      setRearranging((v) => !v)
-                      setMoving(null)
-                      move.reset()
-                    }}
-                  >
-                    {rearranging ? 'Done' : 'Rearrange'}
-                  </button>
-                ) : null}
-              </span>
-            </header>
-            {rearranging ? (
-              <p className="xs muted spot-hint" role="status">
-                {moving ? `Now tap the spot for bottle ${moving.spot}, or the same bottle to cancel.` : 'Tap a bottle, then the spot to move it to. A bottle already there swaps places.'}
-              </p>
-            ) : null}
-            <ul className="spot-grid">
-              {Array.from({ length: NIGHT_SPOTS }, (_, i) => i + 1).map((spot) => {
-                const b = spotBottles.get(spot)
-                if (!b) {
-                  // Empty spots take a bottle while rearranging; otherwise they are only a picture of the fridge.
-                  return rearranging && moving ? (
-                    <li key={spot}>
-                      <button type="button" className="spot is-empty is-target" onClick={() => tapSpot(spot, undefined)} aria-label={`Move bottle ${moving.spot} to spot ${spot}`}>
-                        <span className="spot-num">{spot}</span>
-                        <span className="spot-vol">empty</span>
-                      </button>
-                    </li>
-                  ) : (
-                    <li key={spot} className="spot is-empty" aria-label={`Spot ${spot}, empty`}>
-                      <span className="spot-num">{spot}</span>
-                      <span className="spot-vol">empty</span>
-                    </li>
-                  )
-                }
-                const state = bagState(b, now)
-                return (
-                  <li key={spot}>
-                    <button
-                      type="button"
-                      className={`spot is-filled state-${state}${rearranging ? ' is-rearranging' : ''}${moving?.id === b.id ? ' is-moving' : ''}`}
-                      onClick={() => tapSpot(spot, b)}
-                      aria-pressed={rearranging ? moving?.id === b.id : undefined}
-                      aria-label={rearranging && moving && moving.id !== b.id ? `Swap bottle ${moving.spot} with bottle ${spot}` : `Premade bottle ${spot}, ${formatMl(b.remaining_ml, unit)}${b.kcal_per_oz ? `, fortified to ${b.kcal_per_oz} kcal/oz` : ''}${state === 'expired' ? ', expired' : ''}`}
-                    >
-                      <span className="spot-num">{spot}</span>
-                      <span className="spot-vol">{state === 'expired' ? 'expired' : formatMl(b.remaining_ml, unit)}</span>
-                      {b.kcal_per_oz && state !== 'expired' ? <span className="spot-kcal">{b.kcal_per_oz} kcal</span> : null}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-            {move.isError ? (
-              <p className="log-error" role="alert">
-                {describeApiError(move.error)}
-              </p>
-            ) : null}
-            {strays.length ? (
-              <ul className="bag-list" aria-label="Premade bottles without a spot" data-testid="stray-bottles">
-                {strays.map((b) => (
-                  <BagRow key={b.id} bag={b} unit={unit} now={now} place={false} onOpen={() => setSelected(b)} />
-                ))}
-              </ul>
-            ) : null}
-            {/* Two ways to make milk ahead: bottles in the numbered spots, or one container to pour from. */}
-            {(canPour || Boolean(tracking?.fortify)) && !rearranging ? (
-              <div className="made-ahead-actions">
-                {canMake ? (
-                  <Button
-                    variant="secondary"
-                    block
-                    onClick={() => {
-                      setMakingFrom(null)
-                      setMaking(true)
-                    }}
-                  >
-                    Make premade bottles
-                  </Button>
-                ) : null}
-                <Button variant="secondary" block onClick={() => setBatching(true)}>
-                  Make a batch
-                </Button>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
+        {madeAhead ? null : ahead}
         {stash.isLoading ? <p className="small muted">Loading…</p> : null}
         {!stash.isLoading && sections.length === 0 && !spotBottles.size && !batches.length ? (
           <p className="small muted">Nothing in the stash. Print a milk label from a pumping session, or add milk you already have, and each bag shows up here with a QR code.</p>
@@ -489,7 +503,7 @@ export function MilkPage() {
         ) : null}
       </main>
 
-      <Sheet open={scanning} title="Scan a milk bag" onClose={() => setScanning(false)}>
+      <Sheet open={scanning} title="Scan a milk bag" kind="pumping" onClose={() => setScanning(false)}>
         {scanning ? (
           <div className="stack">
             <QrScanner key={scanAttempt} onDecode={onDecode} accept={accept} onCancel={() => setScanning(false)} />
@@ -502,7 +516,7 @@ export function MilkPage() {
         ) : null}
       </Sheet>
 
-      <Sheet open={selected !== null} title={selected ? stashItemName(selected) : ''} onClose={() => setSelected(null)}>
+      <Sheet open={selected !== null} title={selected ? stashItemName(selected) : ''} kind={selected && (isBatch(selected) || isNightBottle(selected)) ? 'bottle' : 'pumping'} onClose={() => setSelected(null)}>
         {selected ? (
           <BagActions
             bag={selected}
@@ -543,7 +557,7 @@ export function MilkPage() {
         ) : null}
       </Sheet>
 
-      <Sheet open={recoding !== null} title="Scan the travel sticker" onClose={() => setRecoding(null)}>
+      <Sheet open={recoding !== null} title="Scan the travel sticker" kind="pumping" onClose={() => setRecoding(null)}>
         {recoding ? (
           <div className="stack">
             <p className="small muted">

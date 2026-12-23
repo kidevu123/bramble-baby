@@ -159,10 +159,10 @@ export function SolidsSheet({ child, editing, recentFeedings, onClose }: Props) 
         </div>
       </FieldGroup>
       <FieldGroup title="How much">
-        <PillChoice tone="green" value={amount} onChange={setAmount} options={AMOUNTS} />
+        <PillChoice value={amount} onChange={setAmount} options={AMOUNTS} />
       </FieldGroup>
       <FieldGroup title="How">
-        <PillChoice tone="green" value={method} onChange={setMethod} options={[{ value: 'parent fed', label: 'Spoon fed' }, { value: 'self fed', label: 'Self fed / BLW' }]} />
+        <PillChoice value={method} onChange={setMethod} options={[{ value: 'parent fed', label: 'Spoon fed' }, { value: 'self fed', label: 'Self fed / BLW' }]} />
       </FieldGroup>
       <NoteField label="Note" value={note} onChange={setNote} placeholder="Gagged a little, loved the texture…" />
       <SheetFooter

@@ -42,7 +42,7 @@ export function TimeField({
   }
   const row = (
     <label className="time-field">
-      <span className="time-field-label">{label}</span>
+      <span className="time-field-label">{label.replace(/:\s*$/, '')}</span>
       <span className="time-field-value">
         {value ? formatWhen(value) : placeholder}
         <input
@@ -223,13 +223,11 @@ export function PillChoice<T extends string>({
   options,
   value,
   onChange,
-  tone = 'teal',
   label,
 }: {
   options: { value: T; label: string }[]
   value: T | null
   onChange: (v: T) => void
-  tone?: 'teal' | 'orange' | 'green' | 'purple'
   /** Accessible name; inside a FieldGroup the group's title names it. */
   label?: string
 }) {
@@ -242,7 +240,7 @@ export function PillChoice<T extends string>({
           type="button"
           role="radio"
           aria-checked={o.value === value}
-          className={o.value === value ? `pill-opt active pill-${tone}` : 'pill-opt'}
+          className={o.value === value ? 'pill-opt active' : 'pill-opt'}
           onClick={() => onChange(o.value)}
         >
           {o.label}
@@ -257,13 +255,11 @@ export function PillToggles<T extends string>({
   options,
   values,
   onToggle,
-  tone = 'teal',
   label,
 }: {
   options: { value: T; label: string }[]
   values: T[]
   onToggle: (v: T) => void
-  tone?: 'teal' | 'orange' | 'green' | 'purple'
   /** Accessible name; inside a FieldGroup the group's title names it. */
   label?: string
 }) {
@@ -273,7 +269,7 @@ export function PillToggles<T extends string>({
       {options.map((o) => {
         const on = values.includes(o.value)
         return (
-          <button key={o.value} type="button" aria-pressed={on} className={on ? `pill-opt active pill-${tone}` : 'pill-opt'} onClick={() => onToggle(o.value)}>
+          <button key={o.value} type="button" aria-pressed={on} className={on ? 'pill-opt active' : 'pill-opt'} onClick={() => onToggle(o.value)}>
             {o.label}
           </button>
         )

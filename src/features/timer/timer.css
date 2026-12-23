@@ -39,23 +39,9 @@
   max-width: 720px;
   margin: 0 auto;
   color: var(--text);
-  --accent: var(--teal);
-  --accent-soft: var(--teal-soft);
   background:
     radial-gradient(90% 45% at 50% 0%, var(--accent-soft) 0%, transparent 70%),
     var(--bg);
-}
-.timer-feeding {
-  --accent: var(--orange);
-  --accent-soft: var(--orange-soft);
-}
-.timer-pumping {
-  --accent: var(--purple);
-  --accent-soft: var(--purple-soft);
-}
-.timer-tummy {
-  --accent: var(--pink);
-  --accent-soft: var(--pink-soft);
 }
 .timer-head {
   display: grid;
@@ -83,8 +69,8 @@
 .timer-clock {
   font-size: var(--text-timer);
   font-weight: var(--w-head);
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
   color: var(--text-strong);
   line-height: 1;
 }
@@ -175,10 +161,11 @@
 }
 .timer-started-time {
   position: relative;
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   font-weight: var(--w-label);
-  border-bottom: 2px solid var(--teal);
-  padding-bottom: 1px;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 .timer-started-time input {
   position: absolute;

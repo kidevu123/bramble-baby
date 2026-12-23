@@ -70,7 +70,7 @@ export function StashPicker({ open, child, unit, onPick, onClose, selected, at }
   const onDecode = useCallback((code: string) => lookupCode(code), [lookupCode])
   const accept = useCallback((text: string) => parseQrPayload(text), [])
   return (
-    <Sheet open={open} title="Milk from the stash" onClose={onClose}>
+    <Sheet open={open} title="Milk from the stash" kind="bottle" onClose={onClose}>
       {scanning ? (
         <div className="stack">
           <QrScanner key={attempt} onDecode={onDecode} accept={accept} onCancel={() => setScanning(false)} />

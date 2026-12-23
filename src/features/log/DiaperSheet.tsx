@@ -130,7 +130,7 @@ export function DiaperSheet({ child, editing, initial, prefill, onClose }: { chi
       <div className="diaper-details">
         <div className="row">
           <span className="muted small diaper-detail-label">Size</span>
-          <PillChoice tone="teal" label="Size" value={size} onChange={setSize} options={[{ value: '1', label: 'Little' }, { value: '2', label: 'Medium' }, { value: '3', label: 'Large' }]} />
+          <PillChoice label="Size" value={size} onChange={setSize} options={[{ value: '1', label: 'Little' }, { value: '2', label: 'Medium' }, { value: '3', label: 'Large' }]} />
         </div>
         {what === 'poo' || what === 'mixed' ? (
           <div className="row">

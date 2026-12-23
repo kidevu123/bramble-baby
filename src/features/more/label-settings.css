@@ -22,7 +22,7 @@
   width: 28px;
   height: 28px;
   flex: none;
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }
 .ls-printer-icon svg {
   width: 24px;
@@ -100,7 +100,7 @@
   cursor: pointer;
   font-size: var(--text-base);
   font-weight: var(--w-label);
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }
 .ls-about-body {
   display: flex;

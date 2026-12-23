@@ -20,10 +20,9 @@
   flex-direction: column;
   gap: 2px;
   min-height: 0;
-  padding: var(--space-3);
+  padding: var(--space-4);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: var(--shadow-card);
   text-align: left;
   color: var(--text);
   transition: transform var(--duration-fast) var(--ease-out);
@@ -51,7 +50,8 @@
   line-height: 1.2;
 }
 .glance-value {
-  font-size: var(--text-2xl);
+  font-size: 1.875rem;
+  letter-spacing: -0.02em;
   font-weight: var(--w-head);
   font-variant-numeric: tabular-nums;
   color: var(--text-strong);
@@ -66,8 +66,8 @@
   flex-direction: column;
   gap: 1px;
   margin-top: var(--space-1);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  font-size: 0.8125rem;
+  color: var(--text);
 }
 .glance-status {
   display: inline-flex;
@@ -133,7 +133,8 @@
   flex-wrap: wrap;
 }
 .overview-avg {
-  font-size: var(--text-xl);
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
   font-weight: var(--w-head);
   font-variant-numeric: tabular-nums;
   color: var(--text-strong);

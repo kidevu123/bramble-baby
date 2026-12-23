@@ -19,7 +19,7 @@
   margin-top: calc(-1 * var(--space-3));
 }
 .customize-link {
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   font-weight: var(--w-label);
   font-size: var(--text-sm);
   min-height: 44px;
@@ -40,23 +40,23 @@
 .quick-type-input {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
+  min-height: 52px;
 }
 .quick-type-go {
   min-width: 56px;
   min-height: 44px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
-  background: var(--teal);
-  color: var(--on-teal);
+  background: var(--accent);
+  color: var(--accent-on);
   font-weight: var(--w-label);
   font-size: var(--text-sm);
 }
 /* Idle (nothing understood yet): a quiet tint, not a faded button. It stays tappable on purpose (a tap on
    an unknown line explains itself), so its text keeps AA contrast: teal ink on teal-soft is 5.2:1. */
 .quick-type-go.idle {
-  background: var(--teal-soft);
-  color: var(--teal-ink);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 .quick-type-hint {
   margin: 0;
@@ -64,7 +64,7 @@
   min-height: 1.2em;
 }
 .quick-type-hint.got {
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   font-weight: var(--w-label);
 }
 .quick-type-hint.missed {

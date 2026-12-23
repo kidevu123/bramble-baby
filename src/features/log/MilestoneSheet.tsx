@@ -57,7 +57,6 @@ export function MilestoneSheet({ child, editing, initial, onClose }: { child: Ch
       <TextField label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} max={format(new Date(), 'yyyy-MM-dd')} />
       <FieldGroup title="Category">
         <PillChoice
-          tone="teal"
           value={category}
           onChange={setCategory}
           options={[

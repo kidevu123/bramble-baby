@@ -63,14 +63,14 @@ export function NapSettingsSheet({ open, child, onClose }: { open: boolean; chil
       <div className="stack ss-pills">
       {ss.onHome ? (
       <FieldGroup title="Heads-up before the nap window">
-        <PillChoice tone="teal" value={String(ss.leadMinutes) as '5' | '10' | '15' | '20' | '30'} onChange={(v) => set({ leadMinutes: Number(v) })} options={[{ value: '5', label: '5 min' }, { value: '10', label: '10 min' }, { value: '15', label: '15 min' }, { value: '20', label: '20 min' }, { value: '30', label: '30 min' }]} />
+        <PillChoice value={String(ss.leadMinutes) as '5' | '10' | '15' | '20' | '30'} onChange={(v) => set({ leadMinutes: Number(v) })} options={[{ value: '5', label: '5 min' }, { value: '10', label: '10 min' }, { value: '15', label: '15 min' }, { value: '20', label: '20 min' }, { value: '30', label: '30 min' }]} />
       </FieldGroup>
       ) : null}
       <FieldGroup title="Wake window nudge" hint={`Typical for ${ageStageLabel(months)}: ${formatDurationShort(age.minMinutes * 60)} – ${formatDurationShort(age.maxMinutes * 60)}. Shift the prediction if ${child.first_name} runs shorter or longer.`}>
-        <PillChoice tone="teal" value={String(ss.wakeWindowAdjustMinutes) as '-30' | '-15' | '0' | '15' | '30'} onChange={(v) => set({ wakeWindowAdjustMinutes: Number(v) })} options={[{ value: '-30', label: '−30m' }, { value: '-15', label: '−15m' }, { value: '0', label: 'Auto' }, { value: '15', label: '+15m' }, { value: '30', label: '+30m' }]} />
+        <PillChoice value={String(ss.wakeWindowAdjustMinutes) as '-30' | '-15' | '0' | '15' | '30'} onChange={(v) => set({ wakeWindowAdjustMinutes: Number(v) })} options={[{ value: '-30', label: '−30m' }, { value: '-15', label: '−15m' }, { value: '0', label: 'Auto' }, { value: '15', label: '+15m' }, { value: '30', label: '+30m' }]} />
       </FieldGroup>
       <FieldGroup title="Naps per day" hint="Used by the Schedule Creator. Auto follows age.">
-        <PillChoice tone="teal" value={ss.napsPerDayOverride === null ? 'auto' : String(ss.napsPerDayOverride)} onChange={(v) => set({ napsPerDayOverride: v === 'auto' ? null : Number(v) })} options={[{ value: 'auto', label: `Auto (${age.napsPerDay})` }, { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }]} />
+        <PillChoice value={ss.napsPerDayOverride === null ? 'auto' : String(ss.napsPerDayOverride)} onChange={(v) => set({ napsPerDayOverride: v === 'auto' ? null : Number(v) })} options={[{ value: 'auto', label: `Auto (${age.napsPerDay})` }, { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }]} />
       </FieldGroup>
       </div>
     </Sheet>
@@ -103,7 +103,7 @@ export function ScheduleCreatorSheet({ open, child, onClose }: { open: boolean; 
       <div className="schedule-controls">
         <TextField label="Wake time" type="time" value={wake} onChange={(e) => setWake(e.target.value)} />
         <FieldGroup title="Naps">
-          <PillChoice tone="teal" value={naps === undefined ? 'auto' : String(naps)} onChange={(v) => setNaps(v === 'auto' ? 'auto' : Number(v))} options={[{ value: 'auto', label: 'Auto' }, { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }]} />
+          <PillChoice value={naps === undefined ? 'auto' : String(naps)} onChange={(v) => setNaps(v === 'auto' ? 'auto' : Number(v))} options={[{ value: 'auto', label: 'Auto' }, { value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }, { value: '4', label: '4' }]} />
         </FieldGroup>
       </div>
       <ul className="plan-schedule">

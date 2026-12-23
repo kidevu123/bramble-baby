@@ -48,19 +48,26 @@
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
-  border-left: 4px solid var(--teal-light);
+}
+.plan-slot::before {
+  content: '';
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--slot, var(--teal-light));
 }
 .plan-slot.kind-nap {
-  border-left-color: var(--teal);
+  --slot: var(--teal);
 }
 .plan-slot.kind-bedtime {
-  border-left-color: var(--purple);
+  --slot: var(--purple);
 }
 .plan-slot.kind-wake {
-  border-left-color: var(--yellow);
+  --slot: var(--yellow);
 }
 .plan-slot.kind-feed {
-  border-left-color: var(--orange);
+  --slot: var(--orange);
 }
 .plan-slot-time {
   font-variant-numeric: tabular-nums;

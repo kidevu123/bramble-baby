@@ -1,113 +1,102 @@
+/* The tiles are the app: saturated, 88 px or taller, one word each. Label and status read from the left edge down one
+   line; the drawing sits large in the far corner, half off the tile. The sheet a tile opens looks the same (sheet.css). */
 .tiles {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 10px;
 }
 .tile-row {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--space-2);
+  gap: 10px;
 }
 .tile-row.split {
   grid-template-columns: 1fr 1fr;
 }
 .tile {
   position: relative;
-  border-radius: var(--radius);
-  /* White lettering on saturated colours, with a soft shadow under it; yellow and
-     lime keep dark lettering (below). */
+  border-radius: 24px;
   color: var(--tile-text);
   overflow: hidden;
-  min-height: 84px;
-  --tile-ink: rgba(0, 0, 0, 0.13);
-  box-shadow: var(--shadow-card);
-  transition: transform var(--duration-fast) var(--ease-out), filter var(--duration-fast);
+  min-height: 88px;
+  transition: transform var(--duration-normal) var(--ease-out), filter var(--duration-fast);
 }
 .tile:active {
-  transform: scale(0.985);
-  filter: brightness(0.96);
+  transform: scale(0.97);
+  filter: brightness(0.95);
 }
 .tile-main {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: 84px;
+  min-height: 88px;
   display: flex;
   align-items: center;
-  justify-content: center;
   padding: var(--space-3) var(--space-5);
   color: inherit;
-  text-align: center;
-}
-.split .tile-main {
-  justify-content: flex-start;
-  padding-left: 58px;
   text-align: left;
 }
 .tile-watermark {
   position: absolute;
-  left: -6px;
+  right: 44px;
   top: 50%;
   transform: translateY(-50%);
-  width: 84px;
-  height: 84px;
-  color: var(--tile-ink);
-  opacity: 1;
+  width: 104px;
+  height: 104px;
+  color: #fff;
+  opacity: 0.3;
   stroke-width: 1.3;
   pointer-events: none;
 }
+.tile-row:not(.split) .tile:not(.has-alarm) .tile-watermark {
+  right: 12px;
+}
 .split .tile-watermark {
-  width: 62px;
-  height: 62px;
-  left: 2px;
+  width: 72px;
+  height: 72px;
+  right: -6px;
+  top: auto;
+  bottom: -16px;
+  transform: none;
+  opacity: 0.22;
 }
 .tile-text {
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  align-items: flex-start;
+  gap: 3px;
+  flex: 1;
   min-width: 0;
 }
-.split .tile-text {
-  align-items: flex-start;
-  /* Fill the row, so the label's room (and the alarm's reserve) is measured from the tile, not the text. */
-  flex: 1;
-}
 .tile-label {
-  font-size: var(--text-tile);
+  font-size: 1.625rem;
   font-weight: var(--w-head);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   line-height: 1.1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.2);
-}
-.tile-diaper,
-.tile-potty,
-.tile-activity {
-  --tile-ink: rgba(120, 80, 0, 0.3);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.26), 0 0 1px rgba(0, 0, 0, 0.18);
 }
 .tile-status {
-  font-size: var(--text-sm);
+  font-size: 0.9375rem;
   font-weight: var(--w-label);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--tile-text);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 1px rgba(0, 0, 0, 0.25);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), 0 0 1px rgba(0, 0, 0, 0.25);
 }
-/* Full-width tiles: the text stays centred but clear of the watermark on the left (and the alarm on the
-   right), and a long status ("1m ago · avocado, banana · loved it") wraps to a second line instead of
-   running over the icon. */
+.split .tile-status {
+  font-size: var(--text-sm);
+}
+/* Full-width tiles: a long status ("1m ago · avocado, banana · loved it") wraps to a second line, clear of the alarm. */
 .tile-row:not(.split) .tile-main {
-  padding-left: 76px;
-  padding-right: 76px;
+  padding-right: 64px;
 }
 .tile-row:not(.split) .tile-status-part {
   white-space: nowrap;
 }
 .tile-row:not(.split) .tile-status {
   white-space: normal;
-  text-wrap: balance;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -115,19 +104,19 @@
 }
 .tile-alarm {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 44px;
-  height: 44px;
+  top: 2px;
+  right: 2px;
+  width: 48px;
+  height: 48px;
   display: grid;
   place-items: center;
   color: var(--tile-text);
 }
-/* The visible circle is 36 px; the button around it is the full 44 px target in the tile's corner. */
+/* The visible circle is 36 px; the button around it is the full target in the tile's corner. */
 .tile-alarm::before {
   content: '';
   position: absolute;
-  inset: 6px 6px 2px 2px;
+  inset: 6px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.28);
 }
@@ -135,7 +124,12 @@
   position: relative;
   width: 20px;
   height: 20px;
-  transform: translate(-2px, 2px);
+}
+/* On a full-width tile the alarm sits level with the label, not up in the corner. */
+.tile-row:not(.split) .tile-alarm {
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
 }
 .tile-alarm.has::before {
   background: rgba(255, 255, 255, 0.92);
@@ -173,9 +167,9 @@
 .tile-growth { background: var(--tile-growth); }
 .tile-temperature { background: var(--tile-temperature); }
 
-/* Split tiles: the alarm sits in the top-right corner, so only the label (the line level with it) keeps
-   clear of it, and only on tiles that have one; the status line below runs the full width. */
+/* Split tiles: only the label (the line level with the alarm) keeps clear of it, on tiles that have one. */
 .split .tile-main {
+  padding-left: var(--space-4);
   padding-right: 10px;
 }
 .split .tile-label {
@@ -184,23 +178,16 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: clip;
-  line-height: 1.15;
+  line-height: 1.2;
   /* The size useFitLabels steps down from; split labels are one word on one line, never hyphenated. */
-  font-size: clamp(0.95rem, 4.4vw, 1.125rem);
-  color: var(--tile-text);
+  font-size: clamp(1.0625rem, 5.2vw, 1.3125rem);
 }
 .split .has-alarm .tile-label {
-  max-width: calc(100% - 34px); /* ends where the alarm's 36 px circle begins */
+  max-width: calc(100% - 36px); /* ends where the alarm's circle begins */
 }
-@media (max-width: 360px) {
-  .split .tile-main {
-    padding-left: 40px;
-  }
-  .split .tile-watermark {
-    width: 42px;
-    height: 42px;
-    left: 0;
-  }
+/* The label's own shadow must not be cut by the clipping above. */
+.split .tile-label {
+  padding-bottom: 1px;
 }
 
 /* Yellow and lime stay dark-lettered: white there measured 1.6:1 and washed out ("41m ago" at 3 AM). The cyan
@@ -209,6 +196,11 @@
 .tile-potty,
 .tile-activity {
   --tile-text: var(--tile-status);
+}
+.tile-diaper .tile-watermark,
+.tile-potty .tile-watermark,
+.tile-activity .tile-watermark {
+  opacity: 0.45;
 }
 .tile-diaper .tile-label,
 .tile-potty .tile-label,

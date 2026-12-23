@@ -1,51 +1,53 @@
+/* The categories: a row of names that scrolls, the open one in its own colour. */
 .cat-tabs {
   display: flex;
-  gap: var(--space-4);
+  gap: var(--space-1);
   overflow-x: auto;
-  border-bottom: 1px solid var(--line);
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4);
   scrollbar-width: none;
-  mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 var(--space-4), #000 calc(100% - 32px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--space-4), #000 calc(100% - 32px), transparent);
 }
 .cat-tab {
-  /* Never narrower than its name: the row scrolls instead. Shrinking let the 1.27-size names overlap ("Pumping"
-     ran into "Activities", the underline shorter than the word). */
+  /* Never narrower than its name: the row scrolls instead. */
   flex: none;
-  /* 44 px each way, so a short name ("Tips") is still a full target. */
   min-width: 44px;
   min-height: 44px;
-  padding: var(--space-2) 2px var(--space-3);
-  font-weight: var(--w-body);
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-weight: var(--w-label);
   font-size: var(--text-lg);
   color: var(--text-muted);
-  border-bottom: 3px solid transparent;
   white-space: nowrap;
 }
 .cat-tab.active {
-  color: var(--text-strong);
-  font-weight: var(--w-label);
-  border-bottom-color: var(--green);
+  background: var(--accent);
+  color: var(--accent-on);
+  font-weight: var(--w-head);
 }
+/* Figures on the card itself, not in boxes on it: the label, the number large, one line of context. */
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-4) var(--space-4);
 }
 .stat {
   display: flex;
   flex-direction: column;
-  padding: var(--space-3);
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
+  padding-top: var(--space-2);
+  border-top: 2px solid var(--line);
 }
 .stat-name {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   color: var(--text-muted);
-  font-weight: var(--w-body);
+  font-weight: var(--w-label);
 }
 .stat-value {
-  font-size: var(--text-lg);
+  font-size: 1.5rem;
   font-weight: var(--w-head);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   color: var(--text-strong);
 }
@@ -57,21 +59,19 @@
 }
 .range-pills {
   display: flex;
-  gap: var(--space-2);
-  justify-content: space-between;
+  gap: 2px;
 }
 .range-pill {
   flex: 1;
   min-height: 44px;
   border-radius: var(--radius-pill);
   font-weight: var(--w-label);
-  color: var(--teal-ink);
-  letter-spacing: 0.04em;
+  color: var(--text-muted);
 }
 .range-pill.active {
-  background: var(--teal-soft);
-  /* The teal ink is 4.45:1 on its own soft teal; a touch of the strong text colour takes it past AA. */
-  color: color-mix(in srgb, var(--teal-ink) 80%, var(--text-strong));
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent-ink) 85%, var(--text-strong));
+  font-weight: var(--w-head);
 }
 .plain-list {
   list-style: none;
@@ -97,16 +97,30 @@
 .food-selected-chip.static {
   cursor: default;
 }
-.typical-line {
+/* A verdict: a dot that says how it stands, then the sentence. */
+.typical-line,
+.supply-verdict {
+  position: relative;
+  margin: 0;
+  padding-left: 20px;
   font-size: var(--text-sm);
-  color: var(--text);
-  background: var(--surface-2);
-  border-left: 3px solid var(--green);
-  padding: var(--space-2) var(--space-3);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-weight: var(--w-label);
+  color: var(--text-strong);
 }
-.typical-line.is-low {
-  border-left-color: var(--orange);
+.typical-line::before,
+.supply-verdict::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.36em;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.typical-line.is-low::before,
+.supply-verdict.down::before {
+  background: var(--orange);
 }
 
 /* Growth: the gain in grams a day */
@@ -160,25 +174,6 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-strong);
 }
-.supply-verdict {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--text);
-  background: var(--surface-2);
-  border-left: 3px solid var(--text-muted);
-  padding: var(--space-2) var(--space-3);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-}
-.supply-verdict.up {
-  border-left-color: var(--green);
-}
-.supply-verdict.down {
-  border-left-color: var(--orange);
-}
-.supply-verdict.steady {
-  border-left-color: var(--teal);
-}
-
 /* A stat grid of two columns on a phone never leaves one tile alone with an empty cell beside it. */
 @media (max-width: 520px) {
   .stat-grid > .stat:last-child:nth-child(odd) {
@@ -205,10 +200,10 @@
 }
 /* The last weight check: met or missed, at a glance. */
 .stat.is-met {
-  box-shadow: inset 3px 0 0 var(--green);
+  border-top-color: var(--green);
 }
 .stat.is-missed {
-  box-shadow: inset 3px 0 0 var(--red);
+  border-top-color: var(--red);
 }
 /* Feeding by weight: the band her weight suggests, and where the bottles sit. */
 .bw-gauge {

@@ -1,20 +1,6 @@
-import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
-import {
-  AlarmPlusIcon,
-  BathIcon,
-  BottleTiltIcon,
-  BowlIcon,
-  DiaperIcon,
-  MilestoneIcon,
-  NursingIcon,
-  PillIcon,
-  PottyIcon,
-  PumpIcon,
-  RulerIcon,
-  SleepZIcon,
-  StopwatchIcon,
-  ThermoIcon,
-} from '../../components/icons'
+import { Fragment, useLayoutEffect, useRef } from 'react'
+import { AlarmPlusIcon } from '../../components/icons'
+import { KIND_MARK } from '../../components/icons/kinds'
 import type { EventKind } from '../../lib/api/types'
 import './home-tiles.css'
 
@@ -29,22 +15,6 @@ interface Props {
   onOpen: (kind: EventKind) => void
   onReminder: (kind: EventKind) => void
   reminderCounts?: Partial<Record<EventKind, number>>
-}
-
-const ICONS: Partial<Record<EventKind, (p: React.SVGProps<SVGSVGElement>) => ReactNode>> = {
-  contractions: StopwatchIcon,
-  sleep: SleepZIcon,
-  nursing: NursingIcon,
-  bottle: BottleTiltIcon,
-  solids: BowlIcon,
-  diaper: DiaperIcon,
-  potty: PottyIcon,
-  pumping: PumpIcon,
-  milestones: MilestoneIcon,
-  medicine: PillIcon,
-  activity: BathIcon,
-  growth: RulerIcon,
-  temperature: ThermoIcon,
 }
 
 // Whole words only: a split tile that is too narrow for its label shrinks the label (useFitLabels), it never
@@ -138,7 +108,7 @@ export function HomeTiles({ tiles, info, onOpen, onReminder, reminderCounts }: P
       {rows.map((row) => (
         <div key={row.join('-')} className={row.length === 2 ? 'tile-row split' : 'tile-row'}>
           {row.map((kind) => {
-            const Icon = ICONS[kind]!
+            const Icon = KIND_MARK[kind]
             const full = info[kind]?.status
             // Split tiles are narrow: keep just the leading "x ago" part.
             const status = full && row.length === 2 ? full.split(' · ')[0] : full

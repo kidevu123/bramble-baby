@@ -15,6 +15,11 @@ installing and deploying; `README.md` is the public front page (screenshots from
   screen has no Settings. Never add a way for someone who is not an admin to reset another person's password: roles are self-chosen in
   People, so it would make every login an admin. A forgotten password with no second admin is reset on the server
   (`manage.py changepassword`, docs/SELF-HOSTING.md).
+- **Colour says what is being logged** (`src/styles/tones.css`, `src/lib/tone.ts`): a sheet about a kind of entry gets `kind` on `Sheet`, a page section
+  `data-tone`, and everything in it uses `--accent` / `--accent-soft` / `--accent-ink` / `--accent-on`, never a brand colour by name (teal is sleep, not
+  "selected") and never a `tone` prop on a control. Outside a log the accent is green. No coloured side stripes: a tint or a dot says how something stands.
+  A sheet's Save is a `SheetFooter`, always at the foot. After a visual change run `e2e/design-audit.mjs` (contrast, 44 px, overflow, and with
+  a second build beside it, text that shrank) and look at `e2e/design-tour.mjs` in light, dark and at 320.
 - **Configuration lives in Settings.** Daily-use screens (log sheets, label sheet, Home) never carry their own
   settings panels or unit toggles. Settings is a grouped list of rows that open focused sheets (`MorePage.tsx`).
   When a daily-use screen needs one of those sheets, it renders the same shared sheet component nested in

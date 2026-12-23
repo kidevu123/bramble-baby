@@ -35,7 +35,15 @@
   gap: var(--space-2);
 }
 .card.play-idea {
-  border-left: 4px solid var(--play);
+  background: color-mix(in srgb, var(--play) 13%, var(--surface));
+  box-shadow: none;
+}
+.card.play-idea .play-title {
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+.card.play-idea .play-area {
+  color: var(--text-strong);
 }
 .play-area {
   display: flex;
@@ -76,7 +84,7 @@
 .play-check {
   width: 20px;
   height: 20px;
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }
 .play-others {
   align-self: center;

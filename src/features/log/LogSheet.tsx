@@ -121,7 +121,7 @@ export function LogSheet({ request, child, recentFeedings = [], recent = [], nam
   }
 
   return (
-    <Sheet open={request !== null && kind !== 'contractions'} title={title} onClose={onClose}>
+    <Sheet open={request !== null && kind !== 'contractions'} title={title} kind={kind ?? null} onClose={onClose}>
       {duplicate ? (
         <p className="dup-warning" role="status">
           <strong>{caregiverName(duplicate.by ?? null, names) ?? 'Someone'}</strong> already logged {duplicate.title.toLowerCase()} {formatAgo(duplicate.at)}

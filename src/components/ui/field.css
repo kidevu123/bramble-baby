@@ -1,24 +1,27 @@
+/* A time is a white row like every other field: the label, the time in the sheet's colour, the one-tap chips under it. */
 .time-field {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--line);
+  min-height: 56px;
+  padding: 0 var(--space-4);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 .time-field-label {
-  font-weight: var(--w-body);
-  color: var(--text);
+  font-weight: var(--w-label);
+  color: var(--text-strong);
   font-size: var(--text-lg);
 }
 .time-field-value {
-  position: relative;
-  color: var(--teal-ink);
-  font-weight: var(--w-label);
+  color: var(--accent-ink);
+  font-weight: var(--w-head);
   font-size: var(--text-lg);
-  border-bottom: 2px solid var(--teal);
-  padding-bottom: 1px;
 }
+/* The picker's invisible input covers the whole row, not only the words. */
 .time-field-value input {
   position: absolute;
   inset: 0;
@@ -27,13 +30,10 @@
   height: 100%;
   cursor: pointer;
 }
-/* A time row with its one-tap chips: the chips share the row's underline. */
 .time-field-quick {
-  border-bottom: 1px solid var(--line);
-  padding-bottom: var(--space-3);
-}
-.time-field-quick .time-field {
-  border-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 .ago-chips {
   display: flex;
@@ -45,7 +45,7 @@
   min-height: 44px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
-  border: 1.5px solid var(--line-strong);
+  border: 1.5px solid var(--line);
   background: var(--surface);
   font-weight: var(--w-label);
   font-size: var(--text-xs);
@@ -57,10 +57,11 @@
 .ago-chip:active {
   transform: scale(0.96);
 }
+/* Chosen, but only a default: the tint, so the choices someone made keep the full colour. */
 .ago-chip.active {
-  background: var(--teal);
+  background: var(--accent-soft);
   border-color: transparent;
-  color: var(--navy); /* same ink rule as the pills: white on teal is under 3:1 */
+  color: var(--accent-ink);
 }
 
 .text-field {
@@ -85,8 +86,8 @@
 }
 .text-input:focus {
   outline: none;
-  border-color: var(--teal);
-  box-shadow: 0 0 0 3px var(--teal-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .text-area {
   resize: vertical;
@@ -105,9 +106,12 @@
 
 .circle-choice {
   display: flex;
-  gap: var(--space-3);
+  /* Four circles are a whole row on a 390 px phone; a fifth scrolls. */
+  gap: var(--space-2);
   overflow-x: auto;
-  padding: var(--space-1) 0 var(--space-2);
+  /* Room for the ring round the chosen circle, which the scrolling box would cut. */
+  margin: -6px;
+  padding: 6px;
   scrollbar-width: none;
 }
 /* Only while there is more to the right: the last visible option fades so the row reads as continuing. */
@@ -117,10 +121,10 @@
 }
 .circle-opt {
   flex: 0 0 auto;
-  width: 78px;
-  height: 78px;
+  width: 80px;
+  height: 80px;
   border-radius: 50%;
-  border: 1.5px solid var(--line-strong);
+  border: 1.5px solid var(--line);
   background: var(--surface);
   color: var(--text);
   display: flex;
@@ -146,6 +150,7 @@
 .circle-opt.active {
   color: var(--on-accent);
   border-color: transparent;
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px currentColor;
 }
 /* White on yellow/orange is under 3:1 (same rule as the pills): navy ink on the light tones. */
 .circle-opt.active.tone-diaper,
@@ -162,44 +167,38 @@
   min-height: 44px;
   min-width: 44px; /* a one-digit pill ("1"…"5") is still a whole target */
   padding: 0 var(--space-4);
-  border-radius: var(--radius-sm);
-  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--line);
   background: var(--surface);
   font-weight: var(--w-label);
   font-size: var(--text-sm);
   color: var(--text);
+  transition:
+    background-color var(--duration-fast),
+    transform var(--duration-fast) var(--ease-out);
 }
+.pill-opt:active {
+  transform: scale(0.96);
+}
+/* Chosen is the colour of what is being logged (tones.css), the same in every sheet. */
 .pill-opt.active {
-  color: var(--navy); /* white on teal/orange/yellow measured under 3:1 */
+  background: var(--accent);
+  color: var(--accent-on);
   border-color: transparent;
 }
-.pill-teal.active {
-  background: var(--teal);
-}
-.pill-orange.active {
-  background: var(--orange);
-}
-.pill-green.active {
-  background: var(--green);
-}
-.pill-purple.active {
-  background: var(--purple);
-  color: var(--tile-status); /* navy is 4.0:1 on purple; the darker tile ink is 5.2:1 */
-}
-
 .swatches {
   display: flex;
   gap: var(--space-3);
 }
 .swatch {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 3px solid transparent;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 .swatch[aria-checked='true'] {
-  border-color: var(--teal);
+  border-color: var(--text-strong);
   box-shadow: 0 0 0 2px var(--surface) inset;
 }
 
@@ -224,7 +223,7 @@ input[type='time'].text-input {
    time fields: the value in teal ink, and a teal calendar/clock glyph instead of the browser's black one. */
 input[type='date'],
 input[type='time'] {
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   font-weight: var(--w-label);
   position: relative;
 }
@@ -233,7 +232,7 @@ input[type='time']::-webkit-calendar-picker-indicator {
   width: 20px;
   height: 20px;
   margin-left: var(--space-2);
-  background: var(--teal-ink);
+  background: var(--accent-ink);
   -webkit-mask: var(--picker-glyph) center / 20px 20px no-repeat;
   mask: var(--picker-glyph) center / 20px 20px no-repeat;
   cursor: pointer;

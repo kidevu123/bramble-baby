@@ -41,7 +41,7 @@ export function TagPumpsSheet({ open, onClose, sessions, child, unit }: { open: 
   }
 
   return (
-    <Sheet open={open} title="Which pump was it?" onClose={onClose}>
+    <Sheet open={open} title="Which pump was it?" kind="pumping" onClose={onClose}>
       <div className="stack">
         <p className="small muted" style={{ margin: 0 }}>
           {left ? `${left} session${left === 1 ? '' : 's'} in this range ${left === 1 ? 'has' : 'have'} no pump. Tap the pump on each; the comparison counts it at once.` : 'Every session in this range names its pump.'}
@@ -53,7 +53,7 @@ export function TagPumpsSheet({ open, onClose, sessions, child, unit }: { open: 
                 <span>{format(parseDate(r.start), 'EEE MMM d · h:mm a')}</span>
                 <span>{r.amount !== null && r.amount !== undefined ? formatVolume(r.amount, unit) : ''}</span>
               </span>
-              <PillChoice tone="purple" options={pumps.map((p) => ({ value: p.name, label: p.name }))} value={chosen[r.id] ?? null} onChange={(name) => void tag(r, name)} />
+              <PillChoice options={pumps.map((p) => ({ value: p.name, label: p.name }))} value={chosen[r.id] ?? null} onChange={(name) => void tag(r, name)} />
               {errors[r.id] ? (
                 <span className="xs text-health" role="alert">
                   {errors[r.id]}

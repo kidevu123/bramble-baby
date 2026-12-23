@@ -28,22 +28,18 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
-  border-left: 5px solid var(--green-dark);
   background: var(--green-soft);
   color: var(--text-strong);
   box-shadow: var(--shadow-card);
   animation: print-card-in var(--duration-normal) var(--ease-out);
 }
 .print-card.tone-waiting {
-  border-left-color: var(--teal);
-  background: var(--teal-soft);
+  background: var(--surface);
 }
 .print-card.tone-problem {
-  border-left-color: var(--yellow);
   background: var(--yellow-soft);
 }
 .print-card.state-failed {
-  border-left-color: var(--red);
   background: var(--red-soft);
 }
 .print-mark {
@@ -57,7 +53,8 @@
   color: #fff;
 }
 .tone-waiting .print-mark {
-  background: var(--teal-dark);
+  background: var(--accent);
+  color: var(--accent-on);
 }
 .tone-problem .print-mark {
   background: var(--yellow);
@@ -198,14 +195,11 @@ select.label-size {
   padding: var(--space-3);
   border-radius: var(--radius);
   background: var(--surface-2);
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   text-align: center;
 }
 
 /* ---- Adding milk that already exists (label sheet opened from the Stash tab) ---- */
-.intake-form .time-field {
-  padding: var(--space-3) 0;
-}
 .intake-note {
   margin: 0;
   padding: var(--space-3);
@@ -220,7 +214,7 @@ select.label-size {
   gap: var(--space-1) var(--space-3);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
-  background: var(--teal-soft);
+  background: var(--accent-soft);
   color: var(--text-strong);
 }
 .intake-added ul {
@@ -234,7 +228,7 @@ select.label-size {
   border-radius: var(--radius-sm);
   border: 1.5px dashed var(--line-strong);
   background: var(--surface);
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   font-size: var(--text-sm);
   font-weight: var(--w-label);
   transition: transform var(--duration-fast) var(--ease-out);
@@ -264,22 +258,17 @@ select.label-size {
   margin: 0;
   padding: var(--space-3);
   border-radius: var(--radius-sm);
-  border-left: 4px solid var(--teal);
   background: var(--surface);
   color: var(--text-strong);
 }
 .intake-outlook-why {
   color: var(--text-muted);
 }
-.intake-outlook.state-soon {
-  border-left-color: var(--purple);
-}
 .intake-outlook.state-soon .strong {
   color: var(--purple-text);
 }
 .intake-outlook.state-expired {
   display: block;
-  border-left-color: var(--red);
   background: var(--red-soft);
   color: var(--red-text);
 }
@@ -324,13 +313,12 @@ select.label-size {
   padding: var(--space-3);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
-  border-left: 4px solid var(--teal);
 }
 .travel-pick-icon {
   width: 28px;
   height: 28px;
   flex: none;
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }
 .travel-pick-main {
   display: flex;

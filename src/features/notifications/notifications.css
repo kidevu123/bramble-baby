@@ -22,7 +22,7 @@
   background: var(--surface);
   display: grid;
   place-items: center;
-  color: var(--teal-dark);
+  color: var(--accent-ink);
 }
 .notif-icon svg {
   width: 22px;
@@ -49,7 +49,7 @@
   padding: 0 var(--space-1);
   font-size: var(--text-xs);
   font-weight: var(--w-label);
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   text-decoration: underline;
 }
 .notif-actions > .notif-link:only-child {
@@ -153,7 +153,7 @@
 }
 /* The plan line is the most useful text on the sheet: the AA teal ink, a touch larger than xs. */
 .nudge-row-detail {
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   font-weight: var(--w-label);
   font-size: var(--text-sm);
   line-height: 1.4;
@@ -212,7 +212,7 @@
   cursor: pointer;
   font-size: var(--text-sm);
   font-weight: var(--w-label);
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   list-style: none;
   gap: var(--space-1);
 }
@@ -244,7 +244,7 @@
 
 /* The push contact (an admin sets it here); highlighted while it is missing, since nothing is sent without it. */
 .push-contact.is-missing {
-  border-left: 4px solid var(--orange);
+  background: var(--orange-soft);
 }
 .push-contact-line { margin: 0; }
 .time-zone-line { display: grid; gap: 2px; }

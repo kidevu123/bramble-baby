@@ -91,7 +91,7 @@ function CaloriesEditor({ name, tracking, goal, fortify, formulaKcal, onSave }: 
             <TextField label="kcal per kg a day" type="number" inputMode="numeric" min={50} max={250} value={goalText} placeholder="e.g. 120" onChange={(e) => touch(setGoalText)(e.target.value)} />
           </FieldGroup>
           <FieldGroup title="Formula is mixed to · kcal per oz" hint="20 is the can's own recipe (Bobbie and other standard formulas). Pick another only if the doctor gave you a stronger formula recipe; each formula bottle then keeps it.">
-            <PillChoice tone="orange" value={formula} onChange={touch(setFormula)} options={FORMULA_OPTIONS} />
+            <PillChoice value={formula} onChange={touch(setFormula)} options={FORMULA_OPTIONS} />
           </FieldGroup>
           <FieldGroup title="Fortified breast milk">
             <Segmented label="Fortifying" options={[{ value: 'off', label: 'Not fortifying' }, { value: 'on', label: 'Fortifying' }]} value={on} onChange={touch(setOn)} />
@@ -100,7 +100,7 @@ function CaloriesEditor({ name, tracking, goal, fortify, formulaKcal, onSave }: 
           {on === 'on' ? (
             <>
               <FieldGroup title="Strength · kcal per oz" hint="The number on the doctor's or the NICU's recipe.">
-                <PillChoice tone="orange" value={strength} onChange={touch(setStrength)} options={STRENGTHS.map((s) => ({ value: String(s), label: String(s) }))} />
+                <PillChoice value={strength} onChange={touch(setStrength)} options={STRENGTHS.map((s) => ({ value: String(s), label: String(s) }))} />
               </FieldGroup>
               <FieldGroup title="Mixed with">
                 <Segmented label="Mixed with" options={[{ value: 'powder', label: 'Formula powder' }, { value: 'concentrate', label: 'Liquid concentrate' }]} value={withWhat} onChange={touch(setWithWhat)} />

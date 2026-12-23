@@ -1,0 +1,83 @@
+/*
+ * One rule for colour (2.0): a colour says what is being logged, and nothing else. A tile, the sheet it opens, that
+ * sheet's choices and its Save share one colour (`data-tone`); everything outside a log is Bramble green (the default
+ * here). Controls read --accent / --accent-soft / --accent-ink / --accent-on and never name a colour themselves.
+ *   --tile, --tile-text   the saturated fill of the Home tile and the sheet's header, with its lettering
+ *   --accent              fills behind dark lettering (Save, the chosen pill): 4.5:1 or better under --accent-on
+ *   --accent-soft/-ink    a tint, and small text in the colour (AA on white, the page and the tint)
+ */
+:root,
+[data-tone='default'] {
+  --accent: var(--green);
+  --accent-soft: var(--green-soft);
+  --accent-ink: var(--green-text);
+  --accent-on: #0b111a;
+}
+[data-tone='sleep'] {
+  --tile: var(--tile-sleep);
+  --accent: var(--tile-sleep);
+  --accent-soft: var(--teal-soft);
+  --accent-ink: var(--teal-ink);
+}
+[data-tone='feed'] {
+  --tile: var(--tile-feed);
+  --accent: var(--tile-feed);
+  --accent-soft: var(--orange-soft);
+  --accent-ink: var(--orange-text);
+}
+[data-tone='solids'] {
+  --tile: var(--tile-solids);
+  --accent: #dc5a90; /* the tile's berry is 4.3:1 under dark lettering; this is 5.3:1 */
+  --accent-soft: var(--berry-soft);
+  --accent-ink: var(--berry-text);
+}
+[data-tone='diaper'] {
+  --tile: var(--tile-diaper);
+  --tile-text: var(--tile-status);
+  --accent: var(--tile-diaper);
+  --accent-soft: var(--yellow-soft);
+  --accent-ink: var(--diaper-text);
+}
+[data-tone='pumping'] {
+  --tile: var(--tile-pumping);
+  --accent: var(--tile-pumping);
+  --accent-soft: var(--purple-soft);
+  --accent-ink: var(--purple-text);
+}
+[data-tone='contractions'] {
+  --tile: var(--tile-contractions);
+  --accent: var(--tile-contractions);
+  --accent-soft: var(--pink-soft);
+  --accent-ink: var(--pink-text);
+}
+[data-tone='milestones'] {
+  --tile: var(--tile-milestones);
+  --accent: var(--tile-milestones);
+  --accent-soft: var(--mint-soft);
+  --accent-ink: var(--mint-text);
+}
+[data-tone='medicine'] {
+  --tile: var(--tile-medicine);
+  --accent: var(--tile-medicine);
+  --accent-soft: var(--red-soft);
+  --accent-ink: var(--red-text);
+}
+[data-tone='activity'] {
+  --tile: var(--tile-activity);
+  --tile-text: var(--tile-status);
+  --accent: var(--tile-activity);
+  --accent-soft: var(--lime-soft);
+  --accent-ink: var(--lime-text);
+}
+[data-tone='growth'] {
+  --tile: var(--tile-growth);
+  --accent: var(--tile-growth);
+  --accent-soft: var(--green-soft);
+  --accent-ink: var(--green-text);
+}
+[data-tone='temperature'] {
+  --tile: var(--tile-temperature);
+  --accent: var(--tile-temperature);
+  --accent-soft: var(--red-soft);
+  --accent-ink: var(--red-text);
+}

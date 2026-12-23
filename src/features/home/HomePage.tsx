@@ -186,7 +186,7 @@ export function HomePage() {
         </section>
       </main>
       <LogSheet request={request} child={child} recentFeedings={events.feedings} recent={timeline} names={names} onClose={close} />
-      <Sheet open={reminderFor !== null} title={reminderFor ? `${reminderFor[0].toUpperCase()}${reminderFor.slice(1)} reminder` : ''} onClose={() => setReminderFor(null)}>
+      <Sheet open={reminderFor !== null} title={reminderFor ? `${reminderFor[0].toUpperCase()}${reminderFor.slice(1)} reminder` : ''} kind={reminderFor} onClose={() => setReminderFor(null)}>
         {reminderFor ? <ReminderSheet child={child} kind={reminderFor} /> : null}
       </Sheet>
       <CustomizeSheet open={customize} child={child} onClose={() => setCustomize(false)} />

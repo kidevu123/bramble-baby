@@ -261,14 +261,14 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
       <ValueField label="Volume" unit={unitLabel} name={`Volume in ${unitLabel}`} type="number" inputMode="decimal" step="0.25" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" data-autofocus={editing ? undefined : ''} />
       {pumpOptions.length ? (
         <FieldGroup title="Pump">
-          <PillChoice options={pumpOptions} value={pump} onChange={pickPump} tone="purple" />
+          <PillChoice options={pumpOptions} value={pump} onChange={pickPump} />
         </FieldGroup>
       ) : (
         <p className="log-hint">Add your pumps in Settings › Pumps to compare them in Reports.</p>
       )}
       {!editing && !bagFromLabel ? (
         <FieldGroup title="Milk goes in" hint={placeHint}>
-          <PillChoice options={PLACE_OPTIONS} value={place} onChange={setPlace} tone="teal" />
+          <PillChoice options={PLACE_OPTIONS} value={place} onChange={setPlace} />
           {placeLine ? (
             <p className={`small ${placeLine.late ? 'text-health' : 'text-pumping'}`} role="status" data-testid="place-note">
               {placeLine.text}
@@ -323,7 +323,7 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
         onSave={() => run(save)}
         onDelete={editing ? () => run(() => remove(editing.id)) : undefined}
       />
-      <Sheet open={scanningTravel} title="Scan the travel sticker" onClose={() => setScanningTravel(false)}>
+      <Sheet open={scanningTravel} title="Scan the travel sticker" kind="pumping" onClose={() => setScanningTravel(false)}>
         {scanningTravel ? (
           <div className="stack">
             <QrScanner key={travelAttempt} onDecode={onTravelCode} accept={acceptCode} onCancel={() => setScanningTravel(false)} />

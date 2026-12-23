@@ -1,7 +1,7 @@
 .band {
   position: relative;
   margin: 0 calc(-1 * var(--space-4));
-  background: var(--band-bg, #f1f1f1);
+  background: var(--band-bg);
   overflow: hidden;
 }
 .band-main {
@@ -15,7 +15,7 @@
 .band-pillrow {
   display: inline-flex;
   align-items: center;
-  background: var(--band-foot, #e4e7ea);
+  background: var(--band-foot);
   border-radius: var(--radius-pill);
   align-self: flex-start;
   padding-right: 6px;
@@ -131,7 +131,7 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  background: var(--band-foot, #e4e7ea);
+  background: var(--band-foot);
   font-weight: var(--w-label);
   color: var(--text-strong);
 }

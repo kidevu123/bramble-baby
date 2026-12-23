@@ -29,7 +29,7 @@
   place-items: center;
   flex: none;
   background: var(--surface);
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }
 .conn-band.on .conn-band-icon {
   color: var(--green-text);
@@ -147,12 +147,10 @@ select.conn-select:disabled {
   gap: 4px;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
-  border-left: 4px solid var(--yellow);
   background: var(--yellow-soft);
   color: var(--text-strong);
 }
 .conn-problem.error {
-  border-left-color: var(--red);
   background: var(--red-soft);
 }
 .conn-problem-title {
@@ -207,7 +205,7 @@ select.conn-select:disabled {
   cursor: pointer;
   font-size: var(--text-base);
   font-weight: var(--w-label);
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }
 .conn-switches[open] > summary {
   margin-bottom: 0;

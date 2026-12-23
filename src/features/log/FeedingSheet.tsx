@@ -8,8 +8,9 @@ import { useNow } from '../../hooks/useNow'
 import { companion, type MilkBag } from '../../lib/api/companion'
 import { bagStamp, bagState, batchStrength, bottleName, formatMl, giveBackCopy, isBatch, isNightBottle, lateFeedNote, LOCATION_LABEL, pastTheirTime, planTakes, roundMl, stashHint, summarizeStash, takesCopy, toMl } from '../../lib/milk'
 import { StashPicker } from '../milk/StashPicker'
+import { bottleLevel } from '../milk/bottle-level'
 import { Segmented } from '../../components/ui/Segmented'
-import { FieldGroup, PillChoice, TimeField } from '../../components/ui/Field'
+import { PillChoice, TimeField } from '../../components/ui/Field'
 import { LaunchRow, NoteField, TimePair, ValueField } from './LogFields'
 import { usePrefs } from '../../hooks/usePrefs'
 import { volumeLabel } from '../../lib/units'
@@ -389,18 +390,17 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
       {mode === 'bottle' ? (
         <>
           {timeFirst ? timeField : null}
-          <FieldGroup title="Milk">
-            <PillChoice
-              tone="orange"
-              value={milk}
-              onChange={changeMilk}
-              options={[
-                { value: 'breast milk', label: 'Breast milk' },
-                { value: 'formula', label: 'Formula' },
-                { value: 'fortified breast milk', label: 'Fortified' },
-              ]}
-            />
-          </FieldGroup>
+          {/* The three kinds say themselves what they are: no heading over them. */}
+          <PillChoice
+            label="Milk"
+            value={milk}
+            onChange={changeMilk}
+            options={[
+              { value: 'breast milk', label: 'Breast milk' },
+              { value: 'formula', label: 'Formula' },
+              { value: 'fortified breast milk', label: 'Fortified' },
+            ]}
+          />
           {linked.isLoading ? null : bags.length ? (
             <div className="stash-pick" data-testid="stash-pick">
               <ul className="stash-bags" aria-label="Bags this bottle takes from">
@@ -480,7 +480,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
                 {bags.some(isNightBottle)
                   ? 'Set what she drank. What is left in the bottle is thrown away.'
                   : fromBatch
-                  ? 'Set what she drank: that much comes out of the batch and the rest stays in it.'
+                  ? null // the line over Save already says it
                   : sameBagsAsLinked && editing
                   ? "Change the amount and the bags' balances follow. Deleting this bottle puts the milk back."
                   : bags.length > 1
@@ -518,20 +518,23 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
                   ))}
                 </>
               ) : null}
-              {summary.bottles.length ? <span className="night-pick-title">Premade bottles</span> : null}
+              {/* The other way in shares the bottles' line, so the amount and the time stay above the fold. */}
+              <span className="night-pick-head">
+                {summary.bottles.length ? <span className="night-pick-title">Premade bottles</span> : null}
+                <button type="button" className="link-btn night-pick-other" onClick={() => setPicking(true)} aria-label="Or pick a bag from the stash">
+                  Or pick a bag
+                </button>
+              </span>
               {summary.bottles.length ? (
-                <span className="night-pick-row">
+                <span className="night-pick-row shelf">
                   {summary.bottles.map((b) => (
-                    <button key={b.id} type="button" className="night-pill" onClick={() => toggleBag(b)} aria-label={`Premade bottle ${b.spot}, ${formatMl(b.remaining_ml, unit)}`}>
-                      <span className="night-pill-num">{b.spot}</span>
-                      <span className="night-pill-vol">{formatMl(b.remaining_ml, unit)}</span>
+                    <button key={b.id} type="button" className="night-pill spot is-filled" style={bottleLevel(b.remaining_ml, Math.max(...summary.bottles.map((x) => x.remaining_ml)))} onClick={() => toggleBag(b)} aria-label={`Premade bottle ${b.spot}, ${formatMl(b.remaining_ml, unit)}`}>
+                      <span className="spot-num">{b.spot}</span>
+                      <span className="spot-vol">{formatMl(b.remaining_ml, unit)}</span>
                     </button>
                   ))}
                 </span>
               ) : null}
-              <button type="button" className="link-btn night-pick-other" onClick={() => setPicking(true)}>
-                Or pick a bag from the stash
-              </button>
             </section>
           ) : bottleFromStash && hint ? (
             <button type="button" className="stash-cta" data-testid="stash-cta" onClick={() => setPicking(true)}>

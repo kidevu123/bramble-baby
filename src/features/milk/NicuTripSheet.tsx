@@ -18,7 +18,7 @@ import { BagRow } from './BagRow'
  */
 export function NicuTripSheet({ open, child, candidates, birth, unit, now, onClose }: { open: boolean; child: Id; candidates: MilkBag[]; birth: string; unit: VolumeUnit; now: Date; onClose: () => void }) {
   return (
-    <Sheet open={open} title="Take to the NICU" onClose={onClose}>
+    <Sheet open={open} title="Take to the NICU" kind="pumping" onClose={onClose}>
       {open ? <Trip child={child} candidates={candidates} birth={birth} unit={unit} now={now} onClose={onClose} /> : null}
     </Sheet>
   )

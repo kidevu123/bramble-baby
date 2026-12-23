@@ -1,6 +1,8 @@
 import { useNavigate } from 'react-router-dom'
 import { useChildren } from '../../hooks/useChildren'
-import { ChevronDownIcon, GearIcon, LightbulbIcon, Logo, MailIcon } from '../icons'
+import { describeDueDate, isExpecting } from '../../lib/child'
+import { formatAge } from '../../lib/time'
+import { ChevronDownIcon, GearIcon, LightbulbIcon, MailIcon } from '../icons'
 import { Avatar } from '../ui/Avatar'
 import { BackButton } from './BackButton'
 import './nav.css'
@@ -19,21 +21,35 @@ interface Props {
   back?: boolean
 }
 
-/** Child switcher (or Back) left, logo centered, actions right (customize + settings). */
+/** Where you are on the left (the page's name, large; on Home the child's name and age), the page's actions on the right. */
 export function TopBar({ title, right = 'settings', rightSlot, onInbox, inboxCount = 0, back = false }: Props) {
   const { child, children, select } = useChildren()
   const navigate = useNavigate()
+  const several = children.length > 1
+  // Home is named after the child. Elsewhere the child's name is worth its line only when there is more than one.
+  const heading = title ?? child?.first_name ?? ''
+  const sub = !child || back ? null : title ? (several ? child.first_name : null) : isExpecting(child) ? describeDueDate(child) : `${formatAge(child.birth_date)} old`
+
+  const text = (
+    <span className="topbar-text">
+      <span className="topbar-title truncate">{heading}</span>
+      {sub ? <span className="topbar-sub truncate">{sub}</span> : null}
+    </span>
+  )
 
   return (
-    <header className={back && right === 'none' ? 'topbar topbar-wide' : 'topbar'}>
+    <header className="topbar">
       <div className="topbar-left">
         {back ? (
-          <BackButton />
+          <>
+            <BackButton />
+            {text}
+          </>
         ) : child ? (
-          children.length > 1 ? (
+          several ? (
             <label className="child-switch">
-              <Avatar child={child} size={30} />
-              <span className="child-switch-name truncate">{child.first_name}</span>
+              <Avatar child={child} size={42} />
+              {text}
               <ChevronDownIcon className="child-switch-chev" />
               <select aria-label="Switch child" value={child.id} onChange={(e) => select(Number(e.target.value))}>
                 {children.map((c) => (
@@ -44,15 +60,16 @@ export function TopBar({ title, right = 'settings', rightSlot, onInbox, inboxCou
               </select>
             </label>
           ) : (
-            // One child: nothing to switch to, so the name is a label, not a second way into the Child tab.
+            // One child: nothing to switch to, so this is a label, not a second way into the Child tab.
             <span className="child-switch static">
-              <Avatar child={child} size={30} />
-              <span className="child-switch-name truncate">{child.first_name}</span>
+              {title ? null : <Avatar child={child} size={42} />}
+              {text}
             </span>
           )
-        ) : null}
+        ) : (
+          text
+        )}
       </div>
-      <div className="topbar-center">{title ? <span className="topbar-title">{title}</span> : <Logo className="topbar-logo" />}</div>
       <div className="topbar-right">
         {right !== 'none' ? rightSlot : null}
         {right === 'settings' ? (

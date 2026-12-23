@@ -226,19 +226,11 @@
   width: 28px;
   height: 28px;
   flex: none;
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }
 .settings-row-icon svg {
   width: 24px;
   height: 24px;
-}
-:root[data-theme='dark'] .settings-row-icon {
-  color: var(--teal);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .settings-row-icon {
-    color: var(--teal);
-  }
 }
 .settings-row-text {
   display: flex;
@@ -310,5 +302,5 @@
   text-align: left;
 }
 .settings-page .credits-list a {
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }

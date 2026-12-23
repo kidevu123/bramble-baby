@@ -29,6 +29,10 @@ node e2e/mock-babybuddy.mjs 8000 &
 BRAMBLE_PORT=8100 BRAMBLE_DB=/tmp/b.db BRAMBLE_VAPID_DIR=/tmp BABYBUDDY_URL=http://127.0.0.1:8000 python3 server/bramble_server.py &
 BB_UPSTREAM=http://127.0.0.1:8000 BRAMBLE_UPSTREAM=http://127.0.0.1:8100 npm run dev &
 node e2e/smoke.mjs ./e2e/out http://localhost:5173
+node e2e/design-tour.mjs seed ./e2e/out/design http://localhost:5173   # fill a fresh stack with a made-up household, once
+node e2e/design-tour.mjs shots ./e2e/out/design http://localhost:5173 light 390   # every main screen and sheet as a picture (also: dark, 320)
+node e2e/design-audit.mjs http://localhost:5173 light 390 [another-build-url]   # the same screens measured: contrast, 44 px targets, overflow, and text smaller than in the other build
+node e2e/icon-png.mjs                                               # draws the app icon (public/icons) from its one drawing; `Logo` in src/components/icons is the same berry
 npm run build && npx vite preview --port 4173 &  node e2e/pwa-check.mjs http://localhost:4173
 e2e/people.sh ./e2e/out/people   # People: brings up its own stack (two companions, a fake Baby Buddy Django), light + dark
 e2e/simple-screen.sh ./e2e/out/simple-screen   # the grandparents' simple screen: Grandma signs in on a second phone, premade bottle finished or how much is left (and the mark on the parents' timeline), diaper, undo, the way out (own stack, light + dark)

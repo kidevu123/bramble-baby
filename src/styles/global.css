@@ -1,4 +1,5 @@
 @import './tokens.css';
+@import './tones.css';
 
 *,
 *::before,
@@ -33,11 +34,11 @@ p {
 }
 
 h1 {
-  font-size: var(--text-2xl);
+  font-size: 1.75rem;
   font-weight: var(--w-head);
   color: var(--text-strong);
-  letter-spacing: -0.01em;
-  line-height: 1.2;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 h2 {
@@ -72,7 +73,7 @@ textarea {
 }
 
 a {
-  color: var(--teal-dark);
+  color: var(--accent-ink);
   text-decoration: none;
 }
 
@@ -94,7 +95,7 @@ a {
 }
 
 :focus-visible {
-  outline: 3px solid var(--teal);
+  outline: 3px solid var(--accent-ink);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -146,7 +147,7 @@ a {
 
 .page {
   flex: 1;
-  padding: var(--space-4) var(--space-4) calc(var(--tabbar-h) + var(--safe-b) + var(--space-6));
+  padding: var(--space-2) var(--space-4) calc(var(--tabbar-h) + var(--safe-b) + var(--space-6));
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -256,15 +257,17 @@ a {
 }
 .tone-diaper {
   background: var(--yellow);
+  color: var(--navy);
 }
 .tone-pumping {
   background: var(--purple);
 }
 .tone-solids {
-  background: var(--green);
+  background: var(--tile-solids);
 }
 .tone-tummy {
-  background: var(--pink);
+  background: var(--lime);
+  color: var(--navy);
 }
 .tone-growth {
   background: var(--green-dark);
@@ -289,10 +292,10 @@ a {
   color: var(--purple-text);
 }
 .text-solids {
-  color: var(--green-text);
+  color: var(--berry-text);
 }
 .text-tummy {
-  color: var(--pink-text);
+  color: var(--lime-text);
 }
 .text-growth {
   color: var(--green-text);
@@ -317,10 +320,10 @@ a {
   background: var(--purple-soft);
 }
 .soft-solids {
-  background: var(--green-soft);
+  background: var(--berry-soft);
 }
 .soft-tummy {
-  background: var(--pink-soft);
+  background: var(--lime-soft);
 }
 .soft-growth {
   background: var(--green-soft);
@@ -345,10 +348,10 @@ a {
 .tone-contractions { background: var(--pink); }
 .tone-nursing { background: var(--orange); }
 .tone-bottle { background: var(--orange); }
-.tone-potty { background: var(--yellow); }
+.tone-potty { background: var(--yellow); color: var(--navy); }
 .tone-milestones { background: var(--mint); }
 .tone-medicine { background: var(--red); }
-.tone-activity { background: var(--lime); }
+.tone-activity { background: var(--lime); color: var(--navy); }
 .tone-temperature { background: var(--coral); }
 /* Text in a category colour uses the AA ink tokens (the raw fills were 2.7–3.7:1 on white). */
 .text-contractions { color: var(--pink-text); }

@@ -49,8 +49,8 @@
   cursor: text;
 }
 .value-field:focus-within {
-  border-color: var(--teal);
-  box-shadow: 0 0 0 3px var(--teal-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .value-field-label {
   flex: none;
@@ -68,8 +68,9 @@
   background: transparent;
   outline: none;
   text-align: right;
-  font-size: var(--text-xl);
+  font-size: 1.625rem;
   font-weight: var(--w-head);
+  letter-spacing: -0.02em;
   color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
@@ -95,8 +96,8 @@
   gap: var(--space-2);
 }
 
-/* Started | length | Finished on one row; each half is the whole tap target of its picker, the chips under both.
-   The labels and times keep the single time row's size (17 px), stacked instead of side by side. */
+/* Started and Finished side by side, each a white field that is the whole tap target of its picker; the session's length
+   sits on the seam between them, the chips under both. */
 .time-pair-group {
   display: flex;
   flex-direction: column;
@@ -107,23 +108,27 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-auto-flow: row dense;
-  column-gap: var(--space-3);
-  row-gap: var(--space-3);
+  gap: var(--space-2);
 }
 .time-pair .time-field-quick {
   display: contents;
 }
 .time-pair .time-field {
-  position: relative;
   grid-row: 1;
   grid-column: 1;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  gap: var(--space-1);
-  min-height: 56px;
-  padding: 0;
-  border-bottom: 0;
+  gap: 1px;
+  min-height: 68px;
+  padding: var(--space-2) var(--space-4);
+}
+.time-pair .time-field-label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.time-pair .time-field-value {
+  white-space: nowrap;
 }
 .time-pair > .time-field:not(:first-child),
 .time-pair .time-field-quick > .time-field {
@@ -131,26 +136,25 @@
   align-items: flex-end;
   text-align: right;
 }
-/* The picker's invisible input covers the whole half, label included, not only the value. */
-.time-pair .time-field-value {
-  position: static;
-}
 .time-pair .time-field-note,
 .time-pair .ago-chips,
 .time-pair > :not(.time-field):not(.time-field-quick):not(.time-pair-length) {
   grid-column: 1 / -1;
 }
 .time-pair-length {
+  position: relative;
+  z-index: 1;
   grid-row: 1;
   grid-column: 1 / -1;
   justify-self: center;
   align-self: start;
+  margin-top: 8px;
   padding: 2px var(--space-3);
   border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  color: var(--text-strong);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-size: var(--text-sm);
-  font-weight: var(--w-label);
+  font-weight: var(--w-head);
   pointer-events: none;
 }
 /* One quiet line under a field: a fact someone needs, never a restatement of the control. */
@@ -165,7 +169,7 @@
   align-self: flex-start;
   min-height: 44px;
   padding: 0 var(--space-1);
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   font-weight: var(--w-label);
   font-size: var(--text-base);
 }
@@ -200,7 +204,7 @@
   font-weight: var(--w-head);
   font-size: var(--text-sm);
   letter-spacing: 0.04em;
-  box-shadow: 0 8px 20px rgba(245, 121, 58, 0.35);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 35%, transparent);
   transition: transform var(--duration-fast) var(--ease-out);
 }
 .side-btn:active {
@@ -234,7 +238,7 @@
 .amount-slider::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 3px;
-  background: linear-gradient(to right, var(--teal) var(--fill), var(--line-strong) var(--fill));
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--line-strong) var(--fill));
 }
 .amount-slider::-moz-range-track {
   height: 6px;
@@ -244,7 +248,7 @@
 .amount-slider::-moz-range-progress {
   height: 6px;
   border-radius: 3px;
-  background: var(--teal);
+  background: var(--accent);
 }
 .amount-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -253,7 +257,7 @@
   height: 28px;
   margin-top: -11px;
   border-radius: 50%;
-  background: var(--teal);
+  background: var(--accent);
   border: 3px solid var(--surface);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
@@ -261,12 +265,12 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--teal);
+  background: var(--accent);
   border: 3px solid var(--surface);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 .amount-slider:focus-visible {
-  outline: 3px solid var(--teal);
+  outline: 3px solid var(--accent-ink);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -285,7 +289,6 @@
   margin: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
-  border-left: 4px solid var(--yellow);
   background: var(--yellow-soft);
   color: var(--text-strong);
   font-size: var(--text-sm);
@@ -304,7 +307,8 @@
 .sheet-save {
   position: sticky;
   bottom: calc(-1 * var(--space-4));
-  margin: var(--space-2) calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+  /* A short sheet's Save sits at the bottom too: always under the same thumb, never mid-screen. */
+  margin: auto calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
   padding: var(--space-3) var(--space-4) calc(var(--safe-b) + var(--space-4));
   background: var(--bg);
   border-top: 1px solid var(--line);

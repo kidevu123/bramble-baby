@@ -1,5 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import type { EventKind } from '../../lib/api/types'
+import { toneOf } from '../../lib/tone'
 import { CloseIcon } from '../icons'
+import { KIND_MARK } from '../icons/kinds'
 import { markSheetClosed } from './sheet-state'
 import './sheet.css'
 
@@ -10,10 +13,12 @@ interface Props {
   children: ReactNode
   footer?: ReactNode
   action?: ReactNode
+  /** What is being logged: the sheet takes that tile's colour and drawing. Without it the sheet is plain. */
+  kind?: EventKind | null
 }
 
-/** Full-height modal sheet, like the "Add …" screens of the usual baby apps (X left, title centered, action right). */
-export function Sheet({ open, title, onClose, children, footer, action }: Props) {
+/** Full-height modal sheet: X and the title on the left, an action on the right; a log sheet looks like the tile it came from. */
+export function Sheet({ open, title, onClose, children, footer, action, kind = null }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -66,9 +71,14 @@ export function Sheet({ open, title, onClose, children, footer, action }: Props)
     return () => el.removeEventListener('cancel', onCancel)
   }, [onClose])
 
+  const tone = kind ? toneOf(kind) : 'default'
+  const toned = kind !== null && tone !== 'default'
+  const Mark = toned ? KIND_MARK[kind] : null
+
   return (
-    <dialog ref={ref} className="sheet" aria-label={title}>
+    <dialog ref={ref} className={toned ? 'sheet toned' : 'sheet'} data-tone={toned ? tone : undefined} aria-label={title}>
       <header className="sheet-head">
+        {Mark ? <Mark className="sheet-mark" aria-hidden /> : null}
         <button type="button" className="sheet-icon-btn" onClick={onClose} aria-label="Close">
           <CloseIcon />
         </button>

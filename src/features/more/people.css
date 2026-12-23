@@ -23,7 +23,7 @@
   place-items: center;
   flex: none;
   background: var(--surface);
-  color: var(--teal-ink);
+  color: var(--accent-ink);
 }
 .people-band.on .people-band-icon {
   color: var(--green-text);
@@ -51,7 +51,6 @@
   gap: 4px;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius);
-  border-left: 4px solid var(--yellow);
   background: var(--yellow-soft);
   color: var(--text-strong);
 }
@@ -97,9 +96,11 @@
 }
 .people-avatar.tone-sleep,
 .people-avatar.tone-growth,
-.people-avatar.tone-pumping,
-.people-avatar.tone-note {
+.people-avatar.tone-pumping {
   color: var(--on-accent);
+}
+.people-avatar.tone-note {
+  color: var(--bg); /* the circle is the muted ink, light in dark mode */
 }
 .people-row-text {
   display: flex;
@@ -168,7 +169,7 @@
   top: 26px;
   min-height: 40px;
   padding: 0 10px;
-  color: var(--teal-ink);
+  color: var(--accent-ink);
   font-weight: var(--w-label);
   font-size: var(--text-sm);
 }

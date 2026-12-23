@@ -21,6 +21,7 @@ import { parseDate, parseDuration, formatDurationShort } from '../../lib/time'
 import { formatLength, formatTemp, formatVolume, formatWeight, volumeLabel } from '../../lib/units'
 import { FOOD_BY_LABEL, decodeSolidsNotes, foodsTried } from '../../lib/foods'
 import '../log/solids.css'
+import type { Tone } from '../../lib/tone'
 import { ChartKey, Donut, LineChart, StackedBars, type BarDay, type PointText } from './charts'
 import { GrowthAgeChart } from './GrowthAgeChart'
 import { FentonChart } from './FentonChart'
@@ -62,6 +63,9 @@ const CATS: { key: Cat; label: string; filter: string }[] = [
   { key: 'milestones', label: 'Milestones', filter: 'milestones' },
 ]
 
+/** The open category's colour: its tab, its range and its choices (tones.css). */
+const CAT_TONE: Partial<Record<Cat, Tone>> = { sleep: 'sleep', feed: 'feed', solids: 'solids', diaper: 'diaper', pump: 'pumping', activity: 'activity', medicine: 'medicine', growth: 'growth', temperature: 'temperature', milestones: 'milestones' }
+
 const TEAL = 'var(--teal)'
 const TEAL_LIGHT = 'var(--teal-light)'
 
@@ -93,7 +97,7 @@ export function SummaryView({ events, child, now, span, onSpan, filters, cat, on
   const label = (d: Date) => (span > 30 ? (d.getDate() === 1 ? format(d, 'MMM') : '') : span > 14 ? (d.getDate() % 5 === 1 ? format(d, 'd') : '') : format(d, span === 7 ? 'EEEEE' : 'd'))
 
   return (
-    <div className="stack">
+    <div className="stack summary" data-tone={CAT_TONE[activeCat] ?? 'default'}>
       <nav className="cat-tabs" aria-label="Report category">
         {cats.map((c) => (
           <button key={c.key} type="button" className={c.key === activeCat ? 'cat-tab active' : 'cat-tab'} aria-pressed={c.key === activeCat} onClick={() => onCat(c.key)}>

@@ -84,7 +84,7 @@ function matchesDraft(bag: MilkBag, draft: IntakeDraft, unit: MilkLabelInput['un
 export function MilkLabelSheet({ open, input, onClose, child = null, pumpingId = null, location = 'fridge', bag = null, onRegistered, onAmount, intake = false }: Props) {
   const adding = intake && child !== null
   return (
-    <Sheet open={open && input !== null} title={adding ? 'Add milk you already have' : 'Milk label'} onClose={onClose}>
+    <Sheet open={open && input !== null} title={adding ? 'Add milk you already have' : 'Milk label'} kind="pumping" onClose={onClose}>
       {!input ? null : adding ? (
         <IntakeRounds input={input} child={child} />
       ) : (
@@ -404,7 +404,7 @@ function LabelBody({ input: given, child, pumpingId, place = 'fridge', existing,
                   This container was already saved earlier, with the details shown here, so nothing new was added. For a different container, tap Add another container.
                 </p>
               ) : null}
-              <PillChoice tone="teal" value={bag.location} onChange={(v) => move.mutate(v as MilkLocation)} options={[{ value: 'fridge', label: 'Fridge' }, { value: 'freezer', label: 'Freezer' }, { value: 'room', label: 'Room temp' }]} />
+              <PillChoice value={bag.location} onChange={(v) => move.mutate(v as MilkLocation)} options={[{ value: 'fridge', label: 'Fridge' }, { value: 'freezer', label: 'Freezer' }, { value: 'room', label: 'Room temp' }]} />
               {bagExpired ? (
                 <p className="log-error" role="alert">
                   This milk is past its storage window. It stays in the stash marked expired until you discard it there.

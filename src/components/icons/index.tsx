@@ -213,14 +213,27 @@ export const MixedIcon = (p: P) => (
   </svg>
 )
 
-/** Bramble logo: a sprout with a berry, in brand teal + green. */
+/** Bramble logo: a bramble berry whose beads are the Home tiles' colours. The app icon is the same drawing (e2e/icon-png.mjs). */
 export const Logo = (p: P) => (
-  <svg viewBox="0 0 32 32" aria-hidden {...p}>
-    <path d="M16 30V17" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" />
-    <path d="M16 20c-6 0-8-4-8-9 5 0 8 3 8 9Z" fill="var(--green)" />
-    <path d="M16 20c6 0 8-4 8-9-5 0-8 3-8 9Z" fill="var(--green-dark)" />
-    <circle cx="16" cy="8" r="5.5" fill="var(--teal)" />
-    <circle cx="14" cy="6.5" r="1.4" fill="#fff" opacity=".8" />
+  <svg viewBox="26 44 460 460" aria-hidden {...p}>
+    <circle cx="256" cy="320" r="84" fill="#a8326a" />
+    <circle cx="194" cy="218" r="66" fill="var(--tile-feed)" />
+    <circle cx="318" cy="218" r="66" fill="var(--tile-diaper)" />
+    <circle cx="132" cy="320" r="66" fill="var(--tile-pumping)" />
+    <circle cx="256" cy="320" r="66" fill="var(--tile-solids)" />
+    <circle cx="380" cy="320" r="66" fill="var(--tile-sleep)" />
+    <circle cx="194" cy="422" r="66" fill="var(--mint)" />
+    <circle cx="318" cy="422" r="66" fill="var(--tile-feed)" />
+    <g fill="#fff" opacity=".55">
+      <circle cx="112" cy="297" r="15" />
+      <circle cx="236" cy="297" r="15" />
+      <circle cx="360" cy="297" r="15" />
+      <circle cx="174" cy="399" r="15" />
+      <circle cx="298" cy="399" r="15" />
+    </g>
+    <path d="M256 184C200 188 142 164 130 98c60-6 114 24 126 86Z" fill="#8dc63f" />
+    <path d="M256 184c56 4 114-20 126-86-60-6-114 24-126 86Z" fill="#6ea32b" />
+    <path d="M256 198c-32-40-32-98 0-138 32 40 32 98 0 138Z" fill="#a6d95a" />
   </svg>
 )
 

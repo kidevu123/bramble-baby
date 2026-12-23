@@ -96,6 +96,7 @@ export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify 
 
   return (
     <Sheet
+      kind="bottle"
       open={open}
       title="Make a batch"
       onClose={onClose}

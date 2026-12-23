@@ -146,6 +146,7 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
 
   return (
     <Sheet
+      kind="bottle"
       open={open}
       title="Make premade bottles"
       onClose={onClose}
@@ -190,7 +191,6 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
           {batches.length ? (
             <FieldGroup title="Pour from" hint={fromHint}>
               <PillToggles
-                tone="orange"
                 values={batchSources ? batchSources.map((b) => String(b.id)) : ['bags']}
                 onToggle={pickFrom}
                 options={[
@@ -224,7 +224,6 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
           ) : null}
           <FieldGroup title="How many">
             <PillChoice
-              tone="purple"
               value={String(count)}
               onChange={(v) => setCount(Number(v))}
               options={spots.map((_, i) => ({ value: String(i + 1), label: String(i + 1) }))}

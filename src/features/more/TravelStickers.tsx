@@ -94,7 +94,7 @@ export function TravelStickers({ printer, child }: { printer: boolean; child: Ch
           {unused ? ` ${unused} printed and not used yet.` : ''}
         </span>
       </span>
-      <PillChoice label="How many travel stickers" tone="teal" value={count} onChange={pick} options={COUNTS.map((c) => ({ value: c, label: c }))} />
+      <PillChoice label="How many travel stickers" value={count} onChange={pick} options={COUNTS.map((c) => ({ value: c, label: c }))} />
       <Button variant="secondary" block onClick={() => send.mutate()} loading={send.isPending} disabled={!child}>
         {printer ? (partly ? `Print the other ${progress!.of - progress!.sent}` : `Print ${count} travel stickers`) : `Share ${count} travel stickers`}
       </Button>

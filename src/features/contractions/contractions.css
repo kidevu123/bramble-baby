@@ -3,6 +3,9 @@
   --accent: #c22f6a;
   --accent-soft: var(--pink-soft);
 }
+.timer-contractions .stop-btn {
+  color: #fff;
+}
 .timer-contractions .timer-kind {
   color: color-mix(in srgb, var(--pink-text) 85%, var(--text-strong));
 }

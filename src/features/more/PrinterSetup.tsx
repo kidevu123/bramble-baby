@@ -85,7 +85,6 @@ export function PrinterSetup() {
     >
       <PillChoice
         label="Printer kind"
-        tone="teal"
         value={form.kind}
         onChange={(kind: PrinterKind) => set({ kind, port: kind === 'bridge' ? '8110' : kind === 'zebra' ? '9100' : form.port })}
         options={(Object.keys(PRINTER_KIND_LABEL) as PrinterKind[]).map((k) => ({ value: k, label: PRINTER_KIND_LABEL[k] }))}

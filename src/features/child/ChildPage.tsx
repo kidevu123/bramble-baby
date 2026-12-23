@@ -79,9 +79,8 @@ export function ChildPage() {
 
   return (
     <>
-      {/* No page title and no "+" here: the Child tab is already lit, the hero names the child, and
-          "Add another child" below is the one way in to that sheet. The child's name keeps the room. */}
-      <TopBar />
+      {/* No "+" here: "Add another child" below is the one way in to that sheet. */}
+      <TopBar title="Child" />
       <main className="page">
         {/* The 1.27 hero, sideways: the big avatar beside the name, the age and Edit profile, so growth starts higher. */}
         <section className="card child-hero">
@@ -157,10 +156,10 @@ export function ChildPage() {
           </div>
           <div className="row-between sex-row">
             <span className="small muted">{basis.bornAtDays !== null && FENTON ? 'Growth percentiles for a' : 'WHO percentiles for a'}</span>
-            <PillChoice tone="teal" value={sex} onChange={(v) => updateSettings({ sex: v })} options={[{ value: 'male', label: 'Boy' }, { value: 'female', label: 'Girl' }]} />
+            <PillChoice value={sex} onChange={(v) => updateSettings({ sex: v })} options={[{ value: 'male', label: 'Boy' }, { value: 'female', label: 'Girl' }]} />
           </div>
           <div className="stack growth-history">
-            <PillChoice tone="teal" value={historyKind} onChange={(k) => { setHistoryKind(k); setShowAllHistory(false) }} options={[{ value: 'weight', label: 'Weight' }, { value: 'height', label: 'Height' }, { value: 'head', label: 'Head' }]} />
+            <PillChoice value={historyKind} onChange={(k) => { setHistoryKind(k); setShowAllHistory(false) }} options={[{ value: 'weight', label: 'Weight' }, { value: 'height', label: 'Height' }, { value: 'head', label: 'Head' }]} />
             {history.length === 0 ? <p className="small muted">No {GROWTH_LABEL[historyKind].toLowerCase()} logged yet.</p> : null}
             <ul className="growth-list">
               {visibleHistory.map((item) => (

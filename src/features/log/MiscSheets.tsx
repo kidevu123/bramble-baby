@@ -200,7 +200,6 @@ export function HealthSheet({ child, editing, initial, prefill, onClose }: { chi
           <div className="dose-row">
             <ValueField label="Dose" name="Dose" type="number" inputMode="decimal" step="0.1" min={0} value={dose} onChange={(e) => setDose(e.target.value)} placeholder="0" />
             <PillChoice
-              tone="purple"
               label="Dose unit"
               value={doseUnit}
               onChange={setDoseUnit}

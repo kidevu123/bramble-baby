@@ -36,7 +36,7 @@
 }
 .ms-row:focus-visible,
 .ms-hearing:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
   border-radius: 8px;
 }
@@ -86,15 +86,14 @@
 /* The hearing follow-up a NICU stay calls for: a row of its own above the list. */
 .ms-hearing {
   padding: var(--space-3);
-  background: var(--surface-2);
+  background: var(--teal-soft);
   border-radius: var(--radius-sm);
-  border-left: 3px solid var(--teal);
 }
 .ms-hearing.is-late {
-  border-left-color: var(--orange);
+  background: var(--orange-soft);
 }
 .ms-hearing.is-done {
-  border-left-color: var(--green);
+  background: var(--green-soft);
 }
 /* Another age's list: one row until opened. */
 .ms-fold {

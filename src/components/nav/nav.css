@@ -1,55 +1,54 @@
+/* The bar says where you are, on the left and large, and keeps the page's few actions on the right. */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 5;
-  display: grid;
-  /* The middle (logo or title) gives way first: it truncates before the sides overlap it. The left keeps
-     room for the avatar and the first letters of the child's name (it was squeezed to "O."). */
-  grid-template-columns: minmax(100px, 1fr) minmax(0, auto) 1fr;
+  display: flex;
   align-items: center;
-  min-height: var(--topbar-h);
-  padding: var(--safe-t) var(--space-3) 0;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  gap: var(--space-3);
+  min-height: calc(var(--topbar-h) + var(--safe-t));
+  padding: var(--safe-t) var(--space-2) 0 var(--space-4);
+  background: var(--bg);
+}
+/* What scrolls under the bar fades into it instead of being cut by a line. */
+.topbar::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 10px;
+  background: linear-gradient(var(--bg), transparent);
+  pointer-events: none;
 }
 .topbar-left {
   display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
   min-width: 0;
-}
-.topbar-center {
-  min-width: 0;
-  display: flex;
-  justify-content: center;
-}
-/* A page title in the middle never squeezes the child's name to a letter: the title truncates first. */
-.topbar-center .topbar-title {
-  display: block;
-  min-width: 0;
-  max-width: 34vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* The child's name keeps at least "Oscar"-width before anything else gives. */
-.child-switch-name {
-  min-width: 2.5em;
 }
 .topbar-right {
   display: flex;
-  justify-content: flex-end;
+  flex: none;
 }
-.topbar-logo {
-  width: 30px;
-  height: 30px;
-}
-/* A Back page with nothing on the right: the title has the middle to itself ("Pediatrician report" was cut). */
-.topbar-wide .topbar-center .topbar-title {
-  max-width: 62vw;
+.topbar-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .topbar-title {
   font-weight: var(--w-head);
-  font-size: var(--text-lg);
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   color: var(--text-strong);
+}
+.topbar-sub {
+  font-size: var(--text-sm);
+  font-weight: var(--w-label);
+  line-height: 1.25;
+  color: var(--text-muted);
 }
 .topbar-icon {
   width: 44px;
@@ -67,19 +66,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  padding: 0 var(--space-2) 0 var(--space-1);
-  border-radius: var(--radius-pill);
-  color: var(--text-strong);
-  font-weight: var(--w-label);
-  font-size: var(--text-lg);
+  gap: var(--space-3);
+  min-height: 48px;
   max-width: 100%;
   cursor: pointer;
-}
-button.child-switch:hover,
-label.child-switch:hover {
-  background: var(--surface-2);
 }
 .child-switch.static {
   cursor: default;
@@ -109,7 +99,7 @@ label.child-switch:hover {
   padding-bottom: var(--safe-b);
   display: flex;
   background: var(--surface);
-  border-top: 1px solid var(--line);
+  box-shadow: 0 -1px 0 var(--line), 0 -6px 20px rgba(29, 39, 54, 0.04);
 }
 .tab {
   flex: 1;
@@ -117,21 +107,28 @@ label.child-switch:hover {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: var(--text-xs);
   font-weight: var(--w-label);
   transition: color var(--duration-fast);
 }
 .tab-icon {
-  width: 24px;
-  height: 24px;
+  width: 56px;
+  height: 30px;
+  padding: 3px 0;
+  border-radius: var(--radius-pill);
+  transition: background-color var(--duration-normal) var(--ease-out);
 }
 .tab.active {
   color: var(--green-text);
 }
+.tab.active {
+  font-weight: var(--w-head);
+}
 .tab.active .tab-icon {
-  color: var(--green);
+  background: var(--green);
+  color: var(--accent-on);
 }
 .topbar-icon {
   position: relative;
@@ -160,12 +157,12 @@ label.child-switch:hover {
   position: absolute;
   top: 4px;
   right: 4px;
-  min-width: 16px;
-  height: 16px;
-  border-radius: 8px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
   background: var(--green);
   color: var(--navy);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   display: grid;
   place-items: center;

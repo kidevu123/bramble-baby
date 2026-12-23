@@ -14,6 +14,19 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.0.0',
+    date: 'Dec 23',
+    items: [
+      'Bramble has a new look. The tiles are where they were; what changed is everything they open.',
+      'Each sheet takes the colour of its tile: orange is feeding, purple is pumping, yellow is a diaper. If the colour is wrong, you are on the wrong sheet.',
+      'Save is always at the bottom of the sheet, under your thumb.',
+      'The Stash opens on what you feed from: the batch, then the premade bottles standing on their shelf, each filled to what it holds. Tap one to feed it.',
+      "Reports has bigger numbers and fewer boxes, and each category has its own colour.",
+      'A darker night mode. Everything you logged is exactly as it was.',
+      'A new app icon: a bramble berry in the colours of the tiles. A phone that already has Bramble may keep the old one until you remove it from the Home Screen and add it again. That signs the phone out and turns its notifications off, so only do it if you know your password.',
+    ],
+  },
+  {
     version: '1.82.4',
     date: 'Dec 23',
     items: [

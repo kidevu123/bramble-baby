@@ -112,7 +112,9 @@
   font-weight: var(--w-head);
   line-height: 1.15;
   color: var(--rd-ink);
-  white-space: nowrap;
+}
+.report.paper .rd-kpi-value {
+  white-space: nowrap; /* six across on paper; on the phone "+26 g/day (0.9 oz)" takes a second line */
 }
 .rd-kpi.is-flag .rd-kpi-value {
   color: var(--rd-flag);

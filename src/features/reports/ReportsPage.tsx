@@ -131,6 +131,7 @@ function ReportsBody({ child }: { child: Child }) {
   return (
     <>
       <TopBar
+        title="Reports"
         rightSlot={
           <button type="button" className="topbar-icon" aria-label="Reports settings" onClick={() => setSettingsOpen(true)}>
             <SlidersIcon />
