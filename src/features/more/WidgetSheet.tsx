@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { About } from '../../components/ui/About'
 import { Button } from '../../components/ui/Button'
 import { Sheet } from '../../components/ui/Sheet'
-import { SCRIPTABLE_URL, widgetScript } from '../../lib/widget-script'
+import { describeApiError } from '../../lib/api/client'
+import { companion } from '../../lib/api/companion'
+import { SCRIPTABLE_URL, widgetCanSignIn, widgetScript } from '../../lib/widget-script'
 import './widget.css'
 
 /**
  * Settings › Home Screen widget: how anyone in the household puts the widget on their own iPhone. The script is the
- * one this build ships with, so it always matches this Bramble, and it is copied with this Bramble's address in it.
+ * one this build ships with, so it always matches this Bramble, and it is copied with this Bramble's address
+ * and a one-time sign-in code in it: nobody types a password on a phone that is already signed in.
  */
 export function WidgetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -17,29 +21,44 @@ export function WidgetSheet({ open, onClose }: { open: boolean; onClose: () => v
   )
 }
 
+/** The copied script signs in once, within half an hour (WIDGET_CODE_TTL on the companion): a new code well before that. */
+const NEW_CODE_MS = 10 * 60_000
+
 function WidgetSteps() {
   // Read when the sheet opens, not on the tap: iOS refuses a copy that waits for something after the tap.
-  const [script, setScript] = useState<string | null>(null)
+  const https = widgetCanSignIn(location.origin)
+  const script = useQuery({
+    queryKey: ['widget-script'],
+    queryFn: async () => {
+      const [source, { code }] = await Promise.all([import('../../../widget/bramble-widget.js?raw'), companion.widgetCode()])
+      return widgetScript(source.default, location.origin, code)
+    },
+    enabled: https,
+    refetchInterval: NEW_CODE_MS,
+    refetchOnWindowFocus: 'always',
+    staleTime: 0,
+    gcTime: 0,
+  })
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
-  useEffect(() => {
-    let on = true
-    import('../../../widget/bramble-widget.js?raw').then(
-      (m) => on && setScript(widgetScript(m.default, location.origin)),
-      () => on && setState('failed'),
-    )
-    return () => {
-      on = false
-    }
-  }, [])
   async function copy() {
-    if (!script) return
+    if (!script.data) return
     try {
-      await navigator.clipboard.writeText(script)
+      await navigator.clipboard.writeText(script.data)
       setState('copied')
+      void script.refetch() // this one's code is spoken for: a second tap copies another
     } catch {
       setState('failed')
     }
   }
+  const said = !https
+    ? 'The widget needs a Bramble that opens at an https:// address.'
+    : script.isError
+      ? describeApiError(script.error)
+      : state === 'copied'
+        ? 'Now open Scriptable. This copy works once, for half an hour.'
+        : state === 'failed'
+          ? 'Could not copy. Press and hold the text below, then Select All and Copy.'
+          : ''
   return (
     <div className="stack">
       <div className="widget-stage">
@@ -56,17 +75,17 @@ function WidgetSteps() {
         </li>
         <li>
           <span className="strong">Copy the script</span>
-          <Button onClick={() => void copy()} disabled={!script}>
+          <Button onClick={() => void copy()} disabled={!script.data}>
             {state === 'copied' ? 'Copied' : 'Copy script'}
           </Button>
           <span className="small" role="status">
-            {state === 'copied' ? 'Now open Scriptable.' : state === 'failed' ? (script ? 'Could not copy. Press and hold the text below, then Select All and Copy.' : 'The script did not load. Close this and open it again.') : ''}
+            {said}
           </span>
-          {state === 'failed' && script ? <textarea className="text-input widget-text" readOnly value={script} aria-label="The widget’s script" rows={5} /> : null}
+          {state === 'failed' && script.data ? <textarea className="text-input widget-text" readOnly value={script.data} aria-label="The widget’s script" rows={5} /> : null}
         </li>
         <li>
           <span className="strong">Paste and run it</span>
-          <span className="small">In Scriptable tap +, paste, name it Bramble and run it. Sign in as you do here, and close that page when you see Home.</span>
+          <span className="small">In Scriptable tap +, paste, name it Bramble and run it. It signs in by itself, as you: no password.</span>
         </li>
         <li>
           <span className="strong">Add the widget</span>
@@ -79,7 +98,7 @@ function WidgetSteps() {
         <p>The ring fills over the usual time between feeds, worked out from the last three days. An open mouth means that time has passed. It is a pattern, not hunger.</p>
         <p>It only reads; nothing can be logged from it. A tap opens Safari, not the app on your Home Screen, so you sign in there once.</p>
         <p>Your sign-in is kept in Scriptable, where any other script you run can read it. Run only scripts you trust. On the Lock Screen, anyone who sees the phone can read the widget.</p>
-        <p>To update it, copy the script again and paste it over the old one. You stay signed in.</p>
+        <p>To update it, or if it says “Sign in again”, copy the script again, paste it over the old one and run it. The copy signs in as you, so do not send it to anyone: they copy their own here.</p>
       </About>
     </div>
   )

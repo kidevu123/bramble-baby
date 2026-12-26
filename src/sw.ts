@@ -39,6 +39,8 @@ self.addEventListener('push', (event) => {
   // A "Log now" button where the platform shows one (Chrome/Android). iOS web apps show none
   // (Notification.maxActions is 0 there), so the tap itself opens the right sheet.
   const actions = url.includes('?log=') && typeof Notification !== 'undefined' && (Notification as unknown as { maxActions?: number }).maxActions ? [{ action: 'log', title: 'Log now' }] : []
+  // "Bramble 2.5.0 is ready": fetch it now, so it is waiting when the note is tapped.
+  if (data.tag?.startsWith('nudge:update')) event.waitUntil(self.registration.update().catch(() => undefined))
   event.waitUntil(
     self.registration
       .showNotification(title, {

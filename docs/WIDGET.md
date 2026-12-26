@@ -15,27 +15,27 @@ during a NICU stay. It is a pattern, not hunger: go by the baby.
 ## Set it up (once on each phone)
 
 In Bramble on the iPhone, open **Settings › Home Screen widget**: it has these steps, and copies the script with your
-Bramble's address already in it.
+Bramble's address and a one-time sign-in code in it. Each person copies their own: a copy signs in as whoever copied it.
 
 1. Install **Scriptable** from the App Store.
-2. Copy the script (without the app: everything in [`widget/bramble-widget.js`](../widget/bramble-widget.js)). In
-   Scriptable tap **+**, paste, and name the script Bramble.
-3. Run it. Check the address, sign in on the page that opens, and close the page when you see Home.
+2. In Bramble tap **Copy script**. In Scriptable tap **+**, paste, and name the script Bramble.
+3. Run it within half an hour. It signs in by itself, with no password, and shows a preview.
 4. On the Home Screen: hold, **Edit**, **Add Widget**, Scriptable, small or medium. Then hold the widget, **Edit Widget**,
    and choose Bramble as the Script.
 
-Run the script again to preview it, sign in again, or remove the sign-in from the phone.
+Run the script again to preview it, change the child or units, or remove the sign-in from the phone.
 
 ## Good to know
 
 - **The clocks are what moves.** iOS plays no animations in a widget like this; the pictures change when it refreshes.
-- **A new version** of the script is pasted over the old one; the phone stays signed in.
+- **A new version** of the script, or **Sign in again** on the widget: copy it again in Bramble, paste it over the old one and
+  run it once. Bramble's update notification says when the script changed.
 - **It can be behind.** iOS decides when a widget refreshes. The script asks for every ten minutes; it can take longer.
   The clocks count by themselves, but a feed the other parent just logged shows only after the next refresh, so the widget
   always says "As of 2:14 PM". Look in Bramble before feeding on the strength of it.
 - **It needs the same connection as Bramble.** Where Bramble does not open, it shows the last answers and "Not reached".
 - **A tap opens Safari**, not the Home Screen app: iOS gives a widget no way to open that one. Sign in there once.
-- **It only reads**, and never sees your password. The sign-in is kept in the iPhone's Keychain, where every script in
+- **It only reads**, and never asks for a password: the copied code is traded once for your sign-in, which is kept in the iPhone's Keychain, where every script in
   Scriptable can read it: run only scripts you trust there.
 - Someone who can see the Lock Screen can read a widget placed on it.
 

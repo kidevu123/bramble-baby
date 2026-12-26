@@ -5,16 +5,17 @@
 /*
  * Bramble on the iPhone's Home Screen, for the free app Scriptable (https://scriptable.app).
  *
- * Set up from Bramble: Settings › Home Screen widget copies this script and lists the steps. By hand: paste this file
- * into a new script in Scriptable and run it once there. It asks for Bramble's address and opens Bramble's own sign-in page; then add a Scriptable widget (small or medium, or the rectangle on the Lock
- * Screen), hold it, Edit Widget, and choose this script. See docs/WIDGET.md.
+ * Set up from Bramble, on this iPhone: Settings › Home Screen widget copies this script with that Bramble's address and a
+ * one-time sign-in code in it. Paste it into a new script here and run it once; then add a Scriptable widget (small or
+ * medium, or the rectangle on the Lock Screen), hold it, Edit Widget, and choose this script. See docs/WIDGET.md.
  *
- * It only reads: every request is a GET. The password is typed into Bramble's page and never reaches this script.
- * The sign-in token it leaves behind is kept in the iPhone's Keychain, never in this file: do not write it here.
+ * It only reads: apart from trading the code for a sign-in, every request is a GET. It never asks for a password. The code
+ * works once, for half an hour; the sign-in it buys is kept in the iPhone's Keychain, never in this file.
  */
 
-const ADDRESS = '' // filled in when the script is copied from Bramble (Settings › Home Screen widget)
-const KEY = 'bramble.widget' // Keychain: {base, token, child: {id, name}, unit}
+const ADDRESS = '' // both filled in by Bramble when the script is copied
+const CODE = ''
+const KEY = 'bramble.widget' // Keychain: {base, token, child: {id, name}, unit, code}
 const CACHE = 'bramble-widget.json' // the last answers, for when the server cannot be reached
 const DAYS = 3 // how far back "the last one" is looked for
 const REFRESH_MIN = 10 // asked for; iOS decides, and is slower at night or on low battery
@@ -456,8 +457,8 @@ function lockScreen(data, problem, now) {
 }
 
 function build(family, setup, { data, problem }, now) {
-  if (!data && problem === 'setup') return message('Bramble', 'Open Scriptable and run this script once to sign in.')
-  if (!data && problem === 'signed-out') return message('Sign in again', 'Open Scriptable and run this script.')
+  if (!data && problem === 'setup') return message('Bramble', 'Open Scriptable and run this script once.')
+  if (!data && problem === 'signed-out') return message('Sign in again', 'Copy the script from Bramble again: Settings › Home Screen widget.')
   if (!data) return message('Bramble', 'Could not reach your server. It will try again by itself.')
 
   const base = setup ? setup.base : data.base
@@ -541,72 +542,96 @@ async function choose(title, text, options) {
   return a.present()
 }
 
-async function signIn(old) {
-  const a = new Alert()
-  a.title = 'Bramble’s address'
-  a.message = 'The address you open Bramble at. On the next page sign in as usual, then close it when you see Home.'
-  a.addTextField('https://', old ? old.base : ADDRESS)
-  a.addAction('Next')
-  a.addCancelAction('Cancel')
-  if ((await a.present()) !== 0) return null
-  const typed = a.textFieldValue(0).trim()
-  const match = (/^[a-z]+:\/\//i.test(typed) ? typed : `https://${typed}`).match(/^https:\/\/[^/?#\s@]+/i)
-  if (!match) {
-    await tell('That address will not work', 'It has to start with https://, the same as in Safari.')
-    return null
-  }
-  const web = new WebView()
+const COPY_AGAIN = 'In Bramble on this iPhone, open Settings › Home Screen widget, tap Copy script, and paste it here over the old one.'
+
+/** Trade the copied code for a sign-in: {base, token}, or null once the person was told why not. */
+async function claim() {
+  const req = new Request(`${ADDRESS}/bramble/widget/claim`)
+  req.method = 'POST'
+  req.headers = { 'Content-Type': 'application/json', Accept: 'application/json' }
+  req.body = JSON.stringify({ code: CODE })
+  req.timeoutInterval = 12
+  req.onRedirect = () => null
+  let text
   try {
-    await web.loadURL(match[0])
+    text = await req.loadString()
   } catch {
-    await tell('Could not open Bramble', `${match[0]} did not answer. Are you on the home Wi-Fi or VPN, if it needs that?`)
+    await tell('Could not reach Bramble', `${ADDRESS} did not answer. Are you on the home Wi-Fi or VPN, if it needs that? Then run this again.`)
     return null
   }
-  await web.present(true)
-  // Bramble keeps its token on its own page; it is only ever sent back to the address it was read from.
-  const page = JSON.parse(await web.evaluateJavaScript(`JSON.stringify({ base: location.origin, token: localStorage.getItem('bramble.token') })`))
-  if (!page.token || page.base.indexOf('https://') !== 0) {
-    await tell('Not signed in yet', 'Run this again, sign in, and close the page once you see Home.')
+  const status = req.response.statusCode
+  if (status === 410) {
+    await tell('This copy has run out', `A copied script signs in once, within half an hour. ${COPY_AGAIN}`)
     return null
   }
-  const setup = { base: page.base, token: page.token }
+  if (status !== 200) {
+    await tell('Could not sign in', `Bramble answered ${status}. Try again in a minute.`)
+    return null
+  }
+  return { base: ADDRESS, token: JSON.parse(text).token, code: CODE }
+}
+
+/** Which child, and mL or oz. `old`: what this phone had, kept while that child is still there. */
+async function pickChild(signedIn, old) {
   let children
   try {
-    children = (await get(setup, '/api/children/')).results
+    children = (await get(signedIn, '/api/children/')).results
   } catch (e) {
-    await tell('Could not read from Bramble', e.message === 'signed-out' ? 'The sign-in was refused. Run this again.' : String(e.message))
+    await tell('Could not read from Bramble', e.message === 'signed-out' ? `The sign-in was refused. ${COPY_AGAIN}` : String(e.message))
     return null
   }
   if (!children.length) {
-    await tell('No child yet', 'Add your child in Bramble first.')
+    await tell('No child yet', 'Add your child in Bramble first, then run this again.')
     return null
   }
+  const same = old && old.base === signedIn.base && children.find((c) => c.id === old.child.id)
+  if (same) return Object.assign({}, signedIn, { child: { id: same.id, name: same.first_name }, unit: old.unit })
   let index = 0
   if (children.length > 1) index = await choose('Which child?', 'This phone’s widget shows one.', children.map((c) => c.first_name))
   if (index < 0) return null
-  setup.child = { id: children[index].id, name: children[index].first_name }
   const unit = await choose('Show milk in', '', ['mL', 'oz'])
   if (unit < 0) return null
-  setup.unit = unit === 1 ? 'oz' : 'ml'
-  Keychain.set(KEY, JSON.stringify(setup))
-  return setup
+  return Object.assign({}, signedIn, { child: { id: children[index].id, name: children[index].first_name }, unit: unit === 1 ? 'oz' : 'ml' })
 }
+
+const keep = (setup) => Keychain.set(KEY, JSON.stringify(setup))
 
 async function inApp() {
   let setup = readSetup()
-  if (!setup) {
-    setup = await signIn(null)
-    if (!setup) return
-  } else {
-    const pick = await choose('Bramble widget', `${setup.child.name} · ${setup.base}`, ['Preview small', 'Preview medium', 'Sign in again', 'Remove from this phone'])
+  let fresh = false
+  if (CODE && !(setup && setup.code === CODE)) {
+    // A newly copied script: sign in with it. The code is spent here, so what it bought is kept before anything is asked.
+    const signedIn = await claim()
+    if (signedIn) {
+      const waiting = Object.assign({}, signedIn, { child: null })
+      keep(waiting)
+      const old = setup && setup.child ? setup : null
+      setup = (await pickChild(signedIn, old)) || waiting
+      keep(setup)
+      fresh = true
+    }
+  }
+  if (!setup) return CODE ? undefined : tell('Copy it from Bramble', COPY_AGAIN)
+  if (!setup.child) {
+    if (fresh) return
+    const picked = await pickChild(setup, null)
+    if (!picked) return
+    setup = picked
+    keep(setup)
+    fresh = true
+  }
+  if (!fresh) {
+    const pick = await choose('Bramble widget', `${setup.child.name} · ${setup.base}`, ['Preview small', 'Preview medium', 'Change child or units', 'Remove from this phone'])
     if (pick < 0) return
     if (pick === 3) {
       forget()
       return tell('Removed', 'The sign-in and the last answers are gone from this phone.')
     }
     if (pick === 2) {
-      setup = await signIn(setup)
-      if (!setup) return
+      const changed = await pickChild(setup, null)
+      if (!changed) return
+      setup = changed
+      keep(setup)
     }
     if (pick === 0) return build('small', setup, await answers(setup), new Date()).presentSmall()
   }
@@ -614,7 +639,8 @@ async function inApp() {
 }
 
 if (config.runsInWidget || config.runsInAccessoryWidget) {
-  const setup = readSetup()
+  const kept = readSetup()
+  const setup = kept && kept.child ? kept : null
   const found = await answers(setup)
   const now = new Date()
   const widget = build(config.widgetFamily, setup, found, now)

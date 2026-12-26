@@ -14,6 +14,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.5.0',
+    date: 'Dec 26',
+    items: [
+      'The Home Screen widget signs in by itself: no password to type. If you have it already, copy the script once more in Settings › Home Screen widget.',
+      'Your phone tells you when a new version of Bramble is on your server. Settings › Notifications turns it off.',
+      'The sign-in page says when it is locked after too many wrong tries. It used to call the right password wrong.',
+    ],
+  },
+  {
     version: '2.4.0',
     date: 'Dec 26',
     items: [

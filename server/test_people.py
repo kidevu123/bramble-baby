@@ -286,6 +286,32 @@ class PeopleTest(unittest.TestCase):
         status, body = self.add_mom()
         self.assertEqual((status, body["detail"]), (409, "mom is already in the household."))
 
+    def test_a_new_password_lifts_the_lock_of_too_many_wrong_tries(self):
+        self.add_mom()
+        path = os.path.join(self.home, "users.json")
+        with open(path, encoding="utf-8") as fh:
+            state = json.load(fh)
+        state["attempts"] = ["mom", "Mom", "admin"]
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        self.assertEqual(self.call("PATCH", "/people/mom", {"name": "Sara"})[0], 200)
+        self.assertEqual(len(self._attempts(path)), 3)  # only a password does
+        self.assertEqual(self.call("PATCH", "/people/mom", {"password": "clover-meadow-12"})[0], 200)
+        self.assertEqual(self._attempts(path), ["admin"])
+        # Brought back after trying while removed: not still locked out.
+        self.call("PATCH", "/people/mom", {"active": False})
+        with open(path, encoding="utf-8") as fh:
+            state = json.load(fh)
+        state["attempts"] = ["mom"] * 5
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh)
+        self.assertEqual(self.call("PATCH", "/people/mom", {"active": True})[0], 200)
+        self.assertEqual(self._attempts(path), [])
+
+    def _attempts(self, path):
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)["attempts"]
+
     def test_only_an_admin_manages_people_but_anyone_can_change_their_own_name_and_password(self):
         self.add_mom()
         mom_token = self.users()["mom"]["token"]

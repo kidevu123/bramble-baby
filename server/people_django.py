@@ -68,6 +68,16 @@ def _find(username):
     return User.objects.filter(username__iexact=str(username or "").strip()).first()
 
 
+def _unlock(user):
+    """Baby Buddy refuses every sign-in for an hour after five wrong ones, the right password too (django-axes). A new
+    password, and being brought back, start clean: the wrong tries at this login are forgotten."""
+    try:
+        from axes.models import AccessAttempt
+    except ImportError:
+        return
+    AccessAttempt.objects.filter(username__iexact=user.username).delete()
+
+
 def _validate_password(password, user):
     try:
         validate_password(password, user)
@@ -158,6 +168,8 @@ def op_update(req):
         if password is not None:
             target.set_password(password)
         target.save()
+        if password is not None or changes.get("is_active"):
+            _unlock(target)
         if rotate:
             Token.objects.filter(user=target).delete()
         if changes.get("is_active") or rotate:

@@ -781,6 +781,76 @@ class NudgeTest(unittest.TestCase):
         return {"date": evening, "start": iso(lo), "end": iso(hi), "worn": worn if worn is not None else light + deep + 30, "light": light, "deep": deep,
                 "longest": longest, "wakings": wakings, "sleeps": 1 + (wakings > 2), "partial": partial, "ongoing": ongoing, "pulse": 130.0, "oxygen": 98.0}
 
+    def _release(self, version: str, widget: str = "aaa"):
+        with open(os.path.join(self.root.name, "release.json"), "w") as fh:
+            json.dump({"version": version, "widget": widget}, fh)
+
+    def test_a_new_version_on_the_server_is_told_to_every_phone_once(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        self.addCleanup(setattr, self.n, "web_root", self.n.web_root)
+        self.n.web_root = self.root.name
+        noon = NOW.replace(hour=12, minute=0)
+        # No build that says its version (an older one): nothing is planned.
+        self.n.run_once(noon)
+        self.assertEqual(self.rows("nudge:update"), [])
+        # The first that does, with phones already here.
+        self._release("2.5.0")
+        self.n.run_once(noon)
+        row = self.rows("nudge:update", sent=0)[0]
+        self.assertEqual((row["title"], row["url"], row["user_id"]), ("Bramble 2.5.0 is ready", "/", None))
+        self.assertIn("copy it again", row["body"])
+        self.app.delivery.run_once(datetime.fromisoformat(row["at"]))
+        self.assertEqual(sorted(e for e, _ in self.sent), ["https://push.example/dad", "https://push.example/mom"])
+        self.n.run_once(noon + timedelta(minutes=5))
+        self.assertEqual(self.rows("nudge:update", sent=0), [])
+        # Two more the same day: one push, a day after the last, for the newest; the widget did not change.
+        self._release("2.5.1")
+        self.n.run_once(noon + timedelta(hours=1))
+        self._release("2.10.0")
+        self.n.run_once(noon + timedelta(hours=2))
+        rows = self.rows("nudge:update", sent=0)
+        self.assertEqual([(r["title"], r["body"]) for r in rows], [("Bramble 2.10.0 is ready", "Open Bramble to update this phone.")])
+        self.assertEqual(datetime.fromisoformat(rows[0]["at"]), (noon + timedelta(hours=24)).astimezone(timezone.utc))
+        self.app.delivery.run_once(datetime.fromisoformat(rows[0]["at"]))
+        self.assertEqual(len(self.sent), 4)
+        # Put back to an older one: nothing. Late at night: it waits for the morning.
+        self._release("2.5.1")
+        self.n.run_once(noon + timedelta(days=2))
+        self.assertEqual(self.rows("nudge:update", sent=0), [])
+        night = (noon + timedelta(days=2)).replace(hour=23)
+        self._release("2.11.0", "bbb")
+        self.n.run_once(night)
+        row = self.rows("nudge:update", sent=0)[0]
+        self.assertEqual(datetime.fromisoformat(row["at"]).astimezone(TZ).strftime("%H:%M"), "07:00")
+        # A widget change nobody was told about yet is still said with the next version.
+        self._release("2.11.1", "bbb")
+        self.n.run_once(night + timedelta(minutes=10))
+        self.assertIn("copy it again", self.rows("nudge:update", sent=0)[0]["body"])
+        # The switch, and a version nobody could be told about for days.
+        self.call("PUT", f"/nudges/{CHILD}", {"update": False})
+        self.assertEqual(self.rows("nudge:update", sent=0), [])
+        self.call("PUT", f"/nudges/{CHILD}", {"update": True})
+        self.app.store.x("DELETE FROM reminders")
+        self.n.run_once(night + timedelta(days=4))
+        self.assertEqual(self.rows("nudge:update"), [])
+
+    def test_a_server_nobody_uses_yet_announces_nothing(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        self.addCleanup(setattr, self.n, "web_root", self.n.web_root)
+        self.n.web_root = self.root.name
+        self._release("2.5.0")
+        self.app.store.x("DELETE FROM subscriptions")
+        self.n.run_once(NOW)
+        self.subscribe("https://push.example/new", 7)
+        self.n.run_once(NOW + timedelta(minutes=5))
+        self.assertEqual(self.rows("nudge:update"), [])
+        with open(os.path.join(self.root.name, "release.json"), "w") as fh:
+            fh.write("<html>")  # not ours: ignored
+        self.n.run_once(NOW + timedelta(minutes=10))
+        self.assertEqual(self.n._release_seen()["version"], "2.5.0")
+
     def test_what_to_expect_goes_out_the_morning_a_new_week_begins(self):
         # Nothing to send until a phone has handed over the guide's coming periods.
         self.assertEqual(self.n.run_once(NOW)[CHILD]["guide"]["note"], "Starts the next time Bramble is opened on a phone")

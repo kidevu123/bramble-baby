@@ -1,8 +1,9 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import { execSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { defineConfig, type ProxyOptions } from 'vite'
+import { defineConfig, type Plugin, type ProxyOptions } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const upstream = process.env.BB_UPSTREAM ?? 'http://127.0.0.1:8000'
@@ -16,6 +17,15 @@ const gitSha = (() => {
     return 'nogit'
   }
 })()
+/** release.json in the web root: how the companion notices a new version, and a new widget script, to tell the phones (server/nudges.py). */
+const releaseFile: Plugin = {
+  name: 'bramble-release',
+  apply: 'build',
+  generateBundle() {
+    const widget = createHash('sha256').update(readFileSync(new URL('./widget/bramble-widget.js', import.meta.url))).digest('hex').slice(0, 12)
+    this.emitFile({ type: 'asset', fileName: 'release.json', source: JSON.stringify({ version: pkg.version, widget }) })
+  },
+}
 const proxyPaths = ['/api', '/login', '/logout', '/static', '/media', '/admin', '/bramble']
 
 export default defineConfig({
@@ -27,6 +37,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    releaseFile,
     VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',

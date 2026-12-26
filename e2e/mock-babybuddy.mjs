@@ -4,7 +4,7 @@
  * creation), and CRUD + child/date filters for every event endpoint Bramble uses.
  * Usage: [BB_USERS_FILE=/path/to/users.json] node e2e/mock-babybuddy.mjs [port=8000]
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 
 const PORT = Number(process.argv[2] ?? 8000)
@@ -23,6 +23,14 @@ const users = () => {
   return DEFAULT_USERS
 }
 const userByToken = (token) => users().find((u) => u.token === token && u.is_active !== false) ?? null
+let wrongTries = []
+/** The usernames tried wrongly. Kept beside the users, so that People (fake_manage.py) forgets them with a new password. */
+const attempts = (add) => {
+  if (!USERS_FILE || !existsSync(USERS_FILE)) { if (add) wrongTries.push(add); return wrongTries }
+  const state = JSON.parse(readFileSync(USERS_FILE, 'utf8'))
+  if (add) { state.attempts = [...(state.attempts ?? []), add]; writeFileSync(USERS_FILE, JSON.stringify(state)) }
+  return state.attempts ?? []
+}
 const store = { children: [], timers: [] }
 const collections = ['sleep', 'feedings', 'changes', 'pumping', 'tummy-times', 'temperature', 'medication', 'notes', 'weight', 'height', 'head-circumference']
 for (const c of collections) store[c] = []
@@ -51,8 +59,10 @@ http.createServer(async (req, res) => {
 
   if (path === '/login/' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<form><input type="hidden" name="csrfmiddlewaretoken" value="csrf123"></form>') }
   if (path === '/login/' && req.method === 'POST') {
-    const user = users().find((u) => u.username.toLowerCase() === String(body.username ?? '').toLowerCase() && u.password === body.password && u.is_active !== false)
-    if (!user) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<form>bad</form>') }
+    // Like the real one: capitals count in the username, and after five wrong tries everyone gets 429, right password or not.
+    const user = users().find((u) => u.username === body.username && u.password === body.password && u.is_active !== false)
+    if (attempts(user ? null : String(body.username)).length >= 5) { res.writeHead(429, { 'Content-Type': 'text/html' }); return res.end('<html>Account locked</html>') }
+    if (!user) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<form><input type="hidden" name="csrfmiddlewaretoken" value="csrf123">bad</form>') }
     res.writeHead(302, { Location: body.next || '/', 'Set-Cookie': `sessionid=${user.token}; Path=/` }); return res.end()
   }
   if (path === '/logout/') return json(res, 200, {})

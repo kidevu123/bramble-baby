@@ -180,6 +180,22 @@ def install_stubs():
         sys.modules[name] = mod
 
 
+def install_axes():
+    """django-axes' wrong tries, kept with the users so a test can put some there: {"attempts": ["Mom", ...]}."""
+    def drop(username__iexact):
+        def delete():
+            state = STATE_DATA
+            state["attempts"] = [a for a in state.get("attempts", []) if a.lower() != username__iexact.lower()]
+            save_state(state)
+
+        return types.SimpleNamespace(delete=delete)
+
+    models = types.ModuleType("axes.models")
+    models.AccessAttempt = types.SimpleNamespace(objects=types.SimpleNamespace(filter=drop))
+    sys.modules["axes"] = types.ModuleType("axes")
+    sys.modules["axes.models"] = models
+
+
 def main():
     if os.path.exists(os.path.join(HERE, "broken")):
         sys.stderr.write("Traceback (most recent call last):\n  File \"manage.py\", line 1, in <module>\nModuleNotFoundError: No module named 'django'\n")
@@ -190,6 +206,7 @@ def main():
     script = sys.stdin.read()
     record_call(script)
     install_stubs()
+    install_axes()
     exec(compile(script, "people_django.py", "exec"), {"__name__": "__main__"})
 
 

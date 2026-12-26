@@ -87,6 +87,10 @@ sudo -u www-data env DJANGO_SETTINGS_MODULE=babybuddy.settings.production .venv/
 ```
 
 It asks for the new password twice (at least 8 characters, not only digits). Phones already signed in stay signed in.
+
+**Locked out**: after five wrong tries Baby Buddy refuses every sign-in from that address for an hour, the right password too,
+and each new try starts the hour again. Setting that person's password in People lifts it for them; on the server the same
+command with `axes_reset` in place of `changepassword <username>` lifts it for everyone.
 A fresh Baby Buddy starts with the login `admin` / `admin`: change it before anyone else can reach the server.
 
 ### If notifications don't arrive
@@ -95,3 +99,7 @@ Open Settings → Notifications → "Notification checks" on the phone. Each row
 to the Home Screen, permission, subscription, companion reachable, server can send, device registered) and "Test" now
 reports how many devices were reached and the push service's error text if it failed. On the host,
 `curl -s http://127.0.0.1:8100/health` shows `push`, `webpush`, `vapid`, `problem` and `lastPushError`.
+
+After a deploy the phones get one notification that a new version is on the server (Settings › Notifications › New version
+of Bramble). The companion reads it from `release.json` in the web root, `/var/www/bramble`; set `BRAMBLE_WEB_ROOT` in
+`/opt/bramble-server/data/env` if yours is elsewhere.

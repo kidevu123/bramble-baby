@@ -8,6 +8,14 @@ function extractCsrf(html: string): string | null {
   return match ? match[1] : null
 }
 
+/** Why the sign-in page came back. Baby Buddy (django-axes) answers 429 after five wrong tries and then refuses the right password too. */
+export function loginProblem(status: number, page: string): string {
+  if (status === 429) return 'Too many wrong tries, so sign-in is locked for an hour. Even the right password is refused until then, and each new try starts the hour again.'
+  if (status === 403) return 'The server refused the login (origin check). Open the app from its own address, not a proxy.'
+  if (status >= 200 && status < 300 && extractCsrf(page)) return 'Wrong username or password. Capital letters count in both.'
+  return `The server did not answer properly (${status}). Your password may be fine: try again in a minute.`
+}
+
 /**
  * Logs in against Baby Buddy's session login form, then reads the API key
  * from the profile endpoint. The token is what the app uses afterwards.
@@ -27,12 +35,12 @@ export async function login(username: string, password: string): Promise<Profile
   })
   // A failed login re-renders the form (HTML, 200). Success lands on the JSON profile.
   const text = await res.text()
-  if (res.status === 403) throw new Error('The server refused the login (origin check). Open the app from its own address, not a proxy.')
+  if (!res.ok) throw new Error(loginProblem(res.status, text))
   let profile: Profile
   try {
     profile = JSON.parse(text) as Profile
   } catch {
-    throw new Error('Wrong username or password.')
+    throw new Error(loginProblem(res.status, text))
   }
   if (!profile.api_key) throw new Error('Login succeeded but no API key was returned.')
   tokenStore.set(profile.api_key)

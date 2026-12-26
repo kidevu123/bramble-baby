@@ -37,6 +37,7 @@ export function NudgeSettings({ child, childName }: { child: Id | null; childNam
     ['Evening summary', 'One line each for feeds, diapers, sleep, pumping and the stash, at the time you pick.'],
     ['Weight from the Hatch', 'When a weighing lands, with the change since the last one. During quiet hours it waits for the morning.'],
     ['Pumping down', 'When each of the last three days comes in well under the daily average of the two weeks before. A day with nothing logged does not count as a drop. To the phone of whoever pumps, at most once every three days; the tap opens History.'],
+    ['New version of Bramble', 'When a newer Bramble has been put on your server: open the app to update this phone. Once a day at most, and it says when the Home Screen widget has to be copied again.'],
     ['What to expect', 'The morning a new week of age begins (a new month after three months): what to look for at that age, from the guide on the Child tab. A tap opens the guide. Not sent while in the NICU.'],
     ...(morning ? ([['Morning report', 'Last night as the sleep sensor read it: asleep, the longest stretch, wakings and deep sleep, each beside her usual over the full nights before. Sent when the night ends (the day start in Settings › Day and night), never in quiet hours. Sleep only: no pulse or oxygen in a push.']] as [string, string][]) : []),
     ['When the other person logs', 'A short push to the other phones the moment someone saves a feed, a pump, a diaper or a sleep, so nobody logs it twice or asks. Never to the phone that logged it, never in quiet hours.'],
@@ -85,6 +86,7 @@ export function NudgeSettings({ child, childName }: { child: Id | null; childNam
         <NudgeRow title="Weight from the Hatch" detail={plan('weight')} on={settings.weight} onChange={(v) => set({ weight: v })} />
         <NudgeRow title="Pumping down" detail={plan('supply')} on={settings.supply} onChange={(v) => set({ supply: v })} />
         <NudgeRow title="When the other person logs" detail={plan('activity')} on={settings.activity} onChange={(v) => set({ activity: v })} />
+        <NudgeRow title="New version of Bramble" detail={plan('update')} on={settings.update} onChange={(v) => set({ update: v })} />
       </NudgeGroup>
 
       <NudgeGroup title="Quiet hours">

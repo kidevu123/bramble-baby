@@ -15,6 +15,10 @@ installing and deploying; `README.md` is the public front page (screenshots from
   screen has no Settings. Never add a way for someone who is not an admin to reset another person's password: roles are self-chosen in
   People, so it would make every login an admin. A forgotten password with no second admin is reset on the server
   (`manage.py changepassword`, docs/SELF-HOSTING.md).
+- **The Home Screen widget signs in by a one-time code, never a password** (`WidgetCodes`, Settings › Home Screen widget): the code is traded once
+  for the person's own token, which lives only in the iPhone's Keychain; it is never written into the script, a file or a log. The script reads only.
+- **A sign-in that fails says why** (`loginProblem`): Baby Buddy locks everyone at an address out for an hour after five wrong tries, the right
+  password included, so "wrong password" is said only when its form came back.
 - **Colour says what is being logged** (`src/styles/tones.css`, `src/lib/tone.ts`): a sheet about a kind of entry gets `kind` on `Sheet`, a page section
   `data-tone`, and everything in it uses `--accent` / `--accent-soft` / `--accent-ink` / `--accent-on`, never a brand colour by name (teal is sleep, not
   "selected") and never a `tone` prop on a control. Outside a log the accent is green. No coloured side stripes: a tint or a dot says how something stands.

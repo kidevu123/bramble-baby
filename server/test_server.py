@@ -94,6 +94,26 @@ class ServerTest(unittest.TestCase):
             return e.code, (json.loads(raw) if raw else None)
 
     # ---- auth / health
+    def test_a_widget_code_signs_in_once_as_whoever_made_it(self):
+        self.assertEqual(self.call("POST", "/widget/code", token="bad")[0], 401)
+        codes = [self.call("POST", "/widget/code")[1]["code"] for _ in range(3)]
+        self.assertEqual(len(set(codes)), 3)
+        # Claimed without a sign-in, once; the others still stand.
+        self.assertEqual(self.call("POST", "/widget/claim", {"code": codes[0]}, token=None, prefix="/bramble"), (200, {"token": "good"}))
+        self.assertEqual(self.call("POST", "/widget/claim", {"code": codes[0]}, token=None)[0], 410)
+        self.assertEqual(self.call("POST", "/widget/claim", {"code": codes[2]}, token=None)[0], 200)
+        for bad in ({}, {"code": None}, {"code": ""}, {"code": ["x"]}, {"code": "guess"}):
+            self.assertEqual(self.call("POST", "/widget/claim", bad, token=None)[0], 410, bad)
+        self.assertNotEqual(self.call("GET", "/widget/claim", token=None)[0], 200)
+        # Run out, and only so many at a time.
+        kept = self.app.widget_codes
+        kept._codes = {k: (time.monotonic() - 1, u, t) for k, (_, u, t) in kept._codes.items()}
+        self.assertEqual(self.call("POST", "/widget/claim", {"code": codes[1]}, token=None)[0], 410)
+        many = [self.call("POST", "/widget/code")[1]["code"] for _ in range(8)]
+        self.assertEqual(len(kept._codes), bs.WIDGET_CODES_EACH)
+        self.assertEqual(self.call("POST", "/widget/claim", {"code": many[0]}, token=None)[0], 410)
+        self.assertEqual(self.call("POST", "/widget/claim", {"code": many[-1]}, token=None)[0], 200)
+
     def test_health_is_public_and_reports_push(self):
         status, body = self.call("GET", "/health", token=None)
         self.assertEqual(status, 200)

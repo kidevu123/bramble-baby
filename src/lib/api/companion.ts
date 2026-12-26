@@ -385,7 +385,7 @@ export interface HatchStatus {
 
 // ---- Nudges (companion `nudges.py`): reminders computed from what was logged, replaced on every poll
 
-export type NudgeKind = 'feed' | 'pump' | 'diaper' | 'summary' | 'weight' | 'supply' | 'activity' | 'morning' | 'guide'
+export type NudgeKind = 'feed' | 'pump' | 'diaper' | 'summary' | 'weight' | 'supply' | 'activity' | 'morning' | 'guide' | 'update'
 
 /** Settings › Notifications: which nudges this household wants, shared by every phone (the server reads them). */
 export interface NudgeSettings {
@@ -409,6 +409,8 @@ export interface NudgeSettings {
   morning: boolean
   /** What to look for, the morning a new week (later a new month) of the child's age begins. */
   guide: boolean
+  /** A new version of Bramble was put on the server. */
+  update: boolean
   quietStart: string
   quietEnd: string
   /** The units the push text uses; the phone that last saved Settings sets them. Null = the child's storage units. */
@@ -439,6 +441,9 @@ export interface NudgeStatus {
 
 export const companion = {
   health: () => api<CompanionHealth>(`${COMPANION}/health`),
+
+  /** A code that signs the Home Screen widget in as this person, once (src/lib/widget-script.ts). */
+  widgetCode: () => api<{ code: string }>(`${COMPANION}/widget/code`, { method: 'POST' }),
 
   nudges: {
     /** Also arms the server with this phone's token so its poll can read Baby Buddy. */

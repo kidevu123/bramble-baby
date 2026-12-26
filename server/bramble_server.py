@@ -19,6 +19,8 @@ import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
+import hashlib
+import secrets
 
 import milk as milk_mod
 import hatch as hatch_mod
@@ -33,6 +35,8 @@ PREFIX = "/bramble"
 AUTH_CACHE_TTL = 600
 AUTH_NEGATIVE_TTL = 30
 AUTH_CACHE_MAX = 256
+WIDGET_CODE_TTL = 30 * 60
+WIDGET_CODES_EACH = 5
 DELIVERY_INTERVAL = 15
 STALE_AFTER = timedelta(hours=6)
 # Milk reminders of one kind that fall within this of each other go out as one push: a batch of premade bottles made
@@ -684,12 +688,42 @@ def renamed_settings(blob: dict, incoming: bool = False) -> dict:
 PRINTER_KINDS = ("zebra", "brother_ql", "bridge", "niimbot")
 
 
+class WidgetCodes:
+    """One-time codes that sign the Home Screen widget in (widget/bramble-widget.js) without a password: a phone that is
+    signed in asks for one, the script copied from Settings carries it, and the widget trades it once for that person's
+    own token. Kept in memory only and as a hash, for WIDGET_CODE_TTL: a restart just means copying the script again."""
+
+    def __init__(self):
+        self._codes: dict[str, tuple[float, int, str]] = {}  # sha256(code) -> (until, user id, token)
+        self._lock = threading.Lock()
+
+    def make(self, user_id: int, token: str) -> str:
+        code = secrets.token_urlsafe(24)
+        now = time.monotonic()
+        with self._lock:
+            self._codes = {k: v for k, v in self._codes.items() if v[0] > now}
+            # The sheet asks again while it stays open and the copied one must still work, so a few stand at a time.
+            mine = [k for k, v in self._codes.items() if v[1] == user_id]
+            for k in mine[: max(0, len(mine) - WIDGET_CODES_EACH + 1)]:
+                del self._codes[k]
+            self._codes[hashlib.sha256(code.encode()).hexdigest()] = (now + WIDGET_CODE_TTL, user_id, token)
+        return code
+
+    def claim(self, code) -> str | None:
+        if not isinstance(code, str) or not code:
+            return None
+        with self._lock:
+            hit = self._codes.pop(hashlib.sha256(code.encode()).hexdigest(), None)
+        return hit[2] if hit and hit[0] > time.monotonic() else None
+
+
 class App:
     def __init__(self, store: Store, auth: Auth, vapid: Vapid, delivery: Delivery, printer: "milk_mod.Printer | None" = None):
         self.store, self.auth, self.vapid, self.delivery = store, auth, vapid, delivery
         self.milk = milk_mod.MilkStore(store, parse_iso, utc_iso, now_iso)
         self.env_printer = os.environ.get("BRAMBLE_PRINTER") or None
         self.printer = printer or milk_mod.Printer(self._printer_spec())
+        self.widget_codes = WidgetCodes()
         self._rename_stored()
         set_vapid_sub(self.config_get("push_contact"))
         # Hatch Grow scale weights -> Baby Buddy (hatch.py); its poll thread is started in main().
@@ -810,6 +844,14 @@ class App:
                 return 503, {"detail": f"Push is not configured on the server: {self.vapid.problem or 'no VAPID key'}."}
             return 200, {"publicKey": self.vapid.public_key_b64}
 
+        if path == "/widget/claim" and method == "POST":  # the code is the sign-in
+            try:
+                claim = json.loads(body.decode() or "{}")
+            except ValueError:
+                claim = None
+            claimed = self.widget_codes.claim(claim.get("code") if isinstance(claim, dict) else None)
+            return (200, {"token": claimed}) if claimed else (410, {"detail": "This code was used or has run out. Copy the script from Bramble again."})
+
         token = None
         auth_header = headers.get("Authorization") or ""
         if auth_header.startswith("Token "):
@@ -839,6 +881,8 @@ class App:
                 return self.people.http(method, [unquote(p) for p in parts], data, user, on_change=self.auth.forget, query=query)
             if parts == ["config"]:  # the printer and push contact; changing them needs an admin (Baby Buddy staff)
                 return self.config_routes(method, data, user)
+            if parts == ["widget", "code"] and method == "POST":
+                return 200, {"code": self.widget_codes.make(user_id, token)}
             if parts and parts[0] == "nudges":  # keeps the caller's token to read Baby Buddy on its poll
                 return self.nudges.http(method, parts, data, user_id, token)
             return self.route(method, parts, query, data, user_id)

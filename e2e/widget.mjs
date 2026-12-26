@@ -1,6 +1,6 @@
 /**
  * The iPhone Home Screen widget (widget/bramble-widget.js, for the app Scriptable), run for real against the mock stack
- * with a stand-in for Scriptable (its drawings come out as SVG): signing in through Bramble's own page, the last feed, diaper and pump, the premade
+ * with a stand-in for Scriptable (its drawings come out as SVG): signing in with the code Settings copies, the last feed, diaper and pump, the premade
  * bottles and their deadline, the server out of reach, a refused token, and that it never writes or sends the token
  * anywhere but to Bramble. The stand-in draws an approximation (iOS lays the real one out), good for a look only.
  *   MOCK_BB=http://127.0.0.1:<bb-port> node e2e/widget.mjs <out-dir> <base-url> [light|dark]
@@ -29,6 +29,8 @@ const check = (name, cond, detail) => {
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {})
 const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: SCHEME, permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
+// The widget signs in over https only, so the app is opened at HOST too, answered by the local stack.
+await page.route(`${HOST}/**`, async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(HOST, BASE) }) }))
 
 // ---- a stand-in for Scriptable: only what the script uses, with the names of @types/scriptable-ios
 const phone = { keychain: new Map(), files: new Map(), requests: [], offline: false, width: 390 }
@@ -79,12 +81,12 @@ class Request {
     phone.requests.push({ url: this.url, method: this.method, auth: this.headers?.Authorization, stopsRedirects: this.onRedirect?.({}) === null })
     if (phone.offline) throw new Error('The Internet connection appears to be offline.')
     if (!this.url.startsWith(`${HOST}/`)) throw new Error(`a request left for ${this.url}`)
-    const r = await fetch(this.url.replace(HOST, BASE), { method: this.method, headers: this.headers })
+    const r = await fetch(this.url.replace(HOST, BASE), { method: this.method, headers: this.headers, body: this.body })
     this.response = { statusCode: r.status }
     return r.text()
   }
 }
-const run = async ({ family = null, answers = [], signIn = null, source = SOURCE }) => {
+const run = async ({ family = null, answers = [], source = SOURCE }) => {
   phone.alerts = []
   phone.shown = null
   phone.widget = null
@@ -104,13 +106,8 @@ const run = async ({ family = null, answers = [], signIn = null, source = SOURCE
       return i
     }
   }
-  class WebView {
-    async loadURL(url) { phone.opened = url; await page.goto(url.replace(HOST, BASE)) }
-    async present() { if (signIn) await signIn() }
-    async evaluateJavaScript(js) { return (await page.evaluate(js)).replace(BASE, HOST) }
-  }
   const env = {
-    Color, Size, Point, Rect, Path, DrawContext, Font, ListWidget, Request, Alert, WebView,
+    Color, Size, Point, Rect, Path, DrawContext, Font, ListWidget, Request, Alert,
     Keychain: { contains: (k) => phone.keychain.has(k), get: (k) => phone.keychain.get(k), set: (k, v) => void phone.keychain.set(k, v), remove: (k) => void phone.keychain.delete(k) },
     FileManager: { local: () => ({ libraryDirectory: () => '/lib', joinPath: (a, b) => `${a}/${b}`, fileExists: (p) => phone.files.has(p), readString: (p) => phone.files.get(p), writeString: (p, s) => void phone.files.set(p, s), remove: (p) => void phone.files.delete(p) }) },
     DateFormatter: class { useNoDateStyle() {} useShortTimeStyle() {} string(d) { return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) } },
@@ -167,40 +164,39 @@ const draw = async (name, widget, family) => {
 check('a widget placed before the sign-in says what to do', /run this script once/.test(words(await run({ family: 'small' }))))
 check('and asks the server nothing', phone.requests.length === 0)
 
-// ---- signing in, on Bramble's own page
-await run({ answers: [{ type: 'http://bramble.test' }] })
-check('a plain http address is refused in words', /https:\/\//.test(phone.alerts.at(-1).message) && phone.keychain.size === 0, JSON.stringify(phone.alerts.at(-1)))
-await run({ answers: [{ type: 'bramble.test' }] })
-check('closing the page without signing in keeps nothing', phone.alerts.at(-1).title === 'Not signed in yet' && phone.keychain.size === 0)
-const signIn = async () => {
-  await page.waitForURL((u) => u.pathname.startsWith('/signin'), { timeout: 15000 })
-  await page.getByLabel('Username').fill('admin')
-  await page.getByLabel('Password').fill('admin')
-  await page.getByRole('button', { name: 'Sign in' }).click()
-  await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 15000 })
-  await page.waitForTimeout(1000)
-  if (page.url().includes('/onboarding')) {
-    await page.getByLabel('First name').fill('Ada')
-    await page.getByLabel('Birth date or due date').fill(new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10))
-    await page.getByRole('button', { name: 'Start tracking' }).click()
-    await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 })
-    await page.waitForTimeout(1500)
-  }
+// ---- setting up: a phone signed in to Bramble copies the script, and the script signs in by itself
+await run({})
+check('the bare script says where to copy it, and asks the server nothing', phone.alerts.at(-1).title === 'Copy it from Bramble' && phone.keychain.size === 0 && phone.requests.length === 0, JSON.stringify(phone.alerts))
+await page.goto(`${HOST}/signin`)
+await page.getByLabel('Username').fill('admin')
+await page.getByLabel('Password').fill('admin')
+await page.getByRole('button', { name: 'Sign in' }).click()
+await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 15000 })
+await page.waitForTimeout(1000)
+if (page.url().includes('/onboarding')) {
+  await page.getByLabel('First name').fill('Ada')
+  await page.getByLabel('Birth date or due date').fill(new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10))
+  await page.getByRole('button', { name: 'Start tracking' }).click()
+  await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 })
+  await page.waitForTimeout(1500)
 }
-const first = await run({ answers: [{ type: ' bramble.test/reports ' }, 'mL'], signIn })
-const saved = JSON.parse(phone.keychain.get('bramble.widget') ?? 'null')
-check('signed in on Bramble’s page: address, child and token kept in the Keychain', saved?.base === HOST && saved.child.name === 'Ada' && saved.token?.length > 20, JSON.stringify({ ...saved, token: '…' }))
-check('the script never asks for a password', phone.alerts.every((a) => !/password/i.test(`${a.title} ${a.message}`)) && !/addSecureTextField/.test(SOURCE))
-check('with nothing logged it says so, with no invented time', /Ada/.test(words(first)) && (words(first).match(/None yet/g) ?? []).length === 3, words(first))
-
-// ---- anyone can get it: Settings › Home Screen widget copies the script
-await page.goto(`${BASE}/settings`)
+await page.goto(`${HOST}/settings`)
 await page.getByRole('button', { name: /^Home Screen widget/ }).click()
 const sheet = page.locator('dialog[open]').last()
-await sheet.getByRole('button', { name: 'Copy script' }).click()
-await sheet.getByRole('button', { name: 'Copied' }).waitFor({ timeout: 5000 })
-const copied = await page.evaluate(() => navigator.clipboard.readText())
-check('Settings copies the whole script', copied === SOURCE, `${copied.length} of ${SOURCE.length}`)
+const copy = async () => {
+  await page.evaluate(() => navigator.clipboard.writeText(''))
+  await sheet.getByRole('button', { name: /^(Copy script|Copied)$/ }).click()
+  await page.waitForFunction(() => navigator.clipboard.readText().then((t) => t.length > 0), null, { timeout: 5000 })
+  return page.evaluate(() => navigator.clipboard.readText())
+}
+const copied = await copy()
+const CODE = /const CODE = '([\w-]{20,})'/.exec(copied)?.[1] ?? ''
+check('Settings copies the whole script, with this address and a code in it', copied.includes(`const ADDRESS = '${HOST}'`) && copied.replace(`'${HOST}'`, "''").replace(`'${CODE}'`, "''") === SOURCE && CODE.length > 20, `${copied.length} of ${SOURCE.length}`)
+check('it says the copy works once', /works once, for half an hour/.test(await sheet.innerText()))
+check('the lasting sign-in is never in what is copied', !copied.includes(await page.evaluate(() => localStorage.getItem('bramble.token'))))
+await page.waitForTimeout(800)
+const again = await copy()
+check('a second tap copies a new code', again !== copied && again.length === copied.length)
 check('four steps, with the way to the App Store', (await sheet.locator('.widget-steps > li').count()) === 4 && /apps\.apple\.com\/app\/scriptable\/id\d+$/.test(await sheet.getByRole('link', { name: 'Open the App Store' }).getAttribute('href')))
 check('its picture loads', await sheet.locator('.widget-stage img').evaluate((i) => i.complete && i.naturalWidth > 300))
 await page.waitForTimeout(400)
@@ -213,12 +209,29 @@ for (const width of [390, 320]) {
 await sheet.locator('.widget-steps > li').last().scrollIntoViewIfNeeded()
 await page.screenshot({ path: `${OUT}/settings-320-${SCHEME}.png` })
 await page.setViewportSize({ width: 390, height: 844 })
-// On a real Bramble the address is already in it: another phone only taps Next.
-const other = { keychain: phone.keychain, files: phone.files }
+
+phone.offline = true
+await run({ source: copied })
+check('with no way to the server it says so and keeps the code for next time', phone.alerts.at(-1).title === 'Could not reach Bramble' && phone.keychain.size === 0)
+phone.offline = false
+await run({ source: copied, answers: [undefined] })
+check('cancelled at the last question, the sign-in is not lost', JSON.parse(phone.keychain.get('bramble.widget') ?? '{}').token?.length > 20 && /run this script once/.test(words(await run({ family: 'small', source: copied }))))
+const first = await run({ source: copied, answers: ['mL'] })
+const saved = JSON.parse(phone.keychain.get('bramble.widget') ?? 'null')
+check('the copied script signs in with no address and no password typed', saved?.base === HOST && saved.child.name === 'Ada' && saved.unit === 'ml' && saved.token?.length > 20, JSON.stringify({ ...saved, token: '…' }))
+check('the script never asks for a password, and opens no web page', phone.alerts.every((a) => !/password/i.test(`${a.title} ${a.message}`)) && !/addSecureTextField|addTextField|new WebView/.test(SOURCE))
+check('with nothing logged it says so, with no invented time', /Ada/.test(words(first)) && (words(first).match(/None yet/g) ?? []).length === 3, words(first))
+
+const mine = { keychain: phone.keychain, files: phone.files }
 Object.assign(phone, { keychain: new Map(), files: new Map() })
-await run({ source: copied.replace("const ADDRESS = ''", `const ADDRESS = '${HOST}'`), answers: [{ type: undefined }, 'mL'] })
-check('a second phone sets up from the copied script without typing an address', JSON.parse(phone.keychain.get('bramble.widget') ?? '{}').base === HOST, JSON.stringify(phone.alerts))
-Object.assign(phone, other)
+await run({ source: copied, answers: ['mL'] })
+check('the same copy does not work on a second phone, and says what to do', phone.alerts.at(-1).title === 'This copy has run out' && /Copy script/.test(phone.alerts.at(-1).message) && phone.keychain.size === 0, JSON.stringify(phone.alerts.at(-1)))
+Object.assign(phone, mine)
+phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, token: 'retired' }))
+await run({ source: again })
+check('signed out, a new copy signs in again and keeps the child and units', JSON.parse(phone.keychain.get('bramble.widget')).token === saved.token && phone.alerts.length === 0, JSON.stringify(phone.alerts))
+await run({ source: copied, answers: ['Preview small'] })
+check('an old copy pasted over a working one says so and goes on working', phone.alerts[0].title === 'This copy has run out' && phone.shown?.[0] === 'small', JSON.stringify(phone.alerts))
 
 // ---- a day of entries
 const headers = { Authorization: `Token ${saved.token}`, 'Content-Type': 'application/json' }

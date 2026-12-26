@@ -85,8 +85,13 @@ MORNING_MIN_ASLEEP = timedelta(minutes=30)
 # What to expect: the hour (household clock) the note for a new week or month goes out, and how much of the app's
 # guide the companion keeps ahead (the app sends the coming periods each time a phone opens it).
 GUIDE_HOUR = 9
+# A new version of Bramble on this server: the build leaves release.json {"version", "widget"} in the web root. One push a
+# day at most (several versions in a day are one, the newest), and nothing about a version older than UPDATE_KEEP.
+WEB_ROOT = os.environ.get("BRAMBLE_WEB_ROOT", "/var/www/bramble")
+UPDATE_APART = timedelta(hours=24)
+UPDATE_KEEP = timedelta(days=3)
 GUIDE_KEEP = 12
-KINDS = ("feed", "pump", "diaper", "summary", "weight", "supply", "activity", "morning", "guide")
+KINDS = ("feed", "pump", "diaper", "summary", "weight", "supply", "activity", "morning", "guide", "update")
 
 DEFAULTS: dict = {
     "feed": True,
@@ -101,6 +106,7 @@ DEFAULTS: dict = {
     "activity": False,  # opt-in: pings to the other phones when someone logs something
     "morning": True,  # last night's sleep, when a sleep sensor read it (night_source)
     "guide": True,  # what to look for, the morning a new week (later a new month) of the child's age begins
+    "update": True,  # a new version of Bramble was put on this server (release.json in the web root)
     "quietStart": "22:00",
     "quietEnd": "07:00",
     "units": None,  # {"volume": "ml"|"oz", "weight": "lb"|"kg"}: the phone that last saved Settings
@@ -375,6 +381,8 @@ class Nudges:
         # (child, days, now) -> the last nights a sleep sensor read, oldest first, or None when no sensor is
         # connected (the morning report is then not offered). Set by the server; None here means the same.
         self.night_source = None
+        self.web_root = WEB_ROOT
+        self._first_child: int | None = None
         self._lock = threading.Lock()
         self._wake, self._stop = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._loop, name="bramble-nudges", daemon=True)
@@ -541,6 +549,7 @@ class Nudges:
         with self._lock:
             now = now or datetime.now(timezone.utc)
             self._refresh_zone()
+            self._see_release(now)
             token = self.secrets.read().get("bb_token")
             if not token:
                 self.problem = {"code": "needs_login", "message": PROBLEMS["needs_login"]}
@@ -548,6 +557,7 @@ class Nudges:
                 return {}
             try:
                 children = self.bb.list(token, "/api/children/")
+                self._first_child = min((int(c["id"]) for c in children), default=None)
                 for child in children:
                     self.status_notes[int(child["id"])] = self._plan_child(child, token, now)
                 self.problem = None
@@ -571,7 +581,7 @@ class Nudges:
             birth = date.fromisoformat(str(child.get("birth_date"))[:10]) if child.get("birth_date") else None
         except ValueError:
             birth = None
-        planned = [f"nudge:{k}" for k in ("feed", "pump", "diaper", "summary", "supply", "morning", "guide")]
+        planned = [f"nudge:{k}" for k in ("feed", "pump", "diaper", "summary", "supply", "morning", "guide", "update")]
         if not birth or birth > today:
             self._clear(cid, planned)
             self._ledger(cid, *self._recent(cid, token, now), now)  # kept, so the first poll after the birth is no burst
@@ -597,6 +607,7 @@ class Nudges:
         notes["activity"] = self._activity(ctx, *self._ledger(cid, feedings, pumping, changes, sleep, now))
         notes["morning"] = self._morning(ctx)
         notes["guide"] = self._guide(ctx)
+        notes["update"] = self._update(ctx)
         return notes
 
     def _waiting(self, cid: int, now: datetime, note: str) -> dict:
@@ -969,6 +980,58 @@ class Nudges:
             sent = self.store.q("SELECT 1 FROM reminders WHERE child=? AND tag=? AND anchor=? AND sent=1 LIMIT 1", (cid, tag, row["period"]))
             return {"at": None, "note": f"{'Sent for ' + row['title'] if sent else when}{nxt}"}
         return self._plan(ctx, tag, row["period"], at, row["title"], row["body"], "/guide", None, f"{when}{nxt}", quiet=True, late_ok=True, defer=True)
+
+    def _release_seen(self) -> dict:
+        rows = self.store.q("SELECT value FROM server_config WHERE key='release_seen'")
+        try:
+            seen = json.loads(rows[0]["value"]) if rows else {}
+        except ValueError:
+            return {}
+        return seen if isinstance(seen, dict) else {}
+
+    def _see_release(self, now: datetime) -> None:
+        """Note when the version on this server changed, and whether the Home Screen widget's script changed with it.
+        `since` is None where there is nothing to announce: a new household, or an older version put back."""
+        try:
+            with open(os.path.join(self.web_root, "release.json"), encoding="utf-8") as fh:
+                found = json.load(fh)
+            version, widget = str(found["version"]), str(found["widget"])
+            number = tuple(int(n) for n in version.split("."))
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        seen = self._release_seen()
+        if seen.get("version") == version:
+            return
+        if seen:
+            news = number > tuple(int(n) for n in seen["version"].split("."))
+            untold = bool(seen.get("widgetNew")) and not self._told(seen["version"])
+            widget_new = untold or widget != seen.get("widget")
+        else:
+            # The first build that keeps count: phones already here are told, a server nobody uses yet is not.
+            news = widget_new = bool(self.store.q("SELECT 1 FROM subscriptions LIMIT 1"))
+        blob = {"version": version, "widget": widget, "widgetNew": widget_new, "since": now.isoformat(timespec="seconds") if news else None}
+        self.store.x("INSERT INTO server_config (key, value) VALUES ('release_seen', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(blob),))
+
+    def _told(self, version: str) -> bool:
+        return bool(self.store.q("SELECT 1 FROM reminders WHERE tag='nudge:update' AND anchor=? AND sent=1 AND skipped=0 LIMIT 1", (version,)))
+
+    def _update(self, ctx: dict) -> dict:
+        """Bramble on this server is newer than the one the phones were last told about: one push, to every phone."""
+        cid, s, now, tag = ctx["cid"], ctx["settings"], ctx["now"], "nudge:update"
+        if not s["update"]:
+            return self._off(cid, tag)
+        note = "When a new version is put on your server, once a day at most"
+        seen = self._release_seen()
+        since = parse_dt(seen.get("since"))
+        # One household, one push: with two children it is planned for the first.
+        if cid != self._first_child or since is None or now - since > UPDATE_KEEP:
+            return self._none(cid, tag, note)
+        last = self.store.q("SELECT at FROM reminders WHERE tag=? AND sent=1 AND skipped=0 AND anchor<>? ORDER BY at DESC LIMIT 1", (tag, seen["version"]))
+        at = max(since, parse_dt(last[0]["at"]) + UPDATE_APART) if last else since
+        body = "Open Bramble to update this phone."
+        if seen.get("widgetNew"):
+            body += " If you use the Home Screen widget, copy it again: Settings \u203a Home Screen widget."
+        return self._plan(ctx, tag, seen["version"], at, f"Bramble {seen['version']} is ready", body, "/", None, note, quiet=True, late_ok=True, defer=True)
 
     def _morning(self, ctx: dict) -> dict:
         """Last night as the sleep sensor read it, at the night's end, beside her usual. Sleep figures only."""

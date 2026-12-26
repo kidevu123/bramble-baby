@@ -16,7 +16,7 @@ import '../log/activity.css'
 import './inbox.css'
 
 /** What each computed reminder kind is called in the list (server/nudges.py kinds). */
-const NUDGE_LABEL: Record<string, string> = { feed: 'Feeding due', pump: 'Pump due', diaper: 'Diaper check', summary: 'Evening summary', weight: 'Hatch weight', supply: 'Pumping down', morning: 'Morning report', guide: 'What to expect' }
+const NUDGE_LABEL: Record<string, string> = { feed: 'Feeding due', pump: 'Pump due', diaper: 'Diaper check', summary: 'Evening summary', weight: 'Hatch weight', supply: 'Pumping down', morning: 'Morning report', guide: 'What to expect', update: 'New version' }
 
 /** What a row is about, in the colour and drawing its tile has. */
 function mark(tag: string): { Icon: (typeof KIND_MARK)[EventKind]; tone: string } {
