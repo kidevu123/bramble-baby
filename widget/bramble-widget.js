@@ -25,29 +25,26 @@ const DAYS = 3 // how far back "the last one" is looked for
 const REFRESH_MIN = 10 // asked for; iOS decides, and is slower at night or on low battery
 const ML_PER_OZ = 29.5735
 
-// The Home tiles' own colours (src/styles/tokens.css), with their lettering: white, and dark ink on yellow.
+// Glass. With the Home Screen's Clear look (iOS 26) iOS takes the ground away, puts its Liquid Glass there, and turns all the rest
+// white, keeping only how see-through each thing is. A script cannot tell which look is on. So one drawing serves both:
+// panes tinted with the Home tiles' colours and never solid, pictures in lines with see-through fills, no shadows.
 const C = {
-  ground: Color.dynamic(new Color('#f3f8fa'), new Color('#0f1723')),
+  ground: Color.dynamic(new Color('#eaf1f6'), new Color('#131c2b')),
   ink: Color.dynamic(new Color('#0b111a'), new Color('#ffffff')),
-  muted: Color.dynamic(new Color('#4d5b6b'), new Color('#a9b6c4')),
-  warn: Color.dynamic(new Color('#b3400f'), new Color('#ff9a6b')),
+  muted: Color.dynamic(new Color('#0b111a', 0.7), new Color('#ffffff', 0.7)),
+  warn: Color.dynamic(new Color('#a83a0c'), new Color('#ff9a6b')),
+  rim: new Color('#ffffff', 0.35),
   white: new Color('#ffffff'),
-  navy: new Color('#0b111a'),
-  shadow: new Color('#000000', 0.35),
-  // For the drawings, which cannot change with light and dark: they sit on colours that do not change either.
   faint: new Color('#ffffff', 0.35),
-  cheek: new Color('#ff9fb2'),
-  wet: new Color('#38b6e8'),
-  dirty: new Color('#9a6234'),
-  milk: new Color('#ffbd85'),
-  glass: new Color('#7e93a8'),
-  glassFaint: new Color('#7e93a8', 0.4),
 }
+// `pane`: the tile's colour. `line`: the same, deep enough to be seen on it in light and in dark; `soft` and `skin` are fills.
+const look = (pane, line) => ({ pane, line: new Color(line), soft: new Color(line, 0.35), skin: new Color('#ffffff', 0.1) })
 const TILES = {
-  feed: { fill: new Color('#fd753f'), ink: C.white },
-  diaper: { fill: new Color('#f7c52a'), ink: C.navy },
-  pump: { fill: new Color('#9b7cff'), ink: C.white },
+  feed: look('#fd753f', '#f9662c'),
+  diaper: Object.assign(look('#ffb21f', '#d59200'), { wet: new Color('#28a5e0'), dirty: new Color('#b8733a') }),
+  pump: look('#9b7cff', '#9a7cff'),
 }
+const LOCK = { line: C.white, soft: C.faint } // the Lock Screen draws in one colour
 
 // ---- what is kept on the phone
 
@@ -281,65 +278,66 @@ const sinceShare = (data, now) => (data.feed && data.usual ? Math.max(0, (now.ge
 /** The moods change at these shares of the usual gap: content, awake, mouth open. */
 const MOODS = [0.6, 1]
 
-/** The baby, with a ring that fills up over her usual gap between feeds. Where she is in a pattern, not a verdict. */
-function face(size, share) {
+/**
+ * The baby. The ring that fills up over her usual gap between feeds is her head: where she is in a pattern, not a verdict.
+ * Lines and see-through fills, never one solid colour on another: see `C`.
+ */
+function face(size, share, look) {
   return picture(size, size, (c) => {
     const k = size / 60
     const at = (...steps) => path(...steps.map(([kind, ...n]) => [kind, ...n.map((v) => v * k)]))
-    if (share !== null) {
-      line(c, C.faint, 5 * k, at(['O', 30, 30, 27]))
-      if (share > 0.02) line(c, C.white, 5 * k, share >= 1 ? at(['O', 30, 30, 27]) : arc(30 * k, 30 * k, 27 * k, share))
+    const ring = share === null ? 1 : Math.min(1, share)
+    if (look.skin) {
+      fill(c, look.skin, at(['O', 30, 32, 25]))
+      fill(c, look.soft, at(['O', 15.5, 38, 3.4]))
+      fill(c, look.soft, at(['O', 44.5, 38, 3.4]))
     }
-    fill(c, C.white, at(['O', 30, 31, 20]))
-    line(c, C.navy, 2 * k, at(['M', 30, 18], ['Q', 24, 14, 29, 12], ['Q', 35, 11, 33, 16]))
-    fill(c, C.cheek, at(['O', 18, 36, 3.2]))
-    fill(c, C.cheek, at(['O', 42, 36, 3.2]))
-    if (share !== null && share < MOODS[0]) {
-      line(c, C.navy, 2.2 * k, at(['M', 19, 30], ['Q', 22.5, 33.5, 26, 30]))
-      line(c, C.navy, 2.2 * k, at(['M', 34, 30], ['Q', 37.5, 33.5, 41, 30]))
-      line(c, C.navy, 2.2 * k, at(['M', 24, 38], ['Q', 30, 45, 36, 38]))
-      return
+    if (ring < 1) line(c, look.soft, 5 * k, at(['O', 30, 32, 25]))
+    if (ring > 0.02) line(c, look.line, 5 * k, ring === 1 ? at(['O', 30, 32, 25]) : arc(30 * k, 32 * k, 25 * k, ring))
+    line(c, look.line, 2.4 * k, at(['M', 30, 22], ['Q', 23.5, 18.5, 28.5, 15.5], ['Q', 35, 14.5, 33.5, 20]))
+    const calm = share !== null && share < MOODS[0]
+    if (calm) {
+      line(c, look.line, 3 * k, at(['M', 17, 31], ['Q', 21, 35.5, 25, 31]))
+      line(c, look.line, 3 * k, at(['M', 35, 31], ['Q', 39, 35.5, 43, 31]))
+    } else {
+      fill(c, look.line, at(['O', 21.5, 31, 3]))
+      fill(c, look.line, at(['O', 38.5, 31, 3]))
     }
-    fill(c, C.navy, at(['O', 23, 30, 2.4]))
-    fill(c, C.navy, at(['O', 37, 30, 2.4]))
-    if (share !== null && share >= MOODS[1]) {
-      fill(c, C.navy, at(['O', 30, 41, 5.5, 5]))
-      fill(c, C.cheek, at(['O', 30, 43.6, 3.2, 1.9]))
-    } else line(c, C.navy, 2.2 * k, at(['M', 26, 39], ['Q', 30, 42.5, 34, 39]))
+    if (share !== null && share >= MOODS[1]) fill(c, look.line, at(['O', 30, 43, 6, 5.5]))
+    else line(c, look.line, 3 * k, calm ? at(['M', 23, 40], ['Q', 30, 48, 37, 40]) : at(['M', 25.5, 42], ['Q', 30, 45.5, 34.5, 42]))
   })
 }
 
 const dropAt = (x, y, r) => path(['M', x, y - r * 1.7], ['Q', x + r * 1.5, y, x, y + r], ['Q', x - r * 1.5, y, x, y - r * 1.7], ['Z'])
 
 /** A diaper with what was in it: a drop, a swirl, both, or clean. */
-function diaperPicture(size, was) {
+function diaperPicture(size, was, look) {
   return picture(size, size, (c) => {
     const k = size / 30
     const at = (...steps) => path(...steps.map(([kind, ...n]) => [kind, ...n.map((v) => v * k)]))
-    const shape = () => at(['M', 1, 6], ['Q', 15, 9, 29, 6], ['L', 29, 14], ['Q', 21, 15, 19, 26], ['Q', 15, 28, 11, 26], ['Q', 9, 15, 1, 14], ['Z'])
-    fill(c, C.white, shape())
-    line(c, C.navy, 1.4 * k, shape())
+    const shape = () => at(['M', 1.5, 5], ['Q', 15, 8, 28.5, 5], ['L', 28.5, 14], ['Q', 21.5, 16, 20, 26], ['Q', 15, 29, 10, 26], ['Q', 8.5, 16, 1.5, 14], ['Z'])
+    if (look.skin) fill(c, look.skin, shape())
+    line(c, look.line, (look.skin ? 2 : 2.6) * k, shape())
     const both = was.wet && was.dirty
-    if (was.wet) fill(c, C.wet, dropAt((both ? 10.5 : 15) * k, 15 * k, 3.1 * k))
+    if (was.wet) fill(c, look.wet || look.line, dropAt((both ? 10.5 : 15) * k, 16 * k, 3.2 * k))
     if (was.dirty) {
-      const x = both ? 18.5 : 15
-      fill(c, C.dirty, at(['O', x, 17.5, 4, 2]))
-      fill(c, C.dirty, at(['O', x, 14.8, 2.8, 1.8]))
-      fill(c, C.dirty, at(['O', x, 12.5, 1.5, 1.5]))
+      const x = both ? 18.8 : 15
+      fill(c, look.dirty || look.line, at(['O', x, 18, 4, 2.1]))
+      fill(c, look.dirty || look.line, at(['O', x, 14.4, 2.6, 1.8]))
     }
   })
 }
 
 /** A pump: the cup, its neck, and the bottle under it with milk in it. */
-function pumpPicture(size) {
+function pumpPicture(size, look) {
   return picture(size, size, (c) => {
     const k = size / 30
     const at = (...steps) => path(...steps.map(([kind, ...n]) => [kind, ...n.map((v) => v * k)]))
-    fill(c, C.white, at(['M', 2, 1], ['Q', 5, 7, 14, 6], ['L', 21, 6], ['L', 21, 11], ['L', 13, 11], ['Q', 5, 10, 2, 16], ['Q', 0, 8, 2, 1], ['Z']))
-    fill(c, C.white, at(['R', 12, 10, 11, 4, 1]))
-    fill(c, C.faint, at(['R', 10, 14, 15, 15, 4]))
-    fill(c, C.white, at(['M', 10.5, 21], ['Q', 14, 18.5, 17.5, 21], ['Q', 21, 23.5, 24.5, 21], ['L', 24.5, 25], ['Q', 24.5, 28.5, 21, 28.5], ['L', 14, 28.5], ['Q', 10.5, 28.5, 10.5, 25], ['Z']))
-    line(c, C.white, 1.6 * k, at(['R', 10, 14, 15, 15, 4]))
+    fill(c, look.line, at(['M', 2, 1], ['Q', 5, 7, 14, 6], ['L', 21, 6], ['L', 21, 11], ['L', 13, 11], ['Q', 5, 10, 2, 16], ['Q', 0, 8, 2, 1], ['Z']))
+    fill(c, look.line, at(['R', 12, 10, 11, 4, 1]))
+    fill(c, look.skin, at(['R', 10, 14, 15, 15, 4]))
+    fill(c, look.line, at(['M', 10.5, 21], ['Q', 14, 18.5, 17.5, 21], ['Q', 21, 23.5, 24.5, 21], ['L', 24.5, 25], ['Q', 24.5, 28.5, 21, 28.5], ['L', 14, 28.5], ['Q', 10.5, 28.5, 10.5, 25], ['Z']))
+    line(c, look.line, 1.6 * k, at(['R', 10, 14, 15, 15, 4]))
   })
 }
 
@@ -350,32 +348,31 @@ const shelfWidth = (ready) => (ready.bottles.length ? 95 : 0) + (ready.batch ? 2
 /** The fridge: the five spots with each bottle at its level, when there are bottles; the batch's jug, when there is one. */
 function shelfPicture(ready, height) {
   const step = 19
+  const look = TILES.feed
   return picture(shelfWidth(ready), height, (c) => {
     for (let spot = 1; ready.bottles.length && spot <= 5; spot++) {
       const x = (spot - 1) * step + 1
       const bottle = ready.bottles.find((b) => b.spot === spot)
       const body = [x, 6, 15, height - 7]
       if (!bottle) {
-        line(c, C.glassFaint, 1.2, path(['R', ...body, 4]))
+        line(c, look.soft, 1.2, path(['R', ...body, 4]))
         continue
       }
-      fill(c, C.glass, path(['R', x + 4, 1, 7, 5, 2]))
-      fill(c, C.white, path(['R', ...body, 4]))
+      fill(c, look.line, path(['R', x + 4, 1, 7, 5, 2]))
       const tall = Math.max(4, (body[3] - 2) * Math.min(1, bottle.ml / FULL_ML))
-      fill(c, C.milk, path(['R', x + 1, 6 + body[3] - 1 - tall, 13, tall, 3]))
-      line(c, C.glass, 1.4, path(['R', ...body, 4]))
+      fill(c, look.soft, path(['R', x + 1, 6 + body[3] - 1 - tall, 13, tall, 3]))
+      line(c, look.line, 1.4, path(['R', ...body, 4]))
       c.setFont(Font.boldRoundedSystemFont(11))
-      c.setTextColor(C.navy)
+      c.setTextColor(look.line)
       c.setTextAlignedCenter()
       c.drawTextInRect(String(spot), new Rect(x, 6 + (body[3] - 14) / 2, 15, 14))
     }
     if (!ready.batch) return
     const x = shelfWidth(ready) - 24
     const tall = Math.max(2, (height - 7) * ready.batch.level)
-    fill(c, C.white, path(['R', x, 4, 16, height - 5, 3]))
-    fill(c, C.milk, path(['R', x + 1, height - 2 - tall, 14, tall, Math.min(3, tall / 2)]))
-    line(c, C.glass, 1.4, path(['R', x, 4, 16, height - 5, 3]))
-    line(c, C.glass, 1.6, path(['M', x + 16, 9], ['Q', x + 22, 9, x + 21, 14], ['Q', x + 20, 18, x + 16, 18]))
+    fill(c, look.soft, path(['R', x + 1, height - 2 - tall, 14, tall, Math.min(3, tall / 2)]))
+    line(c, look.line, 1.4, path(['R', x, 4, 16, height - 5, 3]))
+    line(c, look.line, 1.6, path(['M', x + 16, 9], ['Q', x + 22, 9, x + 21, 14], ['Q', x + 20, 18, x + 16, 18]))
   })
 }
 
@@ -404,17 +401,19 @@ function ticking(stack, iso, size, color) {
   return d
 }
 
-const shade = (line) => {
-  line.shadowColor = C.shadow
-  line.shadowRadius = 2
-}
-
-/** A coloured tile. With no width it takes what is left, through the open spacer at its end. */
+/** A pane of tinted glass, lighter at the top left, with a rim. With no width it takes what is left, through the open spacer at its end. */
 function box(parent, look, info, base, size, padding) {
   const s = parent.addStack()
   s.size = size
   s.cornerRadius = 12
-  s.backgroundColor = look.fill
+  const glass = new LinearGradient()
+  glass.colors = [new Color(look.pane, 0.32), new Color(look.pane, 0.12)]
+  glass.locations = [0, 1]
+  glass.startPoint = new Point(0, 0)
+  glass.endPoint = new Point(1, 1)
+  s.backgroundGradient = glass
+  s.borderWidth = 1
+  s.borderColor = C.rim
   s.setPadding(padding, 10, padding, 10)
   if (base) s.url = `${base}/?log=${info.log}`
   return s
@@ -430,14 +429,15 @@ function show(stack, image, width, height) {
 function feedTile(parent, info, share, base, size, art, type, words) {
   const s = box(parent, TILES.feed, info, base, size, 6)
   s.centerAlignContent()
-  show(s, face(art, share), art, art)
+  show(s, face(art, share, TILES.feed), art, art)
   s.addSpacer(8)
   const side = s.addStack()
   side.layoutVertically()
   side.size = new Size(words, 0)
-  shade(say(side, info.title, 12, C.white, true))
-  shade(info.at ? ticking(side, info.at, type, C.white) : say(side, 'None yet', 14, C.white, true))
-  if (info.detail) shade(say(side, info.detail, 12, C.white, true))
+  say(side, info.title, 12, C.ink, true)
+  if (info.at) ticking(side, info.at, type, C.ink)
+  else say(side, 'None yet', 14, C.ink, true)
+  if (info.detail) say(side, info.detail, 12, C.ink, true)
   if (!size.width) s.addSpacer()
 }
 
@@ -450,10 +450,10 @@ function strip(parent, look, info, image, base, height, words) {
   const side = s.addStack()
   side.layoutVertically()
   side.size = new Size(words, 0)
-  const lines = [info.at ? ticking(side, info.at, 15, look.ink) : say(side, 'None yet', 12, look.ink, true)]
-  if (info.detail) lines.push(say(side, info.detail, 11, look.ink, true))
+  if (info.at) ticking(side, info.at, 15, C.ink)
+  else say(side, 'None yet', 12, C.ink, true)
+  if (info.detail) say(side, info.detail, 11, C.ink, true)
   s.addSpacer()
-  if (look.ink === C.white) lines.forEach(shade)
 }
 
 function header(w, data, problem, now) {
@@ -476,32 +476,7 @@ function message(title, text) {
   return w
 }
 
-/**
- * The Lock Screen draws in one colour, so these are lines and holes, never one colour on another. The ring that fills
- * over her usual gap is her head: eyes and mouth as on the Home Screen.
- */
-function lineFace(size, share) {
-  return picture(size, size, (c) => {
-    const k = size / 60
-    const at = (...steps) => path(...steps.map(([kind, ...n]) => [kind, ...n.map((v) => v * k)]))
-    const ring = share === null ? 1 : Math.min(1, share)
-    if (ring < 1) line(c, C.faint, 5 * k, at(['O', 30, 32, 25]))
-    if (ring > 0.02) line(c, C.white, 5 * k, ring === 1 ? at(['O', 30, 32, 25]) : arc(30 * k, 32 * k, 25 * k, ring))
-    line(c, C.white, 2.4 * k, at(['M', 30, 22], ['Q', 23.5, 18.5, 28.5, 15.5], ['Q', 35, 14.5, 33.5, 20]))
-    const calm = share !== null && share < MOODS[0]
-    if (calm) {
-      line(c, C.white, 3 * k, at(['M', 17, 31], ['Q', 21, 35.5, 25, 31]))
-      line(c, C.white, 3 * k, at(['M', 35, 31], ['Q', 39, 35.5, 43, 31]))
-    } else {
-      fill(c, C.white, at(['O', 21.5, 31, 3]))
-      fill(c, C.white, at(['O', 38.5, 31, 3]))
-    }
-    if (share !== null && share >= MOODS[1]) fill(c, C.white, at(['O', 30, 43, 6, 5.5]))
-    else line(c, C.white, 3 * k, calm ? at(['M', 23, 40], ['Q', 30, 48, 37, 40]) : at(['M', 25.5, 42], ['Q', 30, 45.5, 34.5, 42]))
-  })
-}
-
-/** A bottle, or for nursing a drop, in lines. */
+/** A bottle, or for nursing a drop, for the Lock Screen. */
 function lineFeed(size, bottle) {
   return picture(size, size, (c) => {
     const k = size / 30
@@ -511,22 +486,6 @@ function lineFeed(size, bottle) {
     fill(c, C.white, at(['R', 8, 7.5, 14, 4, 1.5]))
     line(c, C.white, 2.6 * k, at(['R', 8.5, 13, 13, 15.5, 4]))
     fill(c, C.white, at(['R', 11, 19, 8, 7.5, 2]))
-  })
-}
-
-/** The diaper in lines, with its drop, its swirl or both. */
-function lineDiaper(size, was) {
-  return picture(size, size, (c) => {
-    const k = size / 30
-    const at = (...steps) => path(...steps.map(([kind, ...n]) => [kind, ...n.map((v) => v * k)]))
-    line(c, C.white, 2.6 * k, at(['M', 1.5, 5], ['Q', 15, 8, 28.5, 5], ['L', 28.5, 14], ['Q', 21.5, 16, 20, 26], ['Q', 15, 29, 10, 26], ['Q', 8.5, 16, 1.5, 14], ['Z']))
-    const both = was.wet && was.dirty
-    if (was.wet) fill(c, C.white, dropAt((both ? 10.5 : 15) * k, 16 * k, 3.2 * k))
-    if (was.dirty) {
-      const x = both ? 18.8 : 15
-      fill(c, C.white, at(['O', x, 18, 4, 2.1]))
-      fill(c, C.white, at(['O', x, 14.4, 2.6, 1.8]))
-    }
   })
 }
 
@@ -549,7 +508,7 @@ function lockScreen(family, data, problem, now) {
       row.addSpacer()
     }
     w.addSpacer()
-    middle((row) => show(row, lineFace(38, share), 38, 38))
+    middle((row) => show(row, face(38, share, LOCK), 38, 38))
     middle((row) => {
       const s = row.addStack()
       s.size = new Size(46, 0)
@@ -561,7 +520,7 @@ function lockScreen(family, data, problem, now) {
   }
   const row = w.addStack()
   row.centerAlignContent()
-  show(row, lineFace(54, share), 54, 54)
+  show(row, face(54, share, LOCK), 54, 54)
   row.addSpacer(8)
   const side = row.addStack()
   side.layoutVertically()
@@ -573,7 +532,7 @@ function lockScreen(family, data, problem, now) {
     since(r, info, size)
   }
   fact(lineFeed(17, !data.feed || data.feed.bottle), t.feed, 19)
-  fact(lineDiaper(17, data.diaper || {}), t.diaper, 16)
+  fact(diaperPicture(17, data.diaper || {}, LOCK), t.diaper, 16)
   // Short: there is little room, and what went wrong matters more than when it was last read.
   say(side, problem === 'signed-out' ? 'Sign in again' : asOf(data, problem, now).replace(' · as of', ','), 10, C.white, false)
   return w
@@ -600,7 +559,7 @@ function build(family, setup, { data, problem }, now) {
   header(w, data, problem, now)
   w.addSpacer(5)
   const share = sinceShare(data, now)
-  const diaper = diaperPicture(27, data.diaper || {})
+  const diaper = diaperPicture(27, data.diaper || {}, TILES.diaper)
   if (family === 'small') {
     const art = screen < 390 ? 44 : 48
     const words = Math.floor((wide - 6) / 2) - 18 - 28 - art
@@ -620,7 +579,7 @@ function build(family, setup, { data, problem }, now) {
   side.layoutVertically()
   side.spacing = 6
   strip(side, TILES.diaper, t.diaper, diaper, base, (tall - 6) / 2, right - 54)
-  strip(side, TILES.pump, t.pump, pumpPicture(27), base, (tall - 6) / 2, right - 54)
+  strip(side, TILES.pump, t.pump, pumpPicture(27, TILES.pump), base, (tall - 6) / 2, right - 54)
   const ready = readyOf(data, now)
   w.addSpacer() // the fridge sits on the bottom edge, whatever height iOS gives
   if (ready) {

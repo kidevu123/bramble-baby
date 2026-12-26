@@ -24,6 +24,11 @@ Bramble's address and a one-time sign-in code in it. Each person copies their ow
 4. On the Home Screen: hold, **Edit**, **Add Widget**, Scriptable, small or medium. Then hold the widget, **Edit Widget**,
    and choose Bramble as the Script.
 
+**Liquid Glass**: hold the Home Screen, **Edit**, **Customize**, **Clear** (iOS 26). iOS then puts its glass behind the widget, with your
+wallpaper showing through, and draws the rest in white; Dark or Auto there is easier to read on a pale wallpaper. It is one
+switch for the whole Home Screen, icons included. In the usual look Apple's documentation has no see-through ground for a widget, so there
+it keeps a plain one, with tinted glass panes on it.
+
 Run the script again to preview it, change the child or units, or remove the sign-in from the phone.
 
 ## Good to know

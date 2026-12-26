@@ -18,6 +18,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
 - **The Home Screen widget signs in by a one-time code, never a password** (`WidgetCodes`, Settings › Home Screen widget): the code is traded once
   for the person's own token, which lives only in the iPhone's Keychain; it is never written into the script, a file or a log. The script reads only, and updates itself from
   the family's own `/widget.js`: the lines `START` and `END` look for never change, it must always parse and call `update` before it draws, and nothing personal is in it.
+  Nothing in it with something drawn on it is solid: iOS's Clear look turns everything white and keeps only the opacity.
 - **A sign-in that fails says why** (`loginProblem`): Baby Buddy locks everyone at an address out for an hour after five wrong tries, the right
   password included, so "wrong password" is said only when its form came back.
 - **Colour says what is being logged** (`src/styles/tones.css`, `src/lib/tone.ts`): a sheet about a kind of entry gets `kind` on `Sheet`, a page section

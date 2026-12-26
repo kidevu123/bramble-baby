@@ -14,6 +14,11 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.8.0',
+    date: 'Dec 26',
+    items: ['The Home Screen widget is glass. With your iPhone’s Clear look (hold the Home Screen, Edit, Customize, Clear) your wallpaper shows through it.'],
+  },
+  {
     version: '2.7.0',
     date: 'Dec 26',
     items: ['The Home Screen widget updates itself. Copy the script one last time in Settings › Home Screen widget; after that there is nothing to copy when Bramble changes.'],

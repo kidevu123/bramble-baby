@@ -91,6 +91,10 @@ function WidgetSteps() {
           <span className="strong">Add the widget</span>
           <span className="small">Hold the Home Screen, tap Edit, Add Widget, Scriptable: small or medium. Then hold the widget, tap Edit Widget and pick Bramble as the script. It also fits the Lock Screen: the rectangle or the circle.</span>
         </li>
+        <li>
+          <span className="strong">For Liquid Glass</span>
+          <span className="small">Hold the Home Screen, tap Edit, Customize, then Clear. Your wallpaper shows through the widget. iOS makes every icon clear with it. Optional.</span>
+        </li>
       </ol>
       <p className="small">Check the “As of” time before you feed: iOS refreshes a widget every 15 to 60 minutes, so it can be behind. To know at once, turn on Notifications › When the other person logs.</p>
       <About label="About the widget">

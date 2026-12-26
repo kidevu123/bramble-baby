@@ -57,6 +57,7 @@ class DrawContext {
   drawTextInRect(t, r) { this.out.push(`<text x="${r.x + r.width / 2}" y="${r.y + this.font.size}" text-anchor="middle" font-size="${this.font.size}" font-weight="800" fill="${this.ink.hex}">${t}</text>`) }
   getImage() { if (this.opaque !== false) throw new Error('an opaque picture'); return { svg: this.out.join(''), size: this.size } }
 }
+class LinearGradient {}
 const Font = { boldRoundedSystemFont: (size) => ({ size, weight: 800 }), mediumRoundedSystemFont: (size) => ({ size, weight: 500 }) }
 class Stack {
   constructor(type = 'stack') { Object.assign(this, { type, kids: [], dir: 'row', pad: [0, 0, 0, 0] }) }
@@ -118,7 +119,7 @@ const run = async ({ family = null, answers = [], source = SOURCE }) => {
     }
   }
   const env = {
-    Color, Size, Point, Rect, Path, DrawContext, Font, ListWidget, Request, Alert,
+    Color, Size, Point, Rect, Path, DrawContext, LinearGradient, Font, ListWidget, Request, Alert,
     Keychain: { contains: (k) => phone.keychain.has(k), get: (k) => phone.keychain.get(k), set: (k, v) => void phone.keychain.set(k, v), remove: (k) => void phone.keychain.delete(k) },
     FileManager: { local: () => files(false), iCloud: () => files(true) },
     module: { filename: FILE },
@@ -137,15 +138,22 @@ const ticks = (d) => { const s = Math.floor((Date.now() - d) / 1000); const two 
 const flat = (n) => (n.type === 'text' ? [n.text] : n.type === 'date' ? [ticks(n.date)] : (n.kids ?? []).flatMap(flat))
 const words = (n) => flat(n).join(' ').replace(/\s+/g, ' ').trim()
 const all = (n, test) => [...(test(n) ? [n] : []), ...(n.kids ?? []).flatMap((k) => all(k, test))]
-const css = (c) => (c ? `color-mix(in srgb, ${c.hex} ${c.alpha * 100}%, transparent)` : 'inherit')
+// `clear`: as the Clear look shows it (Apple, "Optimizing your widget for accented rendering mode and Liquid Glass"): the ground is gone, all is white, how see-through it is stays.
+let clear = false
+const css = (c) => (c ? `color-mix(in srgb, ${clear ? '#fff' : c.hex} ${c.alpha * 100}%, transparent)` : 'inherit')
+const ground = (n) => {
+  if (n.type === 'widget') return clear ? 'background:#ffffff2e;backdrop-filter:blur(14px);box-shadow:inset 0 0 1px 1px #fff8;' : `background:${css(n.backgroundColor)};`
+  const g = n.backgroundGradient
+  return `${g ? `background:linear-gradient(135deg,${g.colors.map((c, i) => `${css(c)} ${g.locations[i] * 100}%`).join()});` : ''}${n.borderWidth ? `box-shadow:inset 0 0 0 ${n.borderWidth}px ${css(n.borderColor)};` : ''}`
+}
 // As SwiftUI does it: only what holds an open spacer grows, everything else keeps its own width.
 const grows = (n) => !n.size?.width && Boolean(n.kids?.some((k) => (n.dir === 'row' && k.type === 'spacer' && !k.length) || grows(k)))
 const html = (n, parent = null) => {
   if (n.type === 'spacer') return `<i style="flex:${n.length ? `0 0 ${n.length}px` : '1 1 0'}"></i>`
   if (n.type === 'text' || n.type === 'date') return `<span style="font-size:${n.font.size}px;font-weight:${n.font.weight};color:${css(n.textColor)};${n.shadowColor ? `text-shadow:0 0 ${n.shadowRadius}px ${css(n.shadowColor)}` : ''};white-space:${n.lineLimit ? 'pre' : 'normal'};line-height:1.2">${flat(n)[0]}</span>`
-  if (n.type === 'image') return `<svg style="flex:none" width="${n.imageSize.width}" height="${n.imageSize.height}" viewBox="0 0 ${n.image.size.width} ${n.image.size.height}">${n.image.svg}</svg>`
+  if (n.type === 'image') return `<svg style="flex:none" width="${n.imageSize.width}" height="${n.imageSize.height}" viewBox="0 0 ${n.image.size.width} ${n.image.size.height}">${clear ? n.image.svg.replace(/#[0-9a-f]{6}/g, '#ffffff') : n.image.svg}</svg>`
   const [t, r, b, l] = n.pad
-  return `<div style="display:flex;flex:${grows(n) && parent?.dir === 'row' ? '1 1 auto' : 'none'};${parent?.dir === 'column' ? `align-self:${grows(n) ? 'stretch' : 'flex-start'};` : ''}box-sizing:border-box;flex-direction:${n.dir};${n.center ? 'align-items:center;' : ''}gap:${n.spacing ?? 0}px;padding:${t}px ${r}px ${b}px ${l}px;background:${css(n.backgroundColor)};border-radius:${n.cornerRadius ?? 0}px;${n.size?.width ? `width:${n.size.width}px;` : ''}${n.size?.height ? `height:${n.size.height}px;` : ''}${n.type === 'widget' ? 'width:100%;height:100%;border-radius:22px' : ''}">${n.kids.map((k) => html(k, n)).join('')}</div>`
+  return `<div style="display:flex;flex:${grows(n) && parent?.dir === 'row' ? '1 1 auto' : 'none'};${parent?.dir === 'column' ? `align-self:${grows(n) ? 'stretch' : 'flex-start'};` : ''}box-sizing:border-box;flex-direction:${n.dir};${n.center ? 'align-items:center;' : ''}gap:${n.spacing ?? 0}px;padding:${t}px ${r}px ${b}px ${l}px;${ground(n)}border-radius:${n.cornerRadius ?? 0}px;${n.size?.width ? `width:${n.size.width}px;` : ''}${n.size?.height ? `height:${n.size.height}px;` : ''}${n.type === 'widget' ? 'width:100%;height:100%;border-radius:22px' : ''}">${n.kids.map((k) => html(k, n)).join('')}</div>`
 }
 // The sizes iOS gives a widget on a phone this wide.
 const SIZES = { 375: { small: [148, 148], medium: [321, 148] }, 390: { small: [158, 158], medium: [338, 158] }, 402: { small: [164, 164], medium: [349, 164] }, // 402: measured on a phone
@@ -169,6 +177,10 @@ const draw = async (name, widget, family) => {
     await board.evaluate(() => { document.body.style.background = 'transparent' })
     await board.locator('#w').screenshot({ path: `${OUT}/widget-preview.png`, omitBackground: true })
   }
+  clear = true
+  await board.setContent(`<body style="margin:0;padding:24px;height:100vh;box-sizing:border-box;background:radial-gradient(circle at 70% 60%,#4a3b36,transparent 45%),linear-gradient(170deg,#d9c3b4,#a9806c 60%,#5d4a45);font-family:Nunito,ui-rounded,system-ui"><div id="w" style="width:${w}px;height:${h}px">${html(widget)}</div>`)
+  clear = false
+  await board.screenshot({ path: `${OUT}/clear-${name}-${phone.width}-${SCHEME}.png` })
   // The coloured tiles reach the right edge, and nothing is taller or wider than the widget, and no box's words wider than the box by more than iOS will shrink them.
   return board.evaluate(() => {
     const w = document.querySelector('#w > div')
@@ -219,7 +231,7 @@ check('the lasting sign-in is never in what is copied', !copied.includes(await p
 await page.waitForTimeout(800)
 const again = await copy()
 check('a second tap copies a new code', again !== copied && again.length === copied.length)
-check('four steps, with the way to the App Store', (await sheet.locator('.widget-steps > li').count()) === 4 && /apps\.apple\.com\/app\/scriptable\/id\d+$/.test(await sheet.getByRole('link', { name: 'Open the App Store' }).getAttribute('href')))
+check('five steps, with the way to the App Store', (await sheet.locator('.widget-steps > li').count()) === 5 && /apps\.apple\.com\/app\/scriptable\/id\d+$/.test(await sheet.getByRole('link', { name: 'Open the App Store' }).getAttribute('href')))
 check('its picture loads', await sheet.locator('.widget-stage img').evaluate((i) => i.complete && i.naturalWidth > 300))
 await page.waitForTimeout(400)
 await page.screenshot({ path: `${OUT}/settings-${SCHEME}.png` })
@@ -279,7 +291,7 @@ const medium = await run({ family: 'medium' })
 const said = words(medium)
 const pictures = (w) => all(w, (n) => n.type === 'image').map((n) => n.image.svg)
 check('the last bottle, ticking, not the solids after it', /Bottle 2:1[345]:\d\d 60 mL/.test(said), said)
-check('the last diaper, not the potty after it', / 5[01]:\d\d /.test(said) && pictures(medium)[1].includes('#38b6e8') && pictures(medium)[1].includes('#9a6234'), said)
+check('the last diaper, not the potty after it', / 5[01]:\d\d /.test(said) && pictures(medium)[1].includes('#28a5e0') && pictures(medium)[1].includes('#b8733a'), said)
 check('the last pumping with its amount', /3:2\d:\d\d 110 mL/.test(said), said)
 check('the fridge drawn: bottles 1 and 3 on the shelf, with the first deadline', JSON.stringify(pictures(medium)[3].match(/>\d</g)) === '[">1<",">3<"]' && /use [13] by (\w{3} )?\d+:\d\d [AP]M/.test(said), said)
 check('few words: nothing said twice, no sentences', said.split(' ').length <= 26, `${said.split(' ').length}: ${said}`)
@@ -302,6 +314,9 @@ for (const width of [375, 390, 402, 430]) {
 }
 phone.width = 390
 const small = await run({ family: 'small' })
+// The Clear look makes everything white: solid on solid would be a white block, so nothing with something on it is solid.
+const panes = [medium, small].flatMap((w) => all(w, (n) => n.type === 'stack' && (n.backgroundColor || n.backgroundGradient)))
+check('every pane is see-through, for the Clear look', panes.length === 5 && panes.every((n) => !n.backgroundColor && n.backgroundGradient.colors.every((c) => c.alpha < 0.4)))
 check('small: bottle and diaper, one tap to Bramble', /Bottle 2:1[34]:\d\d 60 mL 5\d:\d\d/.test(words(small)) && small.url === HOST && all(small, (n) => n !== small && n.url).length === 0, words(small))
 const lock = await run({ family: 'accessoryRectangular' })
 check('Lock Screen: her face, the two times with a drawing each, and when it was read', /^2:1[3-5]:\d\d 5\d:\d\d As of \d+:\d\d [AP]M$/.test(words(lock)) && pictures(lock).length === 3, words(lock))
@@ -348,7 +363,7 @@ const jugAt = async (ml) => {
   const w = await run({ family: 'medium' })
   await draw(`batch-${ml}`, w, 'medium')
   const shelf = all(w, (n) => n.type === 'image').at(-1).image
-  return { says: words(w), width: shelf.size.width, milk: Number(/M[\d.]+ ([\d.]+)[^"]*" fill="#ffbd85"/.exec(shelf.svg)[1]) }
+  return { says: words(w), width: shelf.size.width, milk: Number(/M[\d.]+ ([\d.]+)[^"]*" fill="#f9662c" fill-opacity="0.35"/.exec(shelf.svg)[1]) }
 }
 const [plenty, little] = [await jugAt(180), await jugAt(40)]
 check('a batch alone: its amount and deadline, no empty bottle outlines', /180 mL · use by/.test(plenty.says) && plenty.width === 25, JSON.stringify(plenty))
