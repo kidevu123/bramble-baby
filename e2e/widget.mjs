@@ -256,9 +256,9 @@ const feed = (min, body) => send(`${BB}/api/feedings/`, 'POST', { child, start: 
 await feed(134, { amount: amount(60) })
 for (const min of [300, 480, 660, 840, 1020]) await feed(min, { amount: amount(90) }) // every three hours or so
 await feed(20, { type: 'solid food', method: 'parent fed', amount: null })
-await send(`${BB}/api/changes/`, 'POST', { child, time: back(50), wet: true, solid: true, color: '', tags: [] })
+await send(`${BB}/api/changes/`, 'POST', { child, time: back(50.3), wet: true, solid: true, color: '', tags: [] })
 await send(`${BB}/api/changes/`, 'POST', { child, time: back(5), wet: true, solid: false, color: '', tags: ['potty'] })
-await send(`${BB}/api/pumping/`, 'POST', { child, start: back(200), end: back(180), amount: amount(110), tags: [] })
+await send(`${BB}/api/pumping/`, 'POST', { child, start: back(200.6), end: back(180), amount: amount(110), tags: [] })
 const bag = await send(`${BASE}/bramble/milk`, 'POST', { child, pumped_at: back(400), volume_ml: 200, location: 'fridge', client_key: `w-${Date.now()}` })
 await send(`${BASE}/bramble/milk/bottles`, 'POST', { child, bottles: [{ spot: 1, takes: [{ bag: bag.id, amount_ml: 60 }], client_key: `w1-${Date.now()}` }, { spot: 3, takes: [{ bag: bag.id, amount_ml: 60 }], client_key: `w3-${Date.now()}` }] })
 
@@ -273,6 +273,8 @@ check('the fridge drawn: bottles 1 and 3 on the shelf, with the first deadline',
 check('few words: nothing said twice, no sentences', said.split(' ').length <= 26, `${said.split(' ').length}: ${said}`)
 check('it says when it was read', /As of \d+:\d\d [AP]M/.test(said), said)
 check('times keep counting on their own (iOS timers)', all(medium, (n) => n.type === 'date').length === 3 && all(medium, (n) => n.type === 'date').every((d) => d.style === 'timer'))
+const clocks = all(medium, (n) => n.type === 'date').map((n) => new Date(n.date).getTime())
+check('the clocks keep their own seconds and change at the same moment', clocks.every((t) => t % 1000 === 0) && new Set(clocks.map((t) => (t / 1000) % 60)).size === 3, clocks.map((t) => (t / 1000) % 60).join(' '))
 check('each colour opens its own log sheet, the milk line the Stash', ['/?log=bottle', '/?log=diaper', '/?log=pumping', '/milk'].every((u) => all(medium, (n) => n.url === HOST + u).length === 1))
 const wait = medium.refreshAfterDate - Date.now()
 check('it asks for the next read in ten minutes at most', wait > 0 && wait <= 10 * MIN, wait)
@@ -298,7 +300,7 @@ const round = await run({ family: 'accessoryCircular' })
 const roundFaults = await drawLock('circle', round, [70, 70])
 check('the circle: her face and the feed', /^2:1[3-5]:\d\d$/.test(words(round)) && pictures(round).length === 1 && roundFaults.length === 0, words(round) + roundFaults.join(' | '))
 check('the line above the clock: the feed at its time', /^Bottle \d+:\d\d [AP]M$/.test(words(await run({ family: 'accessoryInline' }))), words(phone.widget))
-check('every clock turns over with the phone’s', [medium, small, lock, round].flatMap((w) => all(w, (n) => n.type === 'date')).every((n) => n.date.getTime() % MIN === 0))
+check('every clock, in every size, changes on the whole second', [medium, small, lock, round].flatMap((w) => all(w, (n) => n.type === 'date')).every((n) => n.date.getTime() % 1000 === 0))
 
 
 // ---- the picture follows the time since the last feed: asleep and content, awake, mouth open

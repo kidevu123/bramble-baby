@@ -14,12 +14,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.6.1',
+    date: 'Dec 26',
+    items: ['The Home Screen widget’s clocks each keep their own seconds and all tick at the same moment. Copy the script again in Settings › Home Screen widget.'],
+  },
+  {
     version: '2.6.0',
     date: 'Dec 26',
     items: [
       'Bramble works without a connection. What you log is kept on your phone, takes its milk from the stash, and is sent once when you next have Bramble open with a connection. A line under the title says when you are offline.',
       'If someone else logged the same feed or medicine meanwhile, or used the same milk, Bramble asks you what happened.',
-      'The Home Screen widget’s clocks tick together, and on the Lock Screen it has {name}’s face and drawings. Copy the script again in Settings › Home Screen widget.',
+      'On the Lock Screen, the widget has {name}’s face and drawings. Copy the script again in Settings › Home Screen widget.',
     ],
   },
   {

@@ -8,7 +8,7 @@ import {
   format,
   isSameDay,
   isYesterday,
-  startOfDay, startOfMinute,
+  startOfDay,
 } from 'date-fns'
 
 export const MINUTE = 60_000
@@ -58,13 +58,10 @@ export function formatClock(seconds: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}`
 }
 
-/**
- * "just now", "5m ago", "2h 10m ago", "yesterday", "3d ago". Counted from the start of the minute, the time shown for the
- * entry, so it turns over with the phone's clock and says the same as the Home Screen widget.
- */
+/** "just now", "5m ago", "2h 10m ago", "yesterday", "3d ago": whole minutes passed, as the Home Screen widget counts them. */
 export function formatAgo(value: string | Date, now: Date = new Date()): string {
-  if (differenceInMinutes(now, parseDate(value)) < 1) return 'just now'
-  const mins = differenceInMinutes(now, startOfMinute(parseDate(value)))
+  const mins = differenceInMinutes(now, parseDate(value))
+  if (mins < 1) return 'just now'
   if (mins < 60) return `${mins}m ago`
   if (mins < 24 * 60) {
     const h = Math.floor(mins / 60)

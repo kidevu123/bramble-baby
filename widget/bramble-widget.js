@@ -361,11 +361,11 @@ function say(stack, text, size, color, bold) {
 }
 
 /**
- * How long ago, as a clock that ticks: the one thing iOS lets a widget like this keep moving. Counted from the start of
- * the entry's minute, the time Bramble shows for it, so every clock turns over with the phone's own.
+ * How long ago, as a clock that ticks: the one thing iOS lets a widget like this keep moving. Counted from the entry's
+ * whole second: each clock keeps its own seconds, and they all change at the same moment.
  */
 function ticking(stack, iso, size, color) {
-  const d = stack.addDate(new Date(Math.floor(new Date(iso).getTime() / 60000) * 60000))
+  const d = stack.addDate(new Date(Math.floor(new Date(iso).getTime() / 1000) * 1000))
   d.applyTimerStyle()
   d.font = Font.boldRoundedSystemFont(size)
   d.textColor = color

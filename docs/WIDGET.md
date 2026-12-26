@@ -28,7 +28,7 @@ Run the script again to preview it, change the child or units, or remove the sig
 
 ## Good to know
 
-- **The clocks are what moves**, counted from the entry's minute, so they turn over with the phone's own. iOS plays no animations in a widget like this; the pictures change when it refreshes.
+- **The clocks are what moves**, each with its own seconds, all changing at the same moment. iOS plays no animations in a widget like this; the pictures change when it refreshes.
 - **A new version** of the script, or **Sign in again** on the widget: copy it again in Bramble, paste it over the old one and
   run it once. Bramble's update notification says when the script changed.
 - **It can be behind.** iOS decides when a widget refreshes. The script asks for every ten minutes; Apple allows a widget 40 to 70
