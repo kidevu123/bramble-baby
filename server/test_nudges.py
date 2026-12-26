@@ -781,9 +781,9 @@ class NudgeTest(unittest.TestCase):
         return {"date": evening, "start": iso(lo), "end": iso(hi), "worn": worn if worn is not None else light + deep + 30, "light": light, "deep": deep,
                 "longest": longest, "wakings": wakings, "sleeps": 1 + (wakings > 2), "partial": partial, "ongoing": ongoing, "pulse": 130.0, "oxygen": 98.0}
 
-    def _release(self, version: str, widget: str = "aaa"):
+    def _release(self, version: str):
         with open(os.path.join(self.root.name, "release.json"), "w") as fh:
-            json.dump({"version": version, "widget": widget}, fh)
+            json.dump({"version": version}, fh)
 
     def test_a_new_version_on_the_server_is_told_to_every_phone_once(self):
         self.root = tempfile.TemporaryDirectory()
@@ -795,38 +795,38 @@ class NudgeTest(unittest.TestCase):
         self.n.run_once(noon)
         self.assertEqual(self.rows("nudge:update"), [])
         # The first that does, with phones already here.
-        self._release("2.5.0")
+        self._release("2.6.1")
         self.n.run_once(noon)
         row = self.rows("nudge:update", sent=0)[0]
-        self.assertEqual((row["title"], row["url"], row["user_id"]), ("Bramble 2.5.0 is ready", "/", None))
-        self.assertIn("copy it again", row["body"])
+        self.assertEqual((row["title"], row["url"], row["user_id"]), ("Bramble 2.6.1 is ready", "/", None))
+        self.assertIn("copy it once more", row["body"])
         self.app.delivery.run_once(datetime.fromisoformat(row["at"]))
         self.assertEqual(sorted(e for e, _ in self.sent), ["https://push.example/dad", "https://push.example/mom"])
         self.n.run_once(noon + timedelta(minutes=5))
         self.assertEqual(self.rows("nudge:update", sent=0), [])
-        # Two more the same day: one push, a day after the last, for the newest; the widget did not change.
-        self._release("2.5.1")
+        # Two more the same day: one push, a day after the last, for the newest. 2.7.0 brought the widget that updates itself, so
+        # the one push still says to copy it, though the version it names came after.
+        self._release("2.7.0")
         self.n.run_once(noon + timedelta(hours=1))
         self._release("2.10.0")
         self.n.run_once(noon + timedelta(hours=2))
         rows = self.rows("nudge:update", sent=0)
-        self.assertEqual([(r["title"], r["body"]) for r in rows], [("Bramble 2.10.0 is ready", "Open Bramble to update this phone.")])
+        self.assertEqual([r["title"] for r in rows], ["Bramble 2.10.0 is ready"])
+        self.assertIn("copy it once more", rows[0]["body"])
         self.assertEqual(datetime.fromisoformat(rows[0]["at"]), (noon + timedelta(hours=24)).astimezone(timezone.utc))
         self.app.delivery.run_once(datetime.fromisoformat(rows[0]["at"]))
         self.assertEqual(len(self.sent), 4)
         # Put back to an older one: nothing. Late at night: it waits for the morning.
-        self._release("2.5.1")
+        self._release("2.7.0")
         self.n.run_once(noon + timedelta(days=2))
         self.assertEqual(self.rows("nudge:update", sent=0), [])
         night = (noon + timedelta(days=2)).replace(hour=23)
-        self._release("2.11.0", "bbb")
+        self._release("2.11.0")
         self.n.run_once(night)
         row = self.rows("nudge:update", sent=0)[0]
         self.assertEqual(datetime.fromisoformat(row["at"]).astimezone(TZ).strftime("%H:%M"), "07:00")
-        # A widget change nobody was told about yet is still said with the next version.
-        self._release("2.11.1", "bbb")
-        self.n.run_once(night + timedelta(minutes=10))
-        self.assertIn("copy it again", self.rows("nudge:update", sent=0)[0]["body"])
+        # From there on the widget looks after itself: nothing to copy.
+        self.assertEqual(row["body"], "Open Bramble to update this phone.")
         # The switch, and a version nobody could be told about for days.
         self.call("PUT", f"/nudges/{CHILD}", {"update": False})
         self.assertEqual(self.rows("nudge:update", sent=0), [])

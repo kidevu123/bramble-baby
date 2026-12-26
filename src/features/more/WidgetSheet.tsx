@@ -98,7 +98,8 @@ function WidgetSteps() {
         <p>The ring fills over the usual time between feeds, worked out from the last three days. An open mouth means that time has passed. It is a pattern, not hunger.</p>
         <p>It only reads; nothing can be logged from it. A tap opens Safari, not the app on your Home Screen, so you sign in there once.</p>
         <p>Your sign-in is kept in Scriptable, where any other script you run can read it. Run only scripts you trust. On the Lock Screen, anyone who sees the phone can read the widget.</p>
-        <p>To update it, or if it says “Sign in again”, copy the script again, paste it over the old one and run it. The copy signs in as you, so do not send it to anyone: they copy their own here.</p>
+        <p>It updates itself from this Bramble. A widget copied before Bramble 2.7 cannot yet: copy the script once more.</p>
+        <p>If it says “Sign in again”, copy the script again, paste it over the old one and run it. The copy signs in as you, so do not send it to anyone: they copy their own here.</p>
       </About>
     </div>
   )

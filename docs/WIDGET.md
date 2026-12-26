@@ -29,8 +29,10 @@ Run the script again to preview it, change the child or units, or remove the sig
 ## Good to know
 
 - **The clocks are what moves**, each with its own seconds, all changing at the same moment. iOS plays no animations in a widget like this; the pictures change when it refreshes.
-- **A new version** of the script, or **Sign in again** on the widget: copy it again in Bramble, paste it over the old one and
-  run it once. Bramble's update notification says when the script changed.
+- **It updates itself.** At each refresh the script asks your own Bramble for `/widget.js`, and when that one is different it
+  replaces itself with it; the refresh after that shows the new one. A script copied before Bramble 2.7.0 cannot do this yet: copy it once
+  more. What this means: the phone runs whatever script your Bramble server serves, over https, as the app itself does.
+- **Sign in again** on the widget: copy the script again in Bramble, paste it over the old one and run it once.
 - **It can be behind.** iOS decides when a widget refreshes. The script asks for every ten minutes; Apple allows a widget 40 to 70
   refreshes a day, so expect 15 to 60 minutes between them, and no script can change that.
   The clocks count by themselves, but a feed the other parent just logged shows only after the next refresh, so the widget

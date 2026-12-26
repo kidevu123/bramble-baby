@@ -1,7 +1,6 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import { execSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin, type ProxyOptions } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -17,13 +16,19 @@ const gitSha = (() => {
     return 'nogit'
   }
 })()
-/** release.json in the web root: how the companion notices a new version, and a new widget script, to tell the phones (server/nudges.py). */
+const widgetFile = new URL('./widget/bramble-widget.js', import.meta.url)
+/**
+ * Two files in the web root beside the app: release.json, how the companion notices a new version to tell the phones
+ * (server/nudges.py), and widget.js, the Home Screen widget's script, which the widgets take their updates from.
+ */
 const releaseFile: Plugin = {
   name: 'bramble-release',
-  apply: 'build',
+  configureServer(server) {
+    server.middlewares.use('/widget.js', (_, res) => res.setHeader('Content-Type', 'text/javascript').end(readFileSync(widgetFile)))
+  },
   generateBundle() {
-    const widget = createHash('sha256').update(readFileSync(new URL('./widget/bramble-widget.js', import.meta.url))).digest('hex').slice(0, 12)
-    this.emitFile({ type: 'asset', fileName: 'release.json', source: JSON.stringify({ version: pkg.version, widget }) })
+    this.emitFile({ type: 'asset', fileName: 'release.json', source: JSON.stringify({ version: pkg.version }) })
+    this.emitFile({ type: 'asset', fileName: 'widget.js', source: readFileSync(widgetFile, 'utf8') })
   },
 }
 const proxyPaths = ['/api', '/login', '/logout', '/static', '/media', '/admin', '/bramble']
@@ -64,6 +69,7 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globIgnores: ['widget.js'], // Scriptable's, not the app's
       },
       devOptions: { enabled: false },
     }),

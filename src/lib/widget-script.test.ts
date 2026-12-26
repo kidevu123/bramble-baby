@@ -18,4 +18,12 @@ describe('widgetScript', () => {
   it('keeps Scriptable’s own lines at the very top', () => {
     expect(source.startsWith('// Variables used by Scriptable.')).toBe(true)
   })
+  // A script that does not run cannot take the next one, so every phone would need a copy and paste again.
+  it('runs, and is one that the scripts already on phones accept as an update', () => {
+    const AsyncFunction = (async () => {}).constructor as new (source: string) => unknown
+    expect(() => new AsyncFunction(source)).not.toThrow()
+    expect(source.split('/*\n * Bramble on the iPhone')).toHaveLength(2)
+    expect(source.trimEnd().endsWith('Script.complete()')).toBe(true)
+    expect(source).toContain('/widget.js`')
+  })
 })

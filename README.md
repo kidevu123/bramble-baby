@@ -135,8 +135,8 @@ run in light and dark mode without touching real data.
 ## Good to know
 - **Not medical advice.** Age-typical ranges come from published guidance (WHO growth standards, AAP, CDC, sources
   listed in the app's Insights), but your pediatrician and NICU team come first.
-- **iPhone web apps can't use Bluetooth, USB or Live Activities**, so label printing goes through the server or the
-  share sheet, and there are no Lock Screen widgets.
+- **iPhone web apps can't use Bluetooth, USB, Live Activities or widgets**, so label printing goes through the server or the
+  share sheet, and the widget runs in a separate free app.
 - The Hatch connection uses Hatch's unofficial cloud API, with your own account. It can stop working whenever Hatch
   changes something.
 - **Trademarks.** Bramble is an independent project. It is not made by, affiliated with or endorsed by Baby Buddy,

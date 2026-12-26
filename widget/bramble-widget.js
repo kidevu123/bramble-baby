@@ -11,12 +11,16 @@
  *
  * It only reads: apart from trading the code for a sign-in, every request is a GET. It never asks for a password. The code
  * works once, for half an hour; the sign-in it buys is kept in the iPhone's Keychain, never in this file.
+ * It keeps itself up to date: each time it runs it takes the script from that same Bramble when that one is different (`update`).
  */
 
 const ADDRESS = '' // both filled in by Bramble when the script is copied
 const CODE = ''
 const KEY = 'bramble.widget' // Keychain: {base, token, child: {id, name}, unit, code}
 const CACHE = 'bramble-widget.json' // the last answers, for when the server cannot be reached
+// Where the script proper starts and ends, for `update`: the lines above START are Scriptable's own. Never change either.
+const START = '/*\n * Bramble on the iPhone'
+const END = 'Script.complete()'
 const DAYS = 3 // how far back "the last one" is looked for
 const REFRESH_MIN = 10 // asked for; iOS decides, and is slower at night or on low battery
 const ML_PER_OZ = 29.5735
@@ -143,6 +147,32 @@ async function answers(setup) {
     return { data, problem: null }
   } catch (e) {
     return { data: mine, problem: e.message === 'signed-out' ? 'signed-out' : 'unreachable' }
+  }
+}
+
+/**
+ * Replace this file with the script the family's own Bramble serves, when that one is different; it runs from the next refresh on.
+ * Only a whole script is taken, and whatever goes wrong the one here stays. Scriptable's lines at the top (the icon
+ * picked there) are kept. A copy whose code has not been traded yet is left alone: the code is only in this file.
+ */
+async function update(setup) {
+  try {
+    if (CODE && CODE !== setup.code) return
+    const req = new Request(`${setup.base}/widget.js`) // the same for everyone, so no sign-in is sent with it
+    req.timeoutInterval = 12
+    req.onRedirect = () => null
+    const file = (await req.load()).toRawString() // as UTF-8, whatever the server calls it
+    const text = (file || '').trimEnd()
+    const from = text.indexOf(START)
+    if (req.response.statusCode !== 200 || from < 0 || !text.endsWith(END)) return
+    const local = FileManager.local()
+    const fm = local.isFileStoredIniCloud(module.filename) ? FileManager.iCloud() : local
+    const mine = fm.readString(module.filename)
+    const at = mine.indexOf(START)
+    if (at < 0 || mine.slice(at).trimEnd() === text.slice(from)) return
+    fm.writeString(module.filename, `${mine.slice(0, at)}${text.slice(from)}\n`)
+  } catch {
+    // Not reached: the next run tries again.
   }
 }
 
@@ -734,12 +764,14 @@ async function inApp() {
 if (config.runsInWidget || config.runsInAccessoryWidget) {
   const kept = readSetup()
   const setup = kept && kept.child ? kept : null
-  const found = await answers(setup)
+  const [found] = await Promise.all([answers(setup), setup ? update(setup) : null])
   const now = new Date()
   const widget = build(config.widgetFamily, setup, found, now)
   widget.refreshAfterDate = nextRefresh(found.data, now)
   Script.setWidget(widget)
 } else {
   await inApp()
+  const setup = readSetup()
+  if (setup && setup.child) await update(setup)
 }
 Script.complete()

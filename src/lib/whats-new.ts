@@ -14,6 +14,11 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.7.0',
+    date: 'Dec 26',
+    items: ['The Home Screen widget updates itself. Copy the script one last time in Settings › Home Screen widget; after that there is nothing to copy when Bramble changes.'],
+  },
+  {
     version: '2.6.1',
     date: 'Dec 26',
     items: ['The Home Screen widget’s clocks each keep their own seconds and all tick at the same moment. Copy the script again in Settings › Home Screen widget.'],

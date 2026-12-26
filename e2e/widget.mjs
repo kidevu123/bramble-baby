@@ -33,7 +33,7 @@ const page = await (await browser.newContext({ viewport: { width: 390, height: 8
 await page.route(`${HOST}/**`, async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(HOST, BASE) }) }))
 
 // ---- a stand-in for Scriptable: only what the script uses, with the names of @types/scriptable-ios
-const phone = { keychain: new Map(), files: new Map(), requests: [], offline: false, width: 390 }
+const phone = { keychain: new Map(), files: new Map(), requests: [], offline: false, width: 390, script: '', iCloud: false, serves: null }
 class Color { constructor(hex, alpha = 1) { this.hex = hex; this.alpha = alpha } static dynamic(l, d) { return SCHEME === 'dark' ? d : l } }
 const Size = class { constructor(width, height) { Object.assign(this, { width, height }) } }
 const Point = class { constructor(x, y) { Object.assign(this, { x, y }) } }
@@ -77,16 +77,27 @@ class ListWidget extends Stack {
 }
 class Request {
   constructor(url) { this.url = url; this.method = 'GET' }
+  async load() { const text = await this.loadString(); return { toRawString: () => text } }
   async loadString() {
     phone.requests.push({ url: this.url, method: this.method, auth: this.headers?.Authorization, stopsRedirects: this.onRedirect?.({}) === null })
     if (phone.offline) throw new Error('The Internet connection appears to be offline.')
     if (!this.url.startsWith(`${HOST}/`)) throw new Error(`a request left for ${this.url}`)
+    if (phone.serves && this.url === `${HOST}/widget.js`) { this.response = { statusCode: phone.serves.status ?? 200 }; return phone.serves.text }
     const r = await fetch(this.url.replace(HOST, BASE), { method: this.method, headers: this.headers, body: this.body })
     this.response = { statusCode: r.status }
     return r.text()
   }
 }
+const FILE = '/scripts/Bramble.js' // the script's own file, kept in iCloud or on the phone as Scriptable is set
+const files = (iCloud) => {
+  const own = (p) => { if (p === FILE && iCloud !== phone.iCloud) throw new Error('the script is not in this place'); return p === FILE }
+  return {
+    libraryDirectory: () => '/lib', joinPath: (a, b) => `${a}/${b}`, fileExists: (p) => own(p) || phone.files.has(p), isFileStoredIniCloud: (p) => p === FILE && phone.iCloud,
+    readString: (p) => (own(p) ? phone.script : phone.files.get(p)), writeString: (p, t) => { if (own(p)) phone.script = t; else phone.files.set(p, t) }, remove: (p) => void phone.files.delete(p),
+  }
+}
 const run = async ({ family = null, answers = [], source = SOURCE }) => {
+  phone.script = source
   phone.alerts = []
   phone.shown = null
   phone.widget = null
@@ -109,7 +120,8 @@ const run = async ({ family = null, answers = [], source = SOURCE }) => {
   const env = {
     Color, Size, Point, Rect, Path, DrawContext, Font, ListWidget, Request, Alert,
     Keychain: { contains: (k) => phone.keychain.has(k), get: (k) => phone.keychain.get(k), set: (k, v) => void phone.keychain.set(k, v), remove: (k) => void phone.keychain.delete(k) },
-    FileManager: { local: () => ({ libraryDirectory: () => '/lib', joinPath: (a, b) => `${a}/${b}`, fileExists: (p) => phone.files.has(p), readString: (p) => phone.files.get(p), writeString: (p, s) => void phone.files.set(p, s), remove: (p) => void phone.files.delete(p) }) },
+    FileManager: { local: () => files(false), iCloud: () => files(true) },
+    module: { filename: FILE },
     DateFormatter: class { useNoDateStyle() {} useShortTimeStyle() {} string(d) { return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) } },
     Device: { screenSize: () => new Size(phone.width, 844) },
     config: { runsInWidget: Boolean(family) && !family.startsWith('accessory'), runsInAccessoryWidget: Boolean(family?.startsWith('accessory')), widgetFamily: family },
@@ -278,7 +290,7 @@ check('the clocks keep their own seconds and change at the same moment', clocks.
 check('each colour opens its own log sheet, the milk line the Stash', ['/?log=bottle', '/?log=diaper', '/?log=pumping', '/milk'].every((u) => all(medium, (n) => n.url === HOST + u).length === 1))
 const wait = medium.refreshAfterDate - Date.now()
 check('it asks for the next read in ten minutes at most', wait > 0 && wait <= 10 * MIN, wait)
-check('only reads, only from Bramble, and never follows a redirect with the token', phone.requests.length === 5 && phone.requests.every((r) => r.method === 'GET' && r.url.startsWith(`${HOST}/`) && r.auth === `Token ${saved.token}` && r.stopsRedirects))
+check('only reads, only from Bramble, and never follows a redirect with the token', phone.requests.length === 6 && phone.requests.every((r) => r.method === 'GET' && r.url.startsWith(`${HOST}/`) && (r.auth === `Token ${saved.token}` || r.url === `${HOST}/widget.js`) && r.stopsRedirects))
 check('the token is in no file and on no screen', [...phone.files.values()].every((f) => !f.includes(saved.token)) && !said.includes(saved.token))
 
 for (const width of [375, 390, 402, 430]) {
@@ -351,6 +363,36 @@ phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, unit: 'oz' }))
 check('in ounces when picked', /110 mL|3\.7 oz/.exec(words(await run({ family: 'medium' })))?.[0] === '3.7 oz')
 phone.keychain.set('bramble.widget', JSON.stringify(saved))
 await run({ family: 'medium' })
+
+// ---- it keeps itself the same as the script this Bramble serves
+check('the server’s script is the one here: nothing is written', phone.script === SOURCE && phone.requests.some((r) => r.url === `${HOST}/widget.js`))
+const pink = copied.replace('icon-color: orange', 'icon-color: pink')
+for (const iCloud of [false, true]) {
+  phone.iCloud = iCloud
+  phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, code: 'another' }))
+  await run({ family: 'small', source: pink })
+  check('a copy still to be run for its sign-in is left alone', phone.script === pink)
+  phone.keychain.set('bramble.widget', JSON.stringify(saved))
+  await run({ family: 'small', source: pink })
+  check(`once signed in it becomes the server’s, ${iCloud ? 'in iCloud' : 'on the phone'}; the icon picked in Scriptable stays`, phone.script === SOURCE.replace('icon-color: orange', 'icon-color: pink'))
+}
+phone.iCloud = false
+phone.keychain.set('bramble.widget', JSON.stringify(saved))
+const newer = SOURCE.replace("'Nursing' : 'Bottle'", "'Breast' : 'Bottle'")
+phone.serves = { text: newer }
+check('a newer script on the server: this refresh is drawn as it was', /Nursing/.test(words(await run({ family: 'medium' }))) && phone.script === newer)
+check('and the next one is the new script', /Breast/.test(words(await run({ family: 'medium', source: phone.script }))) && phone.script === newer)
+await run({ answers: ['Preview small'] })
+check('running it in Scriptable takes the new one too', phone.script === newer)
+for (const [what, serves] of [['half a script', { text: newer.slice(0, 9000) }], ['the app’s page, from an older server', { text: '<!doctype html><title>Bramble</title>' }], ['an error page', { text: newer, status: 502 }]]) {
+  phone.serves = serves
+  check(`${what} is not taken, and the widget is drawn`, /Bottle|Nursing/.test(words(await run({ family: 'small' }))) && phone.script === SOURCE)
+}
+phone.serves = { text: newer }
+await run({ family: 'small', source: SOURCE.replace("title: 'Diaper'", 'title: nothing.here') }).catch((e) => check('a script that cannot draw', /nothing/.test(e.message), e.message))
+check('is still mended by the next one', phone.script === newer)
+phone.serves = null
+check('no sign-in is sent for the script', phone.requests.filter((r) => r.url.endsWith('/widget.js')).every((r) => !r.auth && r.method === 'GET' && r.stopsRedirects))
 
 // ---- when it cannot read
 phone.offline = true

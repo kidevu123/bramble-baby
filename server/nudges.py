@@ -85,11 +85,13 @@ MORNING_MIN_ASLEEP = timedelta(minutes=30)
 # What to expect: the hour (household clock) the note for a new week or month goes out, and how much of the app's
 # guide the companion keeps ahead (the app sends the coming periods each time a phone opens it).
 GUIDE_HOUR = 9
-# A new version of Bramble on this server: the build leaves release.json {"version", "widget"} in the web root. One push a
+# A new version of Bramble on this server: the build leaves release.json {"version"} in the web root. One push a
 # day at most (several versions in a day are one, the newest), and nothing about a version older than UPDATE_KEEP.
 WEB_ROOT = os.environ.get("BRAMBLE_WEB_ROOT", "/var/www/bramble")
 UPDATE_APART = timedelta(hours=24)
 UPDATE_KEEP = timedelta(days=3)
+# The Home Screen widget updates itself from this version on; a script copied before it has to be copied once more.
+WIDGET_UPDATES_ITSELF = (2, 7, 0)
 GUIDE_KEEP = 12
 KINDS = ("feed", "pump", "diaper", "summary", "weight", "supply", "activity", "morning", "guide", "update")
 
@@ -990,12 +992,12 @@ class Nudges:
         return seen if isinstance(seen, dict) else {}
 
     def _see_release(self, now: datetime) -> None:
-        """Note when the version on this server changed, and whether the Home Screen widget's script changed with it.
+        """Note when the version on this server changed, and whether that is the one that brings a widget that updates itself.
         `since` is None where there is nothing to announce: a new household, or an older version put back."""
         try:
             with open(os.path.join(self.web_root, "release.json"), encoding="utf-8") as fh:
                 found = json.load(fh)
-            version, widget = str(found["version"]), str(found["widget"])
+            version = str(found["version"])
             number = tuple(int(n) for n in version.split("."))
         except (OSError, ValueError, KeyError, TypeError):
             return
@@ -1003,13 +1005,14 @@ class Nudges:
         if seen.get("version") == version:
             return
         if seen:
-            news = number > tuple(int(n) for n in seen["version"].split("."))
+            before = tuple(int(n) for n in seen["version"].split("."))
+            news = number > before
             untold = bool(seen.get("widgetNew")) and not self._told(seen["version"])
-            widget_new = untold or widget != seen.get("widget")
+            widget_new = untold or before < WIDGET_UPDATES_ITSELF <= number
         else:
             # The first build that keeps count: phones already here are told, a server nobody uses yet is not.
             news = widget_new = bool(self.store.q("SELECT 1 FROM subscriptions LIMIT 1"))
-        blob = {"version": version, "widget": widget, "widgetNew": widget_new, "since": now.isoformat(timespec="seconds") if news else None}
+        blob = {"version": version, "widgetNew": widget_new, "since": now.isoformat(timespec="seconds") if news else None}
         self.store.x("INSERT INTO server_config (key, value) VALUES ('release_seen', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(blob),))
 
     def _told(self, version: str) -> bool:
@@ -1030,7 +1033,7 @@ class Nudges:
         at = max(since, parse_dt(last[0]["at"]) + UPDATE_APART) if last else since
         body = "Open Bramble to update this phone."
         if seen.get("widgetNew"):
-            body += " If you use the Home Screen widget, copy it again: Settings \u203a Home Screen widget."
+            body += " If you use the Home Screen widget, copy it once more: Settings \u203a Home Screen widget. After that it updates itself."
         return self._plan(ctx, tag, seen["version"], at, f"Bramble {seen['version']} is ready", body, "/", None, note, quiet=True, late_ok=True, defer=True)
 
     def _morning(self, ctx: dict) -> dict:
