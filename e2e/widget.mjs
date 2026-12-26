@@ -28,7 +28,7 @@ const check = (name, cond, detail) => {
 }
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {})
-const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: SCHEME, permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
 
 // ---- a stand-in for Scriptable: only what the script uses, with the names of @types/scriptable-ios
 const phone = { keychain: new Map(), files: new Map(), requests: [], offline: false, width: 390 }
@@ -84,7 +84,7 @@ class Request {
     return r.text()
   }
 }
-const run = async ({ family = null, answers = [], signIn = null }) => {
+const run = async ({ family = null, answers = [], signIn = null, source = SOURCE }) => {
   phone.alerts = []
   phone.shown = null
   phone.widget = null
@@ -98,7 +98,7 @@ const run = async ({ family = null, answers = [], signIn = null }) => {
       phone.alerts.push({ title: this.title, message: this.message, actions: this.actions })
       if (this.actions.join() === 'OK') return 0
       const a = answers.shift()
-      if (a?.type !== undefined) { this.fields[0] = a.type; return 0 }
+      if (a && typeof a === 'object') { this.fields[0] = a.type ?? this.fields[0]; return 0 }
       const i = this.actions.indexOf(a)
       if (a !== undefined && i < 0) throw new Error(`no "${a}" in ${this.actions}`)
       return i
@@ -119,7 +119,7 @@ const run = async ({ family = null, answers = [], signIn = null }) => {
     Script: { setWidget: (w) => { phone.widget = w }, complete() {} },
   }
   const AsyncFunction = (async () => {}).constructor
-  await new AsyncFunction(...Object.keys(env), SOURCE)(...Object.values(env))
+  await new AsyncFunction(...Object.keys(env), source)(...Object.values(env))
   return phone.widget ?? phone.shown?.[1] ?? null
 }
 
@@ -146,6 +146,10 @@ const draw = async (name, widget, family) => {
   const [w, h] = SIZES[phone.width][family]
   await board.setContent(`<body style="margin:24px;background:${SCHEME === 'dark' ? '#333' : '#b9c4cf'};font-family:Nunito,ui-rounded,system-ui"><div id="w" style="width:${w}px;height:${h}px">${html(widget)}</div>`)
   await board.screenshot({ path: `${OUT}/${name}-${phone.width}-${SCHEME}.png` })
+  if (name === 'medium' && phone.width === 390 && SCHEME === 'dark') { // public/widget-preview.png, the picture in Settings
+    await board.evaluate(() => { document.body.style.background = 'transparent' })
+    await board.locator('#w').screenshot({ path: `${OUT}/widget-preview.png`, omitBackground: true })
+  }
   // The coloured tiles reach the right edge, and nothing is taller or wider than the widget, and no box's words wider than the box by more than iOS will shrink them.
   return board.evaluate(() => {
     const w = document.querySelector('#w > div')
@@ -188,6 +192,33 @@ const saved = JSON.parse(phone.keychain.get('bramble.widget') ?? 'null')
 check('signed in on Bramble’s page: address, child and token kept in the Keychain', saved?.base === HOST && saved.child.name === 'Ada' && saved.token?.length > 20, JSON.stringify({ ...saved, token: '…' }))
 check('the script never asks for a password', phone.alerts.every((a) => !/password/i.test(`${a.title} ${a.message}`)) && !/addSecureTextField/.test(SOURCE))
 check('with nothing logged it says so, with no invented time', /Ada/.test(words(first)) && (words(first).match(/None yet/g) ?? []).length === 3, words(first))
+
+// ---- anyone can get it: Settings › Home Screen widget copies the script
+await page.goto(`${BASE}/settings`)
+await page.getByRole('button', { name: /^Home Screen widget/ }).click()
+const sheet = page.locator('dialog[open]').last()
+await sheet.getByRole('button', { name: 'Copy script' }).click()
+await sheet.getByRole('button', { name: 'Copied' }).waitFor({ timeout: 5000 })
+const copied = await page.evaluate(() => navigator.clipboard.readText())
+check('Settings copies the whole script', copied === SOURCE, `${copied.length} of ${SOURCE.length}`)
+check('four steps, with the way to the App Store', (await sheet.locator('.widget-steps > li').count()) === 4 && /apps\.apple\.com\/app\/scriptable\/id\d+$/.test(await sheet.getByRole('link', { name: 'Open the App Store' }).getAttribute('href')))
+check('its picture loads', await sheet.locator('.widget-stage img').evaluate((i) => i.complete && i.naturalWidth > 300))
+await page.waitForTimeout(400)
+await page.screenshot({ path: `${OUT}/settings-${SCHEME}.png` })
+await sheet.locator('.about summary').click()
+for (const width of [390, 320]) {
+  await page.setViewportSize({ width, height: 844 })
+  check(`the sheet fits ${width} wide`, await sheet.evaluate((d) => [...d.querySelectorAll('*')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1)))
+}
+await sheet.locator('.widget-steps > li').last().scrollIntoViewIfNeeded()
+await page.screenshot({ path: `${OUT}/settings-320-${SCHEME}.png` })
+await page.setViewportSize({ width: 390, height: 844 })
+// On a real Bramble the address is already in it: another phone only taps Next.
+const other = { keychain: phone.keychain, files: phone.files }
+Object.assign(phone, { keychain: new Map(), files: new Map() })
+await run({ source: copied.replace("const ADDRESS = ''", `const ADDRESS = '${HOST}'`), answers: [{ type: undefined }, 'mL'] })
+check('a second phone sets up from the copied script without typing an address', JSON.parse(phone.keychain.get('bramble.widget') ?? '{}').base === HOST, JSON.stringify(phone.alerts))
+Object.assign(phone, other)
 
 // ---- a day of entries
 const headers = { Authorization: `Token ${saved.token}`, 'Content-Type': 'application/json' }

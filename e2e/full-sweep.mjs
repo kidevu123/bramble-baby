@@ -585,7 +585,7 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     const version = await page.getByTestId('version').innerText()
     ok('the version footer shows app, build and server versions', /App \d+\.\d+\.\d+ · build \w+ \(\d{4}-\d{2}-\d{2}\) · server \d+\.\d+\.\d+/.test(version), version)
     const groups = await page.locator('main .settings-group').evaluateAll((els) => els.map((g) => `${g.getAttribute('aria-label')}: ${[...g.querySelectorAll('.settings-row-title')].map((t) => t.textContent).join(', ')}`))
-    ok('Settings is sorted by subject, reminders and units first', groups.length === 4 && groups[0] === 'Reminders and units: Notifications, Units' && groups[1] === 'Milk: Milk labels & printer, Pumps, Calories & fortifying' && groups[2] === `${child.first_name}: Weight gain goal, Weighing, Day and night, Nap window, Sleep plan, Born early` && groups[3].startsWith('Household: People, Integrations, Export CSV'), groups)
+    ok('Settings is sorted by subject, reminders and units first', groups.length === 4 && groups[0] === 'Reminders and units: Notifications, Units, Home Screen widget' && groups[1] === 'Milk: Milk labels & printer, Pumps, Calories & fortifying' && groups[2] === `${child.first_name}: Weight gain goal, Weighing, Day and night, Nap window, Sleep plan, Born early` && groups[3].startsWith('Household: People, Integrations, Export CSV'), groups)
     ok('Settings shows Back', (await page.getByRole('button', { name: 'Back' }).count()) === 1)
 
     await page.getByRole('button', { name: /^Units/ }).click(); await settle()

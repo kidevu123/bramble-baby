@@ -5,14 +5,15 @@
 /*
  * Bramble on the iPhone's Home Screen, for the free app Scriptable (https://scriptable.app).
  *
- * Set up: paste this file into a new script in Scriptable and run it once there. It asks for Bramble's address and
- * opens Bramble's own sign-in page; then add a Scriptable widget (small or medium, or the rectangle on the Lock
+ * Set up from Bramble: Settings › Home Screen widget copies this script and lists the steps. By hand: paste this file
+ * into a new script in Scriptable and run it once there. It asks for Bramble's address and opens Bramble's own sign-in page; then add a Scriptable widget (small or medium, or the rectangle on the Lock
  * Screen), hold it, Edit Widget, and choose this script. See docs/WIDGET.md.
  *
  * It only reads: every request is a GET. The password is typed into Bramble's page and never reaches this script.
  * The sign-in token it leaves behind is kept in the iPhone's Keychain, never in this file: do not write it here.
  */
 
+const ADDRESS = '' // filled in when the script is copied from Bramble (Settings › Home Screen widget)
 const KEY = 'bramble.widget' // Keychain: {base, token, child: {id, name}, unit}
 const CACHE = 'bramble-widget.json' // the last answers, for when the server cannot be reached
 const DAYS = 3 // how far back "the last one" is looked for
@@ -544,7 +545,7 @@ async function signIn(old) {
   const a = new Alert()
   a.title = 'Bramble’s address'
   a.message = 'The address you open Bramble at. On the next page sign in as usual, then close it when you see Home.'
-  a.addTextField('https://', old ? old.base : '')
+  a.addTextField('https://', old ? old.base : ADDRESS)
   a.addAction('Next')
   a.addCancelAction('Cancel')
   if ((await a.present()) !== 0) return null

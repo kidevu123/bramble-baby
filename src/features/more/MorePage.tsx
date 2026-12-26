@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BellIcon, BottleIcon, ChartIcon, HeartIcon, Logo, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SleepZIcon, SlidersIcon, SunIcon, TagIcon } from '../../components/icons'
+import { BellIcon, BottleIcon, ChartIcon, HeartIcon, Logo, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SleepZIcon, SlidersIcon, SunIcon, TagIcon, WidgetIcon } from '../../components/icons'
 import { Button } from '../../components/ui/Button'
 import { Segmented } from '../../components/ui/Segmented'
 import { Sheet } from '../../components/ui/Sheet'
@@ -42,6 +42,7 @@ import { LabelSettingsSheet } from './LabelSettingsSheet'
 import { PeopleSheet } from './PeopleSheet'
 import { PretermSheet } from './PretermSheet'
 import { WeighingSheet } from './WeighingSheet'
+import { WidgetSheet } from './WidgetSheet'
 import { WeightGoalSheet } from './WeightGoalSheet'
 import { DayNightSheet } from './DayNightSheet'
 import { NapSettingsSheet } from './NapSettingsSheet'
@@ -55,7 +56,7 @@ import { ageBasis, pretermState } from '../../lib/preterm'
 import { DEFAULT_PUMPS } from '../../lib/pumps'
 import './more.css'
 
-type Section = 'units' | 'notifications' | 'labels' | 'integrations' | 'people' | 'export' | 'pumps' | 'preterm' | 'calories' | 'weighing' | 'goal' | 'daynight' | 'nap'
+type Section = 'units' | 'notifications' | 'labels' | 'integrations' | 'people' | 'export' | 'pumps' | 'preterm' | 'calories' | 'weighing' | 'goal' | 'daynight' | 'nap' | 'widget'
 
 /**
  * Settings: every configuration the app has, grouped, each row opening a focused sheet. A daily-use
@@ -203,6 +204,7 @@ export function MorePage() {
         <SettingsGroup label="Reminders and units">
           <SettingsRow icon={<BellIcon />} title="Notifications" value={notified.text} attention={notified.attention} onClick={() => setOpen('notifications')} />
           <SettingsRow icon={<SlidersIcon />} title="Units" value={unitSummary} onClick={() => setOpen('units')} />
+          <SettingsRow icon={<WidgetIcon />} title="Home Screen widget" value="The last feed at a glance, on an iPhone" onClick={() => setOpen('widget')} />
         </SettingsGroup>
 
         <SettingsGroup label="Milk" heading>
@@ -304,6 +306,7 @@ export function MorePage() {
       <PumpsSheet open={open === 'pumps'} onClose={close} />
       <PretermSheet open={open === 'preterm'} onClose={close} />
       <WeighingSheet open={open === 'weighing'} onClose={close} />
+      <WidgetSheet open={open === 'widget'} onClose={close} />
       <CaloriesSheet open={open === 'calories'} onClose={close} />
       {child ? (
         <>

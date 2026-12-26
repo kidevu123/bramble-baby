@@ -14,10 +14,13 @@ during a NICU stay. It is a pattern, not hunger: go by the baby.
 
 ## Set it up (once on each phone)
 
+In Bramble on the iPhone, open **Settings › Home Screen widget**: it has these steps, and copies the script with your
+Bramble's address already in it.
+
 1. Install **Scriptable** from the App Store.
-2. Copy everything in [`widget/bramble-widget.js`](../widget/bramble-widget.js). In Scriptable tap **+**, paste, and name
-   the script Bramble.
-3. Run it. Type the address you open Bramble at, sign in on the page that opens, and close the page when you see Home.
+2. Copy the script (without the app: everything in [`widget/bramble-widget.js`](../widget/bramble-widget.js)). In
+   Scriptable tap **+**, paste, and name the script Bramble.
+3. Run it. Check the address, sign in on the page that opens, and close the page when you see Home.
 4. On the Home Screen: hold, **Edit**, **Add Widget**, Scriptable, small or medium. Then hold the widget, **Edit Widget**,
    and choose Bramble as the Script.
 

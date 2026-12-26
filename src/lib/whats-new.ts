@@ -14,6 +14,13 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.4.0',
+    date: 'Dec 26',
+    items: [
+      'Bramble can sit on your iPhone’s Home Screen: how long since {name}’s last feed, diaper and pumping, and the milk in the fridge. Settings › Home Screen widget has the steps.',
+    ],
+  },
+  {
     version: '2.3.0',
     date: 'Dec 23',
     items: [

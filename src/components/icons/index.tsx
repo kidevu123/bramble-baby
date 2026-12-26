@@ -475,6 +475,15 @@ export const PlugIcon = (p: P) => (
     <path d="M12 16.5V21" />
   </svg>
 )
+/** A Home Screen: one wide widget over the apps. */
+export const WidgetIcon = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="3.5" y="4" width="17" height="7.5" rx="2.2" />
+    <rect x="3.5" y="15" width="4.6" height="4.6" rx="1.4" />
+    <rect x="9.7" y="15" width="4.6" height="4.6" rx="1.4" />
+    <rect x="15.9" y="15" width="4.6" height="4.6" rx="1.4" />
+  </svg>
+)
 /** Put back: an arrow curling to the left. */
 export const UndoIcon = (p: P) => (
   <svg {...base(p)}>
