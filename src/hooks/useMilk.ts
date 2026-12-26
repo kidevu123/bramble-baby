@@ -1,6 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { companion, type MilkBag, type PrinterStatus, type PrintJob } from '../lib/api/companion'
+import { useMemo } from 'react'
+import { companion, type FeedingTakes, type MilkBag, type PrinterStatus, type PrintJob } from '../lib/api/companion'
 import type { Id } from '../lib/api/types'
+import { stashWithWaiting, takesOfWaiting } from '../lib/waiting'
+import { useOutbox } from './useOutbox'
 import { usePrefs } from './usePrefs'
 import type { MilkWindows } from '../lib/api/companion'
 
@@ -9,15 +12,23 @@ export const mk = {
   printer: ['printer-status'] as const,
 }
 
-/** Every bag for a child (stored first, then used/discarded), refreshed once a minute so expiry states move. */
+/**
+ * Every bag for a child (stored first, then used/discarded), refreshed once a minute so expiry states move. Bottles
+ * and pumping sessions still on this phone have already taken their milk and filled their bags in it.
+ */
 export function useMilkStash(child: Id | null) {
   const id = child ?? 0
-  return useQuery<MilkBag[]>({
+  const query = useQuery<MilkBag[]>({
     queryKey: mk.stash(id),
     enabled: child !== null,
     queryFn: () => companion.milk.list(id),
     refetchInterval: 60_000,
   })
+  const waiting = useOutbox()
+  const { roomHours, fridgeDays, freezerMonths } = useMilkWindows()
+  const read = query.data
+  const data = useMemo(() => read && stashWithWaiting(read, waiting, id, { roomHours, fridgeDays, freezerMonths }), [read, waiting, id, roomHours, fridgeDays, freezerMonths])
+  return { ...query, data }
 }
 
 export function useInvalidateMilk() {
@@ -26,14 +37,20 @@ export function useInvalidateMilk() {
 }
 
 /** The stash bag a bottle feeding was poured from (editing or deleting that feeding adjusts its take). */
-export function useBagForFeeding(feedingId: Id | null) {
+export function useBagForFeeding(child: Id, feedingId: Id | null): { data: FeedingTakes | undefined; isLoading: boolean; isError: boolean } {
   const id = feedingId ?? 0
-  return useQuery({
+  const query = useQuery({
     queryKey: ['milk-feeding', id],
-    enabled: feedingId !== null,
+    enabled: id > 0,
     queryFn: () => companion.milk.forFeeding(id),
     staleTime: 30_000,
   })
+  const waiting = useOutbox()
+  // One still on this phone: its takes are in the outbox (the server has never heard of it).
+  const item = id < 0 ? waiting.find((i) => i.localId === id) : undefined
+  const stash = useMilkStash(item?.takes?.length ? child : null)
+  const own = useMemo(() => (id < 0 ? takesOfWaiting(item, stash.data ?? []) : undefined), [id, item, stash.data])
+  return id < 0 ? { data: own, isLoading: false, isError: false } : { data: query.data, isLoading: query.isLoading, isError: query.isError }
 }
 
 /** Is a label printer attached to the server (direct printing, no phone app)? Cached for the session. */

@@ -34,6 +34,7 @@ It was built for one family's newborn and is used by them every day; everything 
   already set to your last session's length with the volume field ready, so you type the mL and save.
 - **Type it**: write `60 ml bottle 3pm`, `wet diaper`, `pump 90` or `nap 1:30-2:15` and the right sheet opens filled
   in. Nothing is saved until you press Save.
+- **Works without a connection**: what you log is kept on the phone and sent once, the next time Bramble is open and reaches your server.
 - **Shared timers**: start a nap on one phone and it's running on the other.
 
 ### A history that answers the question you had

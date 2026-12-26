@@ -54,7 +54,8 @@ export async function fetchProfile(): Promise<Profile | null> {
   try {
     return await api<Profile>('/api/profile')
   } catch (err) {
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+    // Only Baby Buddy's own words end the sign-in: a hotel's login page answers 401 or 403 too.
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403) && err.body && typeof err.body === 'object') {
       tokenStore.clear()
       return null
     }

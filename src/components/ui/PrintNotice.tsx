@@ -31,9 +31,7 @@ export function PrintNotice() {
     notice.state === 'sending'
       ? `Printing label · ${vol}${id ? ` · ${id}` : ''}`
       : notice.state === 'failed'
-        ? notice.kind === 'stash'
-          ? `Saved, but the ${vol} is not in the stash yet`
-          : `Could not print the label for ${vol}`
+        ? `Could not print the label for ${vol}`
         : `Label sent to the printer · ${vol} · ${id}`
   const detail = notice.state === 'failed' ? notice.error : job?.detail ?? null
   return (
@@ -44,7 +42,7 @@ export function PrintNotice() {
         {detail ? <span className="print-notice-detail">{detail}</span> : null}
         {notice.state === 'failed' ? (
           <span className="print-notice-detail">
-            {notice.kind === 'stash' ? 'The session is saved. Open the Stash tab: it is listed there to add.' : 'The entry is saved; open it from the timeline and tap Print milk label to try again.'}
+            The entry is saved; open it from the timeline and tap Print milk label to try again.
           </span>
         ) : null}
       </span>

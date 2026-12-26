@@ -84,7 +84,7 @@ export function HomePage() {
   const reminders = useQuery({
     queryKey: ck.reminders(child?.id ?? 0),
     enabled: child !== null,
-    queryFn: () => companion.reminders.list(child!.id).catch(() => []),
+    queryFn: () => companion.reminders.list(child!.id),
     refetchInterval: 60_000,
   })
   // The badge counts the rows the Inbox lists: what is due in the next day, one a container.

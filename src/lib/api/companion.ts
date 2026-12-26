@@ -7,7 +7,9 @@ import type { FortifySettings } from '../fortify'
 import type { NicuStay } from '../preterm'
 import type { PumpSpec } from '../pumps'
 import type { UnitPrefs } from '../units'
+import { amendBag, amendTakes } from '../outbox'
 import { api } from './client'
+import { entryApi } from './endpoints'
 import type { Id } from './types'
 
 export const COMPANION = '/bramble'
@@ -439,6 +441,20 @@ export interface NudgeStatus {
   quiet: string
 }
 
+/** Entries the companion keeps itself, made, corrected and deleted like Baby Buddy's (entryApi). */
+const ownEntries = <T extends { id: Id }>(kind: 'contractions' | 'activities' | 'milestones') => {
+  const e = entryApi<T>(kind, (id) => `${COMPANION}/${kind}/${id}`)
+  return {
+    ...e,
+    create: (body: Omit<T, 'id'>) => e.create(body as Record<string, unknown>),
+    update: (id: Id, body: Partial<T>) => e.update(id, body as Record<string, unknown>),
+  }
+}
+
+/** Milk that is only on this phone so far can be fed from, corrected with its session, and nothing else. */
+const NOT_SENT = 'This milk is still on this phone. It can be changed once there is a connection.'
+const sent = <T>(id: Id, go: () => Promise<T>): Promise<T> => (id < 0 ? Promise.reject(new Error(NOT_SENT)) : go())
+
 export const companion = {
   health: () => api<CompanionHealth>(`${COMPANION}/health`),
 
@@ -467,23 +483,17 @@ export const companion = {
 
   contractions: {
     list: (child: Id, sinceIso?: string) => api<Contraction[]>(`${COMPANION}/contractions`, { query: { child, since: sinceIso } }),
-    create: (body: Omit<Contraction, 'id'>) => api<Contraction>(`${COMPANION}/contractions`, { method: 'POST', body: JSON.stringify(body) }),
-    update: (id: Id, body: Partial<Contraction>) => api<Contraction>(`${COMPANION}/contractions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-    remove: (id: Id) => api<void>(`${COMPANION}/contractions/${id}`, { method: 'DELETE' }),
+    ...ownEntries<Contraction>('contractions'),
   },
 
   activities: {
     list: (child: Id, sinceIso?: string) => api<Activity[]>(`${COMPANION}/activities`, { query: { child, since: sinceIso } }),
-    create: (body: Omit<Activity, 'id'>) => api<Activity>(`${COMPANION}/activities`, { method: 'POST', body: JSON.stringify(body) }),
-    update: (id: Id, body: Partial<Activity>) => api<Activity>(`${COMPANION}/activities/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-    remove: (id: Id) => api<void>(`${COMPANION}/activities/${id}`, { method: 'DELETE' }),
+    ...ownEntries<Activity>('activities'),
   },
 
   milestones: {
     list: (child: Id) => api<Milestone[]>(`${COMPANION}/milestones`, { query: { child } }),
-    create: (body: Omit<Milestone, 'id'>) => api<Milestone>(`${COMPANION}/milestones`, { method: 'POST', body: JSON.stringify(body) }),
-    update: (id: Id, body: Partial<Milestone>) => api<Milestone>(`${COMPANION}/milestones/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-    remove: (id: Id) => api<void>(`${COMPANION}/milestones/${id}`, { method: 'DELETE' }),
+    ...ownEntries<Milestone>('milestones'),
   },
 
   reminders: {
@@ -521,13 +531,13 @@ export const companion = {
       windows?: MilkWindows
       /** A travel sticker printed ahead: the bag takes its code (and an existing bag for this pumping entry is re-coded). */
       travel_code?: string
-    }) => api<MilkBag>(`${COMPANION}/milk`, { method: 'POST', body: JSON.stringify(body) }),
+    }) => sent(body.pumping_id ?? 0, () => api<MilkBag>(`${COMPANION}/milk`, { method: 'POST', body: JSON.stringify(body) })),
     /**
      * `status: 'stored'` on a used or discarded bag is Undo (the last use is reversed); `remaining_ml` sets what
      * is left by hand (0 means used; more than 0 on a used-up bag brings it back into the stash).
      */
     update: (id: Id, body: Partial<Pick<MilkBag, 'location' | 'status' | 'feeding_id' | 'pumping_id' | 'notes' | 'volume_ml' | 'remaining_ml' | 'pumped_at' | 'thawed'>> & { windows?: MilkWindows; /** When the bag really changed place (default now); the server refuses a move after its window ended. */ moved_at?: string; /** The bag's milk went on this travel sticker: the bag takes its code. */ travel_code?: string; /** A fortified premade bottle: when the formula really went in. Its 24 hours follow from it. */ mixed_at?: string }) =>
-      api<MilkBag>(`${COMPANION}/milk/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+      sent(id, () => api<MilkBag>(`${COMPANION}/milk/${id}`, { method: 'PATCH', body: JSON.stringify(body) })),
     /**
      * Scan out from one bag: the one-bag case of `setTakes` (this bag and no other). Saving the same feeding
      * again does not take the milk twice, a new amount adjusts what it took, and 0 gives the milk back.
@@ -542,7 +552,13 @@ export const companion = {
      * `at` is when the feed happened: milk is judged at that moment, so a bottle fed in time and logged late is
      * taken as usual, and new milk whose time had run out before the feed is refused.
      */
-    setTakes: (feedingId: Id, takes: { bag: Id; amount_ml: number }[], at?: string) => api<FeedingTakes>(`${COMPANION}/milk/feeding/${feedingId}`, { method: 'PUT', body: JSON.stringify(at ? { takes, at } : { takes }) }),
+    setTakes: async (feedingId: Id, takes: { bag: Id; amount_ml: number }[], at?: string): Promise<FeedingTakes | null> => {
+      const real = feedingId < 0 ? amendTakes(feedingId, takes, at) : feedingId
+      if (real === null) return null // still on this phone: it goes out with the bottle
+      return api<FeedingTakes>(`${COMPANION}/milk/feeding/${real}`, { method: 'PUT', body: JSON.stringify(at ? { takes, at } : { takes }) })
+    },
+    /** The bag of a pumping session that is still on this phone: corrected with the session, or left out (null). */
+    amendWaitingBag: amendBag,
     remove: (id: Id) => api<void>(`${COMPANION}/milk/${id}`, { method: 'DELETE' }),
     /**
      * Premade bottles poured ahead of time, one per numbered fridge spot: the milk leaves the listed bags now and

@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 import hashlib
 import secrets
 
+import entries as entries_mod
 import milk as milk_mod
 import hatch as hatch_mod
 import nudges as nudges_mod
@@ -30,7 +31,7 @@ import zones as zones_mod
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 PREFIX = "/bramble"
 AUTH_CACHE_TTL = 600
 AUTH_NEGATIVE_TTL = 30
@@ -721,6 +722,8 @@ class App:
     def __init__(self, store: Store, auth: Auth, vapid: Vapid, delivery: Delivery, printer: "milk_mod.Printer | None" = None):
         self.store, self.auth, self.vapid, self.delivery = store, auth, vapid, delivery
         self.milk = milk_mod.MilkStore(store, parse_iso, utc_iso, now_iso)
+        # New entries from the phones, saved once each with their milk (entries.py).
+        self.entries = entries_mod.Entries(store, self.milk, auth.url, auth.host_header, parse_iso, now_iso)
         self.env_printer = os.environ.get("BRAMBLE_PRINTER") or None
         self.printer = printer or milk_mod.Printer(self._printer_spec())
         self.widget_codes = WidgetCodes()
@@ -883,6 +886,8 @@ class App:
                 return self.config_routes(method, data, user)
             if parts == ["widget", "code"] and method == "POST":
                 return 200, {"code": self.widget_codes.make(user_id, token)}
+            if parts and parts[0] == "entries":  # writes to Baby Buddy as the caller
+                return self.entries.http(method, parts, data, user_id, token, self._milk_windows(data.get("windows") if isinstance(data.get("windows"), dict) else None))
             if parts and parts[0] == "nudges":  # keeps the caller's token to read Baby Buddy on its poll
                 return self.nudges.http(method, parts, data, user_id, token)
             return self.route(method, parts, query, data, user_id)

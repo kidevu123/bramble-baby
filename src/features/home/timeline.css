@@ -68,3 +68,13 @@
   font-weight: var(--w-label);
   vertical-align: 1px;
 }
+
+/* Still on this phone: the clock that a message not yet sent carries. */
+.tl-waiting {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-left: 6px;
+  vertical-align: -2px;
+  color: var(--text-muted);
+}

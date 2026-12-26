@@ -296,7 +296,7 @@ export function stashSections(bags: MilkBag[], now: Date = new Date()): StashSec
 export function pumpsNotInStash<P extends { id: number; start: string; amount: number | null }>(pumping: P[], bags: Pick<MilkBag, 'pumping_id'>[], now: Date, windows: MilkWindows): P[] {
   const have = new Set(bags.map((b) => b.pumping_id).filter((id) => id !== null && id !== undefined))
   return pumping
-    .filter((p) => (p.amount ?? 0) > 0 && !have.has(p.id) && parseDate(p.start).getTime() <= now.getTime() && expectedExpiry({ pumpedAt: parseDate(p.start), location: 'fridge', thawedAt: null }, windows).getTime() > now.getTime())
+    .filter((p) => p.id > 0 && (p.amount ?? 0) > 0 && !have.has(p.id) && parseDate(p.start).getTime() <= now.getTime() && expectedExpiry({ pumpedAt: parseDate(p.start), location: 'fridge', thawedAt: null }, windows).getTime() > now.getTime())
     .sort((a, b) => parseDate(b.start).getTime() - parseDate(a.start).getTime())
 }
 

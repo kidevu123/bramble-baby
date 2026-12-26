@@ -5,6 +5,7 @@ import { formatAge } from '../../lib/time'
 import { ChevronDownIcon, GearIcon, LightbulbIcon, MailIcon } from '../icons'
 import { Avatar } from '../ui/Avatar'
 import { BackButton } from './BackButton'
+import { ConnectionLine } from './ConnectionLine'
 import './nav.css'
 
 interface Props {
@@ -38,57 +39,60 @@ export function TopBar({ title, right = 'settings', rightSlot, onInbox, inboxCou
   )
 
   return (
-    <header className="topbar">
-      <div className="topbar-left">
-        {back ? (
-          <>
-            <BackButton />
-            {text}
-          </>
-        ) : child ? (
-          several ? (
-            <label className="child-switch">
-              <Avatar child={child} size={42} />
+    <>
+      <header className="topbar">
+        <div className="topbar-left">
+          {back ? (
+            <>
+              <BackButton />
               {text}
-              <ChevronDownIcon className="child-switch-chev" />
-              <select aria-label="Switch child" value={child.id} onChange={(e) => select(Number(e.target.value))}>
-                {children.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.first_name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            </>
+          ) : child ? (
+            several ? (
+              <label className="child-switch">
+                <Avatar child={child} size={42} />
+                {text}
+                <ChevronDownIcon className="child-switch-chev" />
+                <select aria-label="Switch child" value={child.id} onChange={(e) => select(Number(e.target.value))}>
+                  {children.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.first_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              // One child: nothing to switch to, so this is a label, not a second way into the Child tab.
+              <span className="child-switch static">
+                {title ? null : <Avatar child={child} size={42} />}
+                {text}
+              </span>
+            )
           ) : (
-            // One child: nothing to switch to, so this is a label, not a second way into the Child tab.
-            <span className="child-switch static">
-              {title ? null : <Avatar child={child} size={42} />}
-              {text}
-            </span>
-          )
-        ) : (
-          text
-        )}
-      </div>
-      <div className="topbar-right">
-        {right !== 'none' ? rightSlot : null}
-        {right === 'settings' ? (
-          <>
-            {onInbox ? (
-              <button type="button" className="topbar-icon" aria-label="Notifications" onClick={onInbox}>
-                <MailIcon />
-                {inboxCount ? <span className="topbar-badge">{inboxCount}</span> : null}
+            text
+          )}
+        </div>
+        <div className="topbar-right">
+          {right !== 'none' ? rightSlot : null}
+          {right === 'settings' ? (
+            <>
+              {onInbox ? (
+                <button type="button" className="topbar-icon" aria-label="Notifications" onClick={onInbox}>
+                  <MailIcon />
+                  {inboxCount ? <span className="topbar-badge">{inboxCount}</span> : null}
+                </button>
+              ) : null}
+              <button type="button" className="topbar-icon" aria-label="Insights" onClick={() => navigate('/insights')}>
+                <LightbulbIcon />
               </button>
-            ) : null}
-            <button type="button" className="topbar-icon" aria-label="Insights" onClick={() => navigate('/insights')}>
-              <LightbulbIcon />
-            </button>
-            <button type="button" className="topbar-icon" aria-label="Settings" onClick={() => navigate('/settings')}>
-              <GearIcon />
-            </button>
-          </>
-        ) : null}
-      </div>
-    </header>
+              <button type="button" className="topbar-icon" aria-label="Settings" onClick={() => navigate('/settings')}>
+                <GearIcon />
+              </button>
+            </>
+          ) : null}
+        </div>
+      </header>
+      <ConnectionLine />
+    </>
   )
 }

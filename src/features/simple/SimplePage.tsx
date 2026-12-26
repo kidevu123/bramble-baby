@@ -5,6 +5,8 @@ import { BottleIcon, CheckIcon, DiaperIcon, DropIcon, MixedIcon, PooIcon } from 
 import { useChildren } from '../../hooks/useChildren'
 import { rangeDays, useChildEvents, useInvalidateChild } from '../../hooks/useEvents'
 import { useInvalidateMilk, useMilkStash } from '../../hooks/useMilk'
+import { useOutbox } from '../../hooks/useOutbox'
+import { OutboxSheet } from '../outbox/OutboxSheet'
 import { useNow } from '../../hooks/useNow'
 import { usePeople } from '../../hooks/usePeople'
 import { usePrefs } from '../../hooks/usePrefs'
@@ -14,7 +16,6 @@ import { ApiError, describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag, type SimpleAction } from '../../lib/api/companion'
 import { changes as changesApi, feedings as feedingsApi } from '../../lib/api/endpoints'
 import { kcalTag } from '../../lib/calories'
-import type { Feeding } from '../../lib/api/types'
 import { formatMl, summarizeStash } from '../../lib/milk'
 import { bottleNote, drankMl, type BottleLeft } from '../../lib/bottle-finish'
 import { agoText, diaperBody, lastBottle, lastDiaper, whenText, type DiaperKind } from '../../lib/simple-screen'
@@ -28,7 +29,7 @@ type Step =
   | { kind: 'finish'; bottle: MilkBag }
   | { kind: 'left'; bottle: MilkBag }
   | { kind: 'diaper' }
-  | { kind: 'saved'; what: string; undo: () => Promise<void> }
+  | { kind: 'saved'; what: string; later: string | null; undo: () => Promise<void> }
   | { kind: 'undone' }
   | { kind: 'account' }
 
@@ -53,8 +54,10 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
-  // A bottle whose feeding was written but whose stash step failed: tapping again finishes it, never writes twice.
-  const pending = useRef<{ bottle: number; left: BottleLeft; feeding: Feeding } | null>(null)
+  // With no connection entries stay on this phone; one the parents' phones may also have logged is asked about here.
+  const waitingItems = useOutbox()
+  const asking = waitingItems.filter((i) => i.problem).length
+  const [outboxOpen, setOutboxOpen] = useState(false)
   const { prefs } = usePrefs()
   const unit = prefs.units.volume
   const units = useUnitBoundary(child?.id ?? null)
@@ -90,42 +93,25 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
     invalidateMilk(child.id)
   }
 
-  /** A feed written whose bottle never left its spot: its milk (if any was taken) goes back, then the feed goes. */
-  const takeBack = async (feeding: Feeding) => {
-    await companion.milk.setTakes(feeding.id, [])
-    await feedingsApi.remove(feeding.id)
-  }
+  /** The line under what was saved when it is only on this phone so far. */
+  const later = (waiting: boolean) => (waiting ? 'No connection right now. It is kept on this phone and goes out by itself.' : null)
 
   const giveBottle = (bottle: MilkBag, left: BottleLeft) =>
     run(async () => {
       const drank = drankMl(bottle.remaining_ml, left)
       const amount = Math.round(convertVolume(drank, 'ml', unit) * (unit === 'oz' ? 10 : 1)) / (unit === 'oz' ? 10 : 1)
       const at = new Date()
-      // The same bottle and the same answer again finishes the feed already written. Another bottle or another answer
-      // is another feed: the half-saved one is taken back first, or it would stay on the timeline beside the new one.
-      const held = pending.current
-      if (held && (held.bottle !== bottle.id || held.left !== left)) {
-        await takeBack(held.feeding)
-        pending.current = null
-      }
-      let feeding = pending.current?.feeding ?? null
-      if (!feeding) {
-        // A bottle mixed to a strength is fortified milk and keeps that strength on the feeding (calories in History).
-        const fortified = bottle.kcal_per_oz ? { type: 'fortified breast milk', tags: [kcalTag(bottle.kcal_per_oz)] } : { type: 'breast milk' }
-        const body = { child: child.id, start: toIso(at), end: toIso(at), method: 'bottle', amount, notes: bottleNote(bottle.spot, left), ...fortified }
-        feeding = await feedingsApi.create(units.toStorage('feeding', body))
-        pending.current = { bottle: bottle.id, left, feeding }
-      }
-      // A premade bottle leaves its spot whole: what she does not finish is thrown away.
+      // A bottle mixed to a strength is fortified milk and keeps that strength on the feeding (calories in History).
+      const fortified = bottle.kcal_per_oz ? { type: 'fortified breast milk', tags: [kcalTag(bottle.kcal_per_oz)] } : { type: 'breast milk' }
+      const body = { child: child.id, start: toIso(at), end: toIso(at), method: 'bottle', amount, notes: bottleNote(bottle.spot, left), ...fortified }
+      let saved: Awaited<ReturnType<typeof feedingsApi.save>>
       try {
-        await companion.milk.setTakes(feeding.id, [{ bag: bottle.id, amount_ml: bottle.remaining_ml }])
+        // The feed and the bottle leaving its spot are one step. It leaves whole: what she does not finish is thrown away.
+        saved = await feedingsApi.save(units.toStorage('feeding', body), { takes: [{ bag: bottle.id, amount_ml: bottle.remaining_ml }], at: toIso(at) })
       } catch (err) {
-        // The stash answered and said no (the bottle was fed or thrown out from another phone a moment ago): tapping
-        // again cannot help, so the feed just written comes off and the list of bottles is read again. A dropped
-        // connection is different: the feed is kept, and the same tap again finishes it.
-        if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
-          await takeBack(feeding)
-          pending.current = null
+        // The stash said no (the bottle was fed or thrown out from another phone a moment ago): tapping again cannot
+        // help, so the list of bottles is read again. Nothing was saved.
+        if (err instanceof ApiError && (err.body as { stash?: boolean } | null)?.stash) {
           refresh()
           go({ kind: 'bottle' })
           setError(`Bottle ${bottle.spot} is not in the fridge list any more, so nothing was saved. Pick the bottle you are holding.`)
@@ -133,19 +119,19 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
         }
         throw err
       }
-      pending.current = null
       refresh()
-      const saved = feeding
       go({
         kind: 'saved',
         what:
           left === 'none'
             ? `Bottle ${bottle.spot} · finished · ${formatMl(drank, unit)} · ${format(at, 'h:mm a')}`
             : `Bottle ${bottle.spot} · not finished · she drank about ${formatMl(drank, unit)} · ${format(at, 'h:mm a')}`,
+        later: later(saved.waiting),
         // Milk back first: a retry after a dropped connection then finds the feeding still there to delete.
         undo: async () => {
-          await companion.milk.setTakes(saved.id, [])
-          await feedingsApi.remove(saved.id)
+          const id = saved.entry.id
+          if (id > 0) await companion.milk.setTakes(id, [])
+          await feedingsApi.remove(id)
           refresh()
         },
       })
@@ -154,11 +140,12 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
   const logDiaper = (kind: DiaperKind) =>
     run(async () => {
       const at = new Date()
-      const entry = await changesApi.create(diaperBody(child.id, kind, at))
+      const { entry, waiting } = await changesApi.save(diaperBody(child.id, kind, at))
       refresh()
       go({
         kind: 'saved',
         what: `Diaper · ${DIAPER_WORD[kind].toLowerCase()} · ${format(at, 'h:mm a')}`,
+        later: later(waiting),
         undo: async () => {
           await changesApi.remove(entry.id)
           refresh()
@@ -242,6 +229,7 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
         </span>
         <h1 className="simple-title">Saved</h1>
         <p className="simple-say">{step.what}</p>
+        {step.later ? <p className="simple-hint" data-testid="simple-later">{step.later}</p> : null}
         <BigButton tone="feed" onClick={() => go({ kind: 'home' })} disabled={busy}>
           Done
         </BigButton>
@@ -254,7 +242,7 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
     body = (
       <div className="simple-screen simple-done" data-testid="simple-account">
         <h1 className="simple-title">Signed in as {who}</h1>
-        <p className="simple-say">Not {who}? Sign out here. Signing back in needs the password.</p>
+        <p className="simple-say">Not {who}? Sign out here. Signing back in needs the password.{waitingItems.length ? ` What is not sent yet stays on this phone until ${who} signs in again.` : ''}</p>
         <BigButton tone="feed" onClick={() => go({ kind: 'home' })}>
           ‹ Back
         </BigButton>
@@ -288,6 +276,11 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
           <h1 className="simple-name">{name}</h1>
           <p className="simple-clock">{format(now, 'EEEE · h:mm a')}</p>
         </header>
+        {waitingItems.length ? (
+          <button type="button" className={`simple-waiting${asking ? ' is-asking' : ''}`} onClick={() => setOutboxOpen(true)} data-testid="simple-waiting">
+            {asking ? `${asking === 1 ? 'One thing needs' : `${asking} things need`} an answer ›` : `${waitingItems.length} on this phone, not sent yet ›`}
+          </button>
+        ) : null}
         <p className="simple-prompt">Tap what you just did</p>
         {actions.includes('bottle') ? (
           <BigButton tone="feed" icon={<BottleIcon />} onClick={() => go({ kind: 'bottle' })} sub={last(lastBottle(events.feedings), 'bottle')}>
@@ -315,6 +308,7 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
           {error}
         </p>
       ) : null}
+      <OutboxSheet simple open={outboxOpen} onClose={() => setOutboxOpen(false)} />
     </main>
   )
 }

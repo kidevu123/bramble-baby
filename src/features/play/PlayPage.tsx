@@ -8,6 +8,7 @@ import { useChildren } from '../../hooks/useChildren'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import { ck, useCompanionEvents } from '../../hooks/useCompanionEvents'
 import { rangeDays, useChildEvents } from '../../hooks/useEvents'
+import { briefly } from '../../lib/query-client'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type Activity } from '../../lib/api/companion'
 import { withCaregiverTag } from '../../lib/caregiver'
@@ -82,7 +83,7 @@ export function PlayPage() {
     setError(null)
     try {
       await fn()
-      await qc.invalidateQueries({ queryKey: ck.all(child.id) })
+      await briefly(qc.invalidateQueries({ queryKey: ck.all(child.id) }))
       return true
     } catch (err) {
       setError(describeApiError(err))

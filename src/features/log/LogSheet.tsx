@@ -38,6 +38,8 @@ interface Props {
   recent?: TimelineItem[]
   names?: Record<string, string>
   onClose: () => void
+  /** Told when the sheet closes because something was saved or deleted, not because it was dismissed. */
+  onSaved?: () => void
 }
 
 /** Kinds that count as "the same thing" for the duplicate warning. */
@@ -60,13 +62,18 @@ export function likelyDuplicate(kind: EventKind, recent: TimelineItem[], now = n
 
 const TITLE_KIND: Partial<Record<EventKind, string>> = { nursing: 'feeding', bottle: 'feeding', tummy: 'activity', milestones: 'milestone' }
 
-export function LogSheet({ request, child, recentFeedings = [], recent = [], names, onClose }: Props) {
+export function LogSheet({ request, child, recentFeedings = [], recent = [], names, onClose: dismiss, onSaved }: Props) {
   const kind = request?.kind
   const editing = request?.editing ?? null
   const pre = editing ? undefined : request?.prefill
   const me = usePeople().people?.find((p) => p.you)?.username ?? null
   const duplicate = kind && !editing && kind !== 'contractions' ? likelyDuplicate(kind, recent, new Date(), me) : null
   const title = kind ? `${editing ? 'Edit' : 'Add'} ${(TITLE_KIND[kind] ?? KIND_LABEL[kind]).toLowerCase()}` : ''
+
+  const onClose = () => {
+    onSaved?.()
+    dismiss()
+  }
 
   let body = null
   if (request && kind) {
@@ -121,7 +128,7 @@ export function LogSheet({ request, child, recentFeedings = [], recent = [], nam
   }
 
   return (
-    <Sheet open={request !== null && kind !== 'contractions'} title={title} kind={kind ?? null} onClose={onClose}>
+    <Sheet open={request !== null && kind !== 'contractions'} title={title} kind={kind ?? null} onClose={dismiss}>
       {duplicate ? (
         <p className="dup-warning" role="status">
           <strong>{caregiverName(duplicate.by ?? null, names) ?? 'Someone'}</strong> already logged {duplicate.title.toLowerCase()} {formatAgo(duplicate.at)}

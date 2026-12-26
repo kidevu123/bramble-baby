@@ -137,7 +137,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   const unit = prefs.units.volume
   // Editing a bottle that was poured from the stash: its bags and what it took from each, so a new amount
   // adjusts those takes, and other bags (or none) move it.
-  const linked = useBagForFeeding(editing && editing.method === 'bottle' ? editing.id : null)
+  const linked = useBagForFeeding(child.id, editing && editing.method === 'bottle' ? editing.id : null)
   const linkedTakes = useMemo(() => linked.data?.takes ?? [], [linked.data])
   const linkedBags = useMemo(() => linkedTakes.map((t) => t.bag), [linkedTakes])
   const linkedTakeMl = (bagId: number) => linkedTakes.find((t) => t.bag.id === bagId)?.use.amount_ml ?? 0
@@ -211,26 +211,25 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
       setAutoFortified(false)
     }
   }
-  // Retries after a half-done save or delete: the feeding step already happened, so only the stash step runs again.
-  const saved = useRef<Feeding | null>(null)
+  // A delete whose entry is already gone (the stash step failed): a second tap repeats only the stash step.
   const deleted = useRef(false)
-  // Scan out: after the feeding is saved, the feeding's whole allocation is set at once (each picked bag's share,
-  // oldest first; bags it no longer draws on get their milk back; [] when it is no longer from the stash). The
-  // server checks the set as a whole, so a retry does not take the milk twice and a refusal changes nothing.
-  // A stash failure must not undo the feeding, so it is reported but the sheet still closes.
+  // Scan out: a feeding's whole allocation is set at once (each picked bag's share, oldest first; bags it no longer
+  // draws on get their milk back; [] when it is no longer from the stash). A new bottle and its milk are one step: the
+  // server saves both or neither, and without a connection both wait on this phone. An edit changes the feeding first
+  // and then its takes, so a stash failure is reported and Save tries again.
   const saveBottle = async (body: Record<string, unknown>) => {
-    const target = editing ?? saved.current
-    const entry = target ? await feedingsApi.update(target.id, units.toStorage('feeding', body)) : await feedingsApi.create(units.toStorage('feeding', body))
-    saved.current = entry
     const takes = plan ? plan.takes.filter((t) => t.takeMl > 0).map((t) => ({ bag: t.bag.id, amount_ml: t.takeMl })) : []
+    // The feed's own time goes with the takes: the stash judges the milk at that moment, not at the moment of logging.
+    if (!editing) {
+      const { entry } = await feedingsApi.save(units.toStorage('feeding', body), takes.length ? { takes, at: start.toISOString() } : undefined)
+      if (takes.length) invalidateMilk(child.id)
+      return entry
+    }
+    const entry = await feedingsApi.update(editing.id, units.toStorage('feeding', body))
     // An edited stash bottle that became nursing or formula gives everything back, even if its bags had not loaded.
-    // `editing` is null or undefined for a new entry, so it is tested as a value, never against null: `editing !== null`
-    // read undefined as an edit and threw after the feeding was saved (1.24.0 to 1.55.0), leaving the sheet open on
-    // "Cannot reach the server" for every new nursing feed and formula bottle.
-    const leftStash = !fromStash && Boolean(editing) && editing!.method === 'bottle' && editing!.type !== 'formula' && (linkedTakes.length > 0 || !linked.isSuccess)
+    const leftStash = !fromStash && editing.method === 'bottle' && editing.type !== 'formula' && (linkedTakes.length > 0 || linked.data === undefined)
     if ((plan && takeChanged) || (!bags.length && leaving.length) || leftStash) {
       try {
-        // The feed's own time goes with the takes: the stash judges the milk at that moment, not at the moment of logging.
         await (leftStash || !takes.length ? companion.milk.setTakes(entry.id, []) : companion.milk.setTakes(entry.id, takes, start.toISOString()))
       } catch (err) {
         throw new Error(`The feeding is saved, but the stash did not change: ${describeApiError(err)}. Tap Save to try again.`)
@@ -310,7 +309,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   const tossedMl = !fromBatch ? 0 : tossedText === null ? (linkedTossedMl >= 0.5 ? linkedTossedMl : 0) : Number(tossedText) > 0 ? toMl(Number(tossedText), unit) : 0
   const plan = fromStash && bags.length ? planTakes(bags, toMl(Number(amount) || 0, unit) + tossedMl, 'ml', available) : null
   /** An edited bottle whose bags are not known (the stash has not answered, or could not be read). */
-  const takesUnknown = Boolean(editing) && editing!.method === 'bottle' && editing!.type !== 'formula' && !linked.isSuccess
+  const takesUnknown = Boolean(editing) && editing!.method === 'bottle' && editing!.type !== 'formula' && linked.data === undefined
   /** ...and a new amount would then be saved without the bags it came from following it. */
   const blindAmount = takesUnknown && fromStash && choice === undefined && amount !== initialAmount
   const amountChanged = !editing || amount !== initialAmount || tossed !== linkedTossed

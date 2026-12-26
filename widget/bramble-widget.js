@@ -7,7 +7,7 @@
  *
  * Set up from Bramble, on this iPhone: Settings › Home Screen widget copies this script with that Bramble's address and a
  * one-time sign-in code in it. Paste it into a new script here and run it once; then add a Scriptable widget (small or
- * medium, or the rectangle on the Lock Screen), hold it, Edit Widget, and choose this script. See docs/WIDGET.md.
+ * medium, or on the Lock Screen the rectangle or the circle), hold it, Edit Widget, and choose this script. See docs/WIDGET.md.
  *
  * It only reads: apart from trading the code for a sign-in, every request is a GET. It never asks for a password. The code
  * works once, for half an hour; the sign-in it buys is kept in the iPhone's Keychain, never in this file.
@@ -360,9 +360,12 @@ function say(stack, text, size, color, bold) {
   return t
 }
 
-/** How long ago, as a clock that ticks: the one thing iOS lets a widget like this keep moving. */
+/**
+ * How long ago, as a clock that ticks: the one thing iOS lets a widget like this keep moving. Counted from the start of
+ * the entry's minute, the time Bramble shows for it, so every clock turns over with the phone's own.
+ */
 function ticking(stack, iso, size, color) {
-  const d = stack.addDate(new Date(iso))
+  const d = stack.addDate(new Date(Math.floor(new Date(iso).getTime() / 60000) * 60000))
   d.applyTimerStyle()
   d.font = Font.boldRoundedSystemFont(size)
   d.textColor = color
@@ -443,16 +446,106 @@ function message(title, text) {
   return w
 }
 
-function lockScreen(data, problem, now) {
+/**
+ * The Lock Screen draws in one colour, so these are lines and holes, never one colour on another. The ring that fills
+ * over her usual gap is her head: eyes and mouth as on the Home Screen.
+ */
+function lineFace(size, share) {
+  return picture(size, size, (c) => {
+    const k = size / 60
+    const at = (...steps) => path(...steps.map(([kind, ...n]) => [kind, ...n.map((v) => v * k)]))
+    const ring = share === null ? 1 : Math.min(1, share)
+    if (ring < 1) line(c, C.faint, 5 * k, at(['O', 30, 32, 25]))
+    if (ring > 0.02) line(c, C.white, 5 * k, ring === 1 ? at(['O', 30, 32, 25]) : arc(30 * k, 32 * k, 25 * k, ring))
+    line(c, C.white, 2.4 * k, at(['M', 30, 22], ['Q', 23.5, 18.5, 28.5, 15.5], ['Q', 35, 14.5, 33.5, 20]))
+    const calm = share !== null && share < MOODS[0]
+    if (calm) {
+      line(c, C.white, 3 * k, at(['M', 17, 31], ['Q', 21, 35.5, 25, 31]))
+      line(c, C.white, 3 * k, at(['M', 35, 31], ['Q', 39, 35.5, 43, 31]))
+    } else {
+      fill(c, C.white, at(['O', 21.5, 31, 3]))
+      fill(c, C.white, at(['O', 38.5, 31, 3]))
+    }
+    if (share !== null && share >= MOODS[1]) fill(c, C.white, at(['O', 30, 43, 6, 5.5]))
+    else line(c, C.white, 3 * k, calm ? at(['M', 23, 40], ['Q', 30, 48, 37, 40]) : at(['M', 25.5, 42], ['Q', 30, 45.5, 34.5, 42]))
+  })
+}
+
+/** A bottle, or for nursing a drop, in lines. */
+function lineFeed(size, bottle) {
+  return picture(size, size, (c) => {
+    const k = size / 30
+    const at = (...steps) => path(...steps.map(([kind, ...n]) => [kind, ...n.map((v) => v * k)]))
+    if (!bottle) return fill(c, C.white, dropAt(15 * k, 19 * k, 9 * k))
+    fill(c, C.white, at(['R', 11.5, 1, 7, 6, 3]))
+    fill(c, C.white, at(['R', 8, 7.5, 14, 4, 1.5]))
+    line(c, C.white, 2.6 * k, at(['R', 8.5, 13, 13, 15.5, 4]))
+    fill(c, C.white, at(['R', 11, 19, 8, 7.5, 2]))
+  })
+}
+
+/** The diaper in lines, with its drop, its swirl or both. */
+function lineDiaper(size, was) {
+  return picture(size, size, (c) => {
+    const k = size / 30
+    const at = (...steps) => path(...steps.map(([kind, ...n]) => [kind, ...n.map((v) => v * k)]))
+    line(c, C.white, 2.6 * k, at(['M', 1.5, 5], ['Q', 15, 8, 28.5, 5], ['L', 28.5, 14], ['Q', 21.5, 16, 20, 26], ['Q', 15, 29, 10, 26], ['Q', 8.5, 16, 1.5, 14], ['Z']))
+    const both = was.wet && was.dirty
+    if (was.wet) fill(c, C.white, dropAt((both ? 10.5 : 15) * k, 16 * k, 3.2 * k))
+    if (was.dirty) {
+      const x = both ? 18.8 : 15
+      fill(c, C.white, at(['O', x, 18, 4, 2.1]))
+      fill(c, C.white, at(['O', x, 14.4, 2.6, 1.8]))
+    }
+  })
+}
+
+/** On the Lock Screen: the rectangle (her face, the feed and the diaper) or the circle (her face and the feed). */
+function lockScreen(family, data, problem, now) {
   const w = new ListWidget()
   const t = tilesOf(data)
-  for (const info of [t.feed, t.diaper]) {
-    const row = w.addStack()
-    say(row, `${info.title} `, 14, C.white, true)
-    if (info.at) ticking(row, info.at, 14, C.white)
-    else say(row, 'none yet', 14, C.white, false)
+  const share = sinceShare(data, now)
+  const since = (row, info, size) => (info.at ? ticking(row, info.at, size, C.white) : say(row, 'None yet', size - 3, C.white, true))
+  if (family === 'accessoryInline') {
+    say(w, t.feed.at ? `${t.feed.title} ${clock(new Date(t.feed.at))}` : 'No feed yet', 12, C.white, true)
+    return w
   }
-  say(w, asOf(data, problem, now), 11, C.white, false)
+  w.setPadding(0, 0, 0, 0)
+  if (family === 'accessoryCircular') {
+    const middle = (what) => {
+      const row = w.addStack()
+      row.addSpacer()
+      what(row)
+      row.addSpacer()
+    }
+    w.addSpacer()
+    middle((row) => show(row, lineFace(38, share), 38, 38))
+    middle((row) => {
+      const s = row.addStack()
+      s.size = new Size(46, 0)
+      const d = since(s, t.feed, 12)
+      d.centerAlignText()
+    })
+    w.addSpacer()
+    return w
+  }
+  const row = w.addStack()
+  row.centerAlignContent()
+  show(row, lineFace(54, share), 54, 54)
+  row.addSpacer(8)
+  const side = row.addStack()
+  side.layoutVertically()
+  const fact = (image, info, size) => {
+    const r = side.addStack()
+    r.centerAlignContent()
+    show(r, image, 17, 17)
+    r.addSpacer(5)
+    since(r, info, size)
+  }
+  fact(lineFeed(17, !data.feed || data.feed.bottle), t.feed, 19)
+  fact(lineDiaper(17, data.diaper || {}), t.diaper, 16)
+  // Short: there is little room, and what went wrong matters more than when it was last read.
+  say(side, problem === 'signed-out' ? 'Sign in again' : asOf(data, problem, now).replace(' · as of', ','), 10, C.white, false)
   return w
 }
 
@@ -463,7 +556,7 @@ function build(family, setup, { data, problem }, now) {
 
   const base = setup ? setup.base : data.base
   const t = tilesOf(data)
-  if (family && family.indexOf('accessory') === 0) return lockScreen(data, problem, now)
+  if (family && family.indexOf('accessory') === 0) return lockScreen(family, data, problem, now)
 
   // Scriptable does not say how large the widget is. Measured on phones: a medium one is 84.5 to 87.5% of the screen's
   // width, and both are 39.5 to 41% of it tall. Counting from the low end, nothing is cut; the spacers take the rest.

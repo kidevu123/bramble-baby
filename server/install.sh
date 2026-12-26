@@ -16,6 +16,8 @@ mkdir -p "$ROOT/data"
 echo "▶ files"
 install -m 0644 "$HERE/bramble_server.py" "$ROOT/bramble_server.py"
 install -m 0644 "$HERE/milk.py" "$ROOT/milk.py"
+# New entries from the phones, each saved once together with its milk (entries.py).
+install -m 0644 "$HERE/entries.py" "$ROOT/entries.py"
 install -m 0644 "$HERE/niimbot_proto.py" "$ROOT/niimbot_proto.py"
 # Hatch Grow scale import: hatch_api.py holds Hatch's routes and field names, hatch.py the sync.
 install -m 0644 "$HERE/hatch.py" "$ROOT/hatch.py"

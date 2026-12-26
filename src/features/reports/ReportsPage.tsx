@@ -86,7 +86,8 @@ function ReportsBody({ child }: { child: Child }) {
   const events = useChildEvents(child.id, range)
   const growth = useGrowth(child.id)
   // A wider range is fetched fresh: until it answers the day must not read "0 feeds · below typical".
-  const loading = events.isLoading
+  // Nothing of it on this phone and nobody to ask: said in words, never drawn as days without a feed.
+  const loading = events.isLoading || events.isError
   const filters = settings.reportFilters
   const timeline = useMemo(
     () => buildTimeline({ ...events, growth: growth.data }, prefs.units).filter((t) => filters[KIND_TO_FILTER[t.kind] ?? t.kind] !== false),
@@ -176,8 +177,13 @@ function ReportsBody({ child }: { child: Child }) {
         {view === 'day' && !loading ? <DayStrip events={events} day={day} dayStartHour={dayStartHour} filters={filters} now={now} /> : null}
         {view === 'day' && !loading ? <DayExtras rows={extras.filter((e) => ROW_EXTRAS.includes(e.key))} onOpen={openCategory} /> : null}
         {view === 'day' && !loading ? <DayLog groups={log} notes={extras} onEdit={onEdit} names={names} /> : null}
+        {events.isError ? (
+          <p className="muted" role="status" data-testid="range-unread">
+            These days have not been read on this phone yet, so they need a connection.
+          </p>
+        ) : null}
         {view === 'week' && !loading ? <CalendarView events={events} endDay={day} onDay={openDay} /> : null}
-        {view === 'trends' ? <SummaryView loading={loading} events={events} child={child} now={now} span={span} onSpan={setSpan} filters={filters} cat={cat} onCat={setCat} onLog={setRequest} /> : null}
+        {view === 'trends' && !events.isError ? <SummaryView loading={loading} events={events} child={child} now={now} span={span} onSpan={setSpan} filters={filters} cat={cat} onCat={setCat} onLog={setRequest} /> : null}
       </main>
       <LogSheet request={request} child={child} recentFeedings={events.feedings} recent={timeline} names={names} onClose={() => setRequest(null)} />
       <ReportSettingsSheet open={settingsOpen} child={child} onClose={() => setSettingsOpen(false)} />

@@ -95,7 +95,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
   changed `text` keeps the old one in `aliases`, or entries already logged stop counting). An unmarked item is "not marked", never "missed"
   or "delayed": the app says to tell the doctor and does not diagnose.
 - `npm run check` (typecheck, lint, unit tests, build) must pass before any push. Server tests:
-  `python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py` (needs a venv with `pywebpush py-vapid cryptography Pillow`).
+  `python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py` (needs a venv with `pywebpush py-vapid cryptography Pillow`).
 - The mock backend in `e2e/mock-babybuddy.mjs` is not Baby Buddy; when in doubt about an API rule
   (required fields, unique periods, tag permissions), check Baby Buddy's source, not the mock.
 - Baby Buddy stores bare numbers. Which units they are in is recorded once per child in the shared child
@@ -106,7 +106,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
 - Milk stash volumes are millilitres on the companion: `volume_ml` is the label volume and never changes with use,
   `remaining_ml` is what is still in the bag; convert with `bagVolume`/`bagLeft`/`bagAmountIn`/`toMl` in `src/lib/milk.ts`.
   A bottle takes from bags only through `PUT /milk/feeding/<id> {takes}` (the feeding's whole allocation, one use row per
-  bag, checked as a whole, adjusted on edit, `[]` on delete) or its one-bag case `POST /milk/<id>/use` (this bag and no
+  bag, checked as a whole, adjusted on edit, `[]` on delete; a new bottle sends its takes with itself, through the outbox) or its one-bag case `POST /milk/<id>/use` (this bag and no
   other); every change to a balance is a `milk_uses` row (bottle/elsewhere/adjust); the bag becomes `used` only under
   1 mL left; `PATCH remaining_ml` sets the balance by hand; Undo is `PATCH status:'stored'`, which reverses the last use; a
   bag the feeding no longer draws on gets its milk back (`_give_back`). The app plans the split with `planTakes` (oldest
@@ -132,7 +132,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
   offers what was good at that moment, and the server refuses only new milk whose time had run out before it; never compare a bag with "now" to
   decide whether a feed could have used it. Bags are created only through `companion.milk.create`, from four places: the label sheet from a pumping session
   (registers on the explicit Add to stash step once a volume is typed, or at once when the caller supplies it, idempotent
-  per `pumping_id`), saving a new pumping entry with a volume (`useAutoPrint.run`, the same call with `pumping_id`, so the label
+  per `pumping_id`), saving a new pumping entry with a volume (the `bag` sent with the entry, `useAutoPrint().bagFor`, filled by `server/entries.py` with `pumping_id`, so the label
   sheet later finds that bag: whenever the sticker prints on save **or the household keeps a stash**, `stashOnSaveWanted`; the milk
   going into the stash never depends on a sticker printing), the Stash tab's "Pumped, not in the stash" for sessions saved without
   one (`pumpsNotInStash`, the same call), and the Stash tab's "Add milk you already have" (`intake` mode:
@@ -155,6 +155,11 @@ installing and deploying; `README.md` is the public front page (screenshots from
   are read from the maker's own sheets, named in a comment beside them, with a test that reproduces a row of the maker's table. A maker's
   limit on strength is `maxKcalPerOz`: refused above it in Settings, and a spoon never rounds past it. Every recipe line writes the grams and the spoons as two measures ("⅜ teaspoon, or 0.9 g on a
   scale"), spoons to the nearest ⅛ teaspoon, never as if one were the other.
+- **A new entry goes out only through the outbox** (`submitEntry` in `src/lib/outbox.ts`, `PUT /entries/<key>` in `server/entries.py`; the `create`/`save` of
+  `endpoints.ts` already do): it is kept on the phone first, carries its milk (`takes`), its bag and its timer in the same step, and is sent under one key until the
+  server has it. Never post a new entry to Baby Buddy directly, never follow it with a second call it depends on (a stash step, a timer delete), and never
+  treat anything but a JSON object from the companion as an answer (a Wi-Fi sign-in page answers too). A waiting entry has a negative id and is laid over what was read
+  (`withWaiting`, `stashWithWaiting`); a screen that calls the server about an id below 0 is a bug. What needs a person is asked in `OutboxSheet`, never decided. A read that failed says so and never shows zeros.
 - A bottle's strength is a `kcal:<n>` tag (`src/lib/calories.ts`); a fortified bottle is tagged when it is saved and an edit sends
   the full tag list through `withKcalTag`, so a later recipe never rewrites the calories already logged. The household's
   fortification and calorie goal are `settings.fortify` / `settings.calorieGoal` (Settings › Calories & fortifying); recipes

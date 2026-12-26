@@ -21,6 +21,7 @@ describe('formatClock', () => {
 describe('formatAgo', () => {
   const now = new Date('2026-09-01T12:00:00')
   it('says just now under a minute', () => expect(formatAgo(new Date('2026-09-01T11:59:40'), now)).toBe('just now'))
+  it('counts from the minute shown', () => expect(formatAgo(new Date('2026-09-01T11:14:50'), now)).toBe('46m ago'))
   it('formats minutes', () => expect(formatAgo(new Date('2026-09-01T11:15:00'), now)).toBe('45m ago'))
   it('formats hours and minutes', () => expect(formatAgo(new Date('2026-09-01T09:50:00'), now)).toBe('2h 10m ago'))
   it('says yesterday', () => expect(formatAgo(new Date('2026-08-31T08:00:00'), now)).toBe('yesterday'))

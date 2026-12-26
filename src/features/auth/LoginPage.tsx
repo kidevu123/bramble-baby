@@ -7,6 +7,7 @@ import { TextField } from '../../components/ui/Field'
 import { login } from '../../lib/api/auth'
 import { tokenStore } from '../../lib/api/client'
 import { qk } from '../../lib/api/keys'
+import { forgetSavedData } from '../../lib/saved-data'
 import { AuthShell } from './AuthShell'
 
 export function LoginPage() {
@@ -22,7 +23,9 @@ export function LoginPage() {
   // (Sign out used a timer), Settings could still be on screen while the router's navigation finished, and its
   // queries refetched with no token: five refused requests per sign-out (e2e/full-sweep.sh).
   useEffect(() => {
-    if (!tokenStore.get()) qc.clear()
+    if (tokenStore.get()) return
+    qc.clear()
+    void forgetSavedData()
   }, [qc])
 
   // Not while a sign-in is in flight: the explicit navigate() back to where the user came from must win.

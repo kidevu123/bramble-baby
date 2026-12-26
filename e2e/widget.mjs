@@ -61,8 +61,8 @@ const Font = { boldRoundedSystemFont: (size) => ({ size, weight: 800 }), mediumR
 class Stack {
   constructor(type = 'stack') { Object.assign(this, { type, kids: [], dir: 'row', pad: [0, 0, 0, 0] }) }
   put(kid) { this.kids.push(kid); return kid }
-  addText(text) { return this.put({ type: 'text', text: String(text) }) }
-  addDate(date) { return this.put({ type: 'date', date, applyRelativeStyle() { this.style = 'relative' }, applyTimerStyle() { this.style = 'timer' } }) }
+  addText(text) { return this.put({ type: 'text', text: String(text), centerAlignText() {} }) }
+  addDate(date) { return this.put({ type: 'date', date, applyRelativeStyle() { this.style = 'relative' }, applyTimerStyle() { this.style = 'timer' }, centerAlignText() { this.middle = true } }) }
   addImage(image) { return this.put({ type: 'image', image }) }
   addSpacer(length) { return this.put({ type: 'spacer', length }) }
   addStack() { return this.put(new Stack()) }
@@ -139,6 +139,16 @@ const html = (n, parent = null) => {
 const SIZES = { 375: { small: [148, 148], medium: [321, 148] }, 390: { small: [158, 158], medium: [338, 158] }, 402: { small: [164, 164], medium: [349, 164] }, // 402: measured on a phone
   430: { small: [170, 170], medium: [364, 170] } }
 const board = await (await browser.newContext({ viewport: { width: 460, height: 260 }, deviceScaleFactor: 2 })).newPage()
+// The Lock Screen: one colour on the wallpaper, in the sizes iOS gives the rectangle and the circle on a small phone.
+const drawLock = async (name, widget, [w, h]) => {
+  await board.setContent(`<body style="margin:24px;background:#b39c86;font-family:Nunito,ui-rounded,system-ui"><div id="w" style="width:${w}px;height:${h}px;${w === h ? 'border-radius:50%;background:#0003;overflow:hidden' : ''}">${html(widget)}</div>`)
+  await board.screenshot({ path: `${OUT}/lock-${name}-${SCHEME}.png` })
+  return board.evaluate(([w, h]) => {
+    const r = document.querySelector('#w').getBoundingClientRect()
+    // iOS shrinks a line of text that is a little too wide; a picture it does not.
+    return [...document.querySelectorAll('#w span, #w svg')].map((e) => ({ b: e.getBoundingClientRect(), give: e.tagName === 'SPAN' ? 0.12 : 0 })).map(({ b, give }) => ({ right: b.right - b.width * give, bottom: b.bottom })).filter((b) => b.right > r.left + w + 0.5 || b.bottom > r.top + h + 0.5).map((b) => `${Math.round(b.right - r.left)}×${Math.round(b.bottom - r.top)} of ${w}×${h}`)
+  }, [w, h])
+}
 const draw = async (name, widget, family) => {
   const [w, h] = SIZES[phone.width][family]
   await board.setContent(`<body style="margin:24px;background:${SCHEME === 'dark' ? '#333' : '#b9c4cf'};font-family:Nunito,ui-rounded,system-ui"><div id="w" style="width:${w}px;height:${h}px">${html(widget)}</div>`)
@@ -256,8 +266,8 @@ phone.requests = []
 const medium = await run({ family: 'medium' })
 const said = words(medium)
 const pictures = (w) => all(w, (n) => n.type === 'image').map((n) => n.image.svg)
-check('the last bottle, ticking, not the solids after it', /Bottle 2:1[34]:\d\d 60 mL/.test(said), said)
-check('the last diaper, not the potty after it', / 50:\d\d /.test(said) && pictures(medium)[1].includes('#38b6e8') && pictures(medium)[1].includes('#9a6234'), said)
+check('the last bottle, ticking, not the solids after it', /Bottle 2:1[345]:\d\d 60 mL/.test(said), said)
+check('the last diaper, not the potty after it', / 5[01]:\d\d /.test(said) && pictures(medium)[1].includes('#38b6e8') && pictures(medium)[1].includes('#9a6234'), said)
 check('the last pumping with its amount', /3:2\d:\d\d 110 mL/.test(said), said)
 check('the fridge drawn: bottles 1 and 3 on the shelf, with the first deadline', JSON.stringify(pictures(medium)[3].match(/>\d</g)) === '[">1<",">3<"]' && /use [13] by (\w{3} )?\d+:\d\d [AP]M/.test(said), said)
 check('few words: nothing said twice, no sentences', said.split(' ').length <= 26, `${said.split(' ').length}: ${said}`)
@@ -279,7 +289,16 @@ for (const width of [375, 390, 402, 430]) {
 phone.width = 390
 const small = await run({ family: 'small' })
 check('small: bottle and diaper, one tap to Bramble', /Bottle 2:1[34]:\d\d 60 mL 5\d:\d\d/.test(words(small)) && small.url === HOST && all(small, (n) => n !== small && n.url).length === 0, words(small))
-check('Lock Screen: the two times', /^Bottle 2:1[3-5]:\d\d Diaper 5\d:\d\d As of/.test(words(await run({ family: 'accessoryRectangular' }))))
+const lock = await run({ family: 'accessoryRectangular' })
+check('Lock Screen: her face, the two times with a drawing each, and when it was read', /^2:1[3-5]:\d\d 5\d:\d\d As of \d+:\d\d [AP]M$/.test(words(lock)) && pictures(lock).length === 3, words(lock))
+check('it is drawn in one colour, as iOS shows it', pictures(lock).join('').match(/#[0-9a-f]{6}/g).every((c) => c === '#ffffff'))
+const lockFaults = await drawLock('rectangle', lock, [157, 70])
+check('the rectangle fits', lockFaults.length === 0, lockFaults.join(' | '))
+const round = await run({ family: 'accessoryCircular' })
+const roundFaults = await drawLock('circle', round, [70, 70])
+check('the circle: her face and the feed', /^2:1[3-5]:\d\d$/.test(words(round)) && pictures(round).length === 1 && roundFaults.length === 0, words(round) + roundFaults.join(' | '))
+check('the line above the clock: the feed at its time', /^Bottle \d+:\d\d [AP]M$/.test(words(await run({ family: 'accessoryInline' }))), words(phone.widget))
+check('every clock turns over with the phone’s', [medium, small, lock, round].flatMap((w) => all(w, (n) => n.type === 'date')).every((n) => n.date.getTime() % MIN === 0))
 
 
 // ---- the picture follows the time since the last feed: asleep and content, awake, mouth open
@@ -290,6 +309,10 @@ const moodAt = async (min) => {
   const w = await run({ family: 'medium' })
   phone.offline = false
   await draw(`mood-${min}`, w, 'medium')
+  phone.offline = true
+  const faults = await drawLock(`mood-${min}`, await run({ family: 'accessoryRectangular' }), [157, 70])
+  check(`the Lock Screen fits with no connection, ${min} min after a feed`, faults.length === 0 && /Not reached, \d/.test(words(phone.widget)), faults.join(' | ') + words(phone.widget))
+  phone.offline = false
   return { svg: pictures(w)[0], next: (w.refreshAfterDate - Date.now()) / MIN }
 }
 const moods = [await moodAt(20), await moodAt(104), await moodAt(200)]
@@ -319,7 +342,7 @@ check('the jug is drawn at what is left', plenty.milk < 8 && little.milk > 17, `
 
 await feed(3, { method: 'left breast', amount: null })
 const nursed = words(await run({ family: 'medium' }))
-check('a nursing feed is named as one, with its side', /Nursing 3:\d\d left/.test(nursed), nursed)
+check('a nursing feed is named as one, with its side', /Nursing [34]:\d\d left/.test(nursed), nursed)
 
 // ---- in ounces
 phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, unit: 'oz' }))

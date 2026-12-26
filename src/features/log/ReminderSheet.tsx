@@ -27,7 +27,7 @@ export function ReminderSheet({ child, kind }: { child: Child; kind: EventKind |
   const { run, busy, error } = useSaver(child.id, () => invalidate(child.id))
   const sameAsSet = justSet !== null && justSet.at === at.getTime() && justSet.title === title.trim()
   const [preset, setPreset] = useState<number | null>(3)
-  const reminders = useQuery({ queryKey: ck.reminders(child.id), queryFn: () => companion.reminders.list(child.id).catch(() => []) })
+  const reminders = useQuery({ queryKey: ck.reminders(child.id), queryFn: () => companion.reminders.list(child.id) })
   const mine = (reminders.data ?? []).filter((r) => !r.sent && (!kind || r.tag === `reminder:${kind}`))
 
   return (

@@ -844,6 +844,15 @@ class MilkStore:
                 self.sync_reminders(self.get(bag["id"]))  # type: ignore[arg-type]
             return self.for_feeding(feeding_id)
 
+    def check_takes(self, takes: list[dict], at=None) -> None:
+        """What `set_takes` would refuse for a feeding that does not exist yet, before that feeding is written."""
+        fed_at = self._fed_at(at)
+        for t in takes:
+            bag = self.get(int(t["bag"])) if isinstance(t, dict) and t.get("bag") is not None else None
+            if not bag:
+                raise MilkError("That milk is not in the stash any more.")
+            self._check_take(bag, _clean_take(t.get("amount_ml", 0)), None, fed_at)
+
     def _existing_use(self, bag_id: int, feeding_id: int | None) -> dict | None:
         if feeding_id is None:
             return None

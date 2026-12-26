@@ -1,0 +1,35 @@
+.outbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-3);
+}
+.outbox-list > li + li {
+  border-top: 1px solid var(--border);
+}
+.outbox-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  text-align: left;
+}
+.outbox-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.outbox-when {
+  margin-left: 6px;
+  font-weight: var(--w-body, 500);
+  color: var(--text-muted);
+}
+.outbox-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.outbox-ask h3 {
+  color: var(--orange-text);
+}

@@ -32,6 +32,15 @@ const DAY = 24 * 3_600_000
 
 const checks = []
 const problems = []
+const refused = []
+/**
+ * A phone whose password was just changed elsewhere, or whose person was removed, opens on what it last read, asks with
+ * its old sign-in and is signed out: those refusals are right. Asked at once, since a person can be brought back.
+ */
+const judge = async (text, status, token) => {
+  const dead = (status === 401 || status === 403) && !(await fetch(`${BASE}/api/profile`, { headers: { Authorization: token } })).ok
+  if (!dead) problems.push(text)
+}
 const check = (name, ok, detail = '') => {
   checks.push({ name, ok })
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`)
@@ -57,7 +66,7 @@ async function phone(label) {
   page.on('response', (r) => {
     const url = r.url()
     // Expected refusals: the probe deliberately sends bad input and uses a removed login.
-    if (r.status() >= 400 && !/\/api\/profile|\/login\/|\/bramble\/people/.test(url)) problems.push(`[${label}] http ${r.status()} ${r.request().method()} ${url}`)
+    if (r.status() >= 400 && !/\/api\/profile|\/login\/|\/bramble\/people/.test(url)) refused.push(judge(`[${label}] http ${r.status()} ${r.request().method()} ${url}`, r.status(), r.request().headers().authorization ?? ''))
   })
   const settle = (ms = 600) => page.waitForTimeout(ms)
   const shot = async (name) => { shotN += 1; await page.screenshot({ path: `${dir}/${pad(shotN)}-${label}-${name}.png` }) }
@@ -348,5 +357,6 @@ const unavailable = await phone('unavailable')
 await browser.close()
 const failed = checks.filter((c) => !c.ok)
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed (${SCHEME}); screenshots in ${dir}`)
+await Promise.all(refused)
 if (problems.length) console.log('PROBLEMS:\n' + [...new Set(problems)].join('\n'))
 process.exit(failed.length || problems.length ? 1 : 0)

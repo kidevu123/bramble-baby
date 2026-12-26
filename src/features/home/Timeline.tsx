@@ -1,5 +1,5 @@
 import { format } from 'date-fns'
-import { BathIcon, BottleIcon, DropIcon, MilestoneIcon, MoonIcon, NoteIcon, NursingIcon, PillIcon, PottyIcon, PumpIcon, RulerIcon, SpoonIcon, StopwatchIcon, ThermoIcon, TummyIcon } from '../../components/icons'
+import { BathIcon, BottleIcon, ClockIcon, DropIcon, MilestoneIcon, MoonIcon, NoteIcon, NursingIcon, PillIcon, PottyIcon, PumpIcon, RulerIcon, SpoonIcon, StopwatchIcon, ThermoIcon, TummyIcon } from '../../components/icons'
 import type { EventKind } from '../../lib/api/types'
 import { caregiverName } from '../../lib/caregiver'
 import type { TimelineItem } from '../../lib/events'
@@ -37,6 +37,7 @@ export function TimelineRow({ item, onEdit, names }: { item: TimelineItem; onEdi
           <span className="tl-title">
             {item.title}
             <span className="tl-time">{format(item.at, 'h:mm a')}</span>
+            {item.raw.id < 0 ? <ClockIcon className="tl-waiting" role="img" aria-label="Not sent yet, still on this phone" /> : null}
           </span>
           <span className="tl-detail">
             <span className="tl-detail-text">{item.detail}</span>

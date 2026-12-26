@@ -6,7 +6,8 @@ shows a small script as a widget. It reads Bramble and shows:
 - **Medium**: how long since the last feed, diaper and pumping, as ticking clocks, with a face that follows the feed;
   and the fridge's premade bottles and batch, filled to what they hold, with the first deadline. Each colour opens its log sheet.
 - **Small**: the feed and the diaper.
-- **Lock Screen** (the rectangle): the two times.
+- **Lock Screen**: the rectangle has the face with its ring and the two times, the circle the face and the feed, and the line
+  above the clock says when the last feed was. iOS shows them in one colour.
 
 **The face** is content after a feed, awake later, and has its mouth open past the usual gap; the ring round it fills up
 over that gap. The usual gap is the middle one of the last three days' own feeds, so it needs six feeds, and there is none
@@ -27,12 +28,14 @@ Run the script again to preview it, change the child or units, or remove the sig
 
 ## Good to know
 
-- **The clocks are what moves.** iOS plays no animations in a widget like this; the pictures change when it refreshes.
+- **The clocks are what moves**, counted from the entry's minute, so they turn over with the phone's own. iOS plays no animations in a widget like this; the pictures change when it refreshes.
 - **A new version** of the script, or **Sign in again** on the widget: copy it again in Bramble, paste it over the old one and
   run it once. Bramble's update notification says when the script changed.
-- **It can be behind.** iOS decides when a widget refreshes. The script asks for every ten minutes; it can take longer.
+- **It can be behind.** iOS decides when a widget refreshes. The script asks for every ten minutes; Apple allows a widget 40 to 70
+  refreshes a day, so expect 15 to 60 minutes between them, and no script can change that.
   The clocks count by themselves, but a feed the other parent just logged shows only after the next refresh, so the widget
-  always says "As of 2:14 PM". Look in Bramble before feeding on the strength of it.
+  always says "As of 2:14 PM". Look in Bramble before feeding on the strength of it. To hear about it
+  at once, turn on Settings › Notifications › When the other person logs.
 - **It needs the same connection as Bramble.** Where Bramble does not open, it shows the last answers and "Not reached".
 - **A tap opens Safari**, not the Home Screen app: iOS gives a widget no way to open that one. Sign in there once.
 - **It only reads**, and never asks for a password: the copied code is traded once for your sign-in, which is kept in the iPhone's Keychain, where every script in

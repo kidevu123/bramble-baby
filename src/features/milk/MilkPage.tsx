@@ -18,6 +18,7 @@ import { MissingPumpsSheet } from './MissingPumpsSheet'
 import { NightBottlesSheet } from './NightBottlesSheet'
 import { calorieTracking } from '../../lib/calories'
 import { stashCounts } from './stash-counts'
+import { findBag } from './find-bag'
 import { useAutoPrint } from '../../hooks/useAutoPrint'
 import { useChildren } from '../../hooks/useChildren'
 import { useChildSettings } from '../../hooks/useChildSettings'
@@ -119,7 +120,7 @@ export function MilkPage() {
   // Pumping sessions whose milk never went into the stash (saved away from the printer, backfilled, an older phone):
   // offered to a household that keeps a stash, so the milk can be brought in without retyping it.
   const keepsStash = settings.stashOnSave ?? bags.length > 0
-  const missing = useMemo(() => (stash.isSuccess && keepsStash ? pumpsNotInStash(events.pumping, bags, now, windows) : []), [stash.isSuccess, keepsStash, events.pumping, bags, now, windows])
+  const missing = useMemo(() => (stash.data && keepsStash ? pumpsNotInStash(events.pumping, bags, now, windows) : []), [stash.data, keepsStash, events.pumping, bags, now, windows])
   const [backfilling, setBackfilling] = useState(false)
   const canMake = canPour && freeSpots(bags).length > 0
   // A usual bottle for the size field: the middle of the last ten breast-milk bottles (phone unit).
@@ -178,7 +179,7 @@ export function MilkPage() {
   }, [selected?.id, resetPatch, resetUnmake])
 
   const lookup = useMutation({
-    mutationFn: (code: string) => companion.milk.byCode(code),
+    mutationFn: (code: string) => findBag(code, bags),
     onSuccess: (bag) => {
       setScanning(false)
       setScanError(null)
@@ -359,7 +360,7 @@ export function MilkPage() {
     <>
       <TopBar title="Stash" />
       <main className="page stack milk-page">
-        {stash.isError ? (
+        {stash.isError && !stash.data ? (
           <p className="log-error" role="alert">
             {describeApiError(stash.error)}
           </p>
@@ -645,6 +646,7 @@ function BagActions({ bag, all, unit, now, busy, error, onSpot, onBottles, onUnd
   useEffect(() => {
     if (adjusting) leftRef.current?.querySelector('input')?.focus({ preventScroll: true })
   }, [adjusting])
+  if (bag.id < 0) return <WaitingBag bag={bag} unit={unit} now={now} onBottle={onBottle} />
   if (bag.status !== 'stored') return <GoneBag bag={bag} unit={unit} now={now} busy={busy} error={error} onUndo={onUndo} onReprint={onReprint} />
   if (isNightBottle(bag)) return <BottleActions bag={bag} unit={unit} now={now} busy={busy} error={error} free={free} shares={all.some((o) => o.id !== bag.id && isNightBottle(o) && o.status === 'stored' && Boolean(o.spot) && o.spot === bag.spot)} onSpot={onSpot} onBottle={onBottle} onDiscard={onDiscard} onUnmake={onUnmake} onMixed={onMixed} />
   const batch = isBatch(bag)
@@ -765,6 +767,21 @@ function BagActions({ bag, all, unit, now, busy, error, onSpot, onBottles, onUnd
       </div>
       {bag.location === 'freezer' && state !== 'expired' ? <p className="xs muted">Thawed milk keeps 24 hours in the fridge and is never refrozen; the clock restarts when you thaw it.</p> : null}
       {state !== 'expired' && !adjusting ? <SheetFooter label="Make a bottle with this bag" onSave={onBottle} busy={false} disabled={busy} error={error} /> : null}
+    </div>
+  )
+}
+
+/** Milk pumped without a connection: it can be fed from; its label, its place and the rest wait for the server. */
+function WaitingBag({ bag, unit, now, onBottle }: { bag: MilkBag; unit: 'oz' | 'ml'; now: Date; onBottle: () => void }) {
+  const gone = bag.status !== 'stored'
+  return (
+    <div className="stack bag-sheet">
+      <ItemHead pic={<BagPic ml={bag.remaining_ml} fullMl={bag.volume_ml} />} amount={formatMl(bag.remaining_ml, unit)} sub={LOCATION_LABEL[bag.location]} bag={bag} now={now} gone={gone} />
+      <section className="facts">
+        <Fact label="Pumped">{format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}</Fact>
+      </section>
+      <p className="small muted">Still on this phone. It gets its code, and can be moved or labelled, once it has been sent. To correct it, open the pumping session.</p>
+      {gone || bagState(bag, now) === 'expired' ? null : <SheetFooter label="Make a bottle with this bag" onSave={onBottle} busy={false} error={null} />}
     </div>
   )
 }

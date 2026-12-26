@@ -24,7 +24,16 @@ vi.mock('../../lib/api/endpoints', async (orig) => {
   const mod = await orig<typeof import('../../lib/api/endpoints')>()
   return {
     ...mod,
-    feedings: { ...mod.feedings, create: (b: Record<string, unknown>) => create(b), update: (id: number, b: Record<string, unknown>) => update(id, b), remove: (id: number) => remove(id) },
+    feedings: {
+      ...mod.feedings,
+      // A new bottle and its milk are one call: recorded as the feeding made and the takes sent with it.
+      save: async (b: Record<string, unknown>, extra?: { takes?: unknown[]; at?: string }) => {
+        const entry = await create(b)
+        if (extra?.takes) await setTakes(entry.id, extra.takes, extra.at)
+        return { entry, bag: null, waiting: false }
+      },
+      update: (id: number, b: Record<string, unknown>) => update(id, b), remove: (id: number) => remove(id),
+    },
   }
 })
 vi.mock('../../lib/api/companion', async (orig) => {

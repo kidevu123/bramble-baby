@@ -7,7 +7,8 @@ import { QrIcon } from '../../components/icons'
 import { useMilkStash } from '../../hooks/useMilk'
 import { useNow } from '../../hooks/useNow'
 import { describeApiError } from '../../lib/api/client'
-import { companion, type MilkBag } from '../../lib/api/companion'
+import type { MilkBag } from '../../lib/api/companion'
+import { findBag } from './find-bag'
 import type { Id } from '../../lib/api/types'
 import { bagState, parseQrPayload, stashOrder } from '../../lib/milk'
 import type { VolumeUnit } from '../../lib/units'
@@ -38,7 +39,7 @@ export function StashPicker({ open, child, unit, onPick, onClose, selected, at }
   }, [open])
   const stored = useMemo(() => stashOrder(stash.data ?? [], fedAt ?? now), [stash.data, now, fedAt])
   const lookup = useMutation({
-    mutationFn: (code: string) => companion.milk.byCode(code),
+    mutationFn: (code: string) => findBag(code, stash.data ?? []),
     onSuccess: (bag) => {
       if (bag.status !== 'stored') {
         setError(`Bag ${bag.code} was already ${bag.status}.`)

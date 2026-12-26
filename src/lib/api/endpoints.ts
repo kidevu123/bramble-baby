@@ -1,5 +1,6 @@
-import { disableCaregiverTags, withCaregiverTag } from '../caregiver'
-import { api, ApiError } from './client'
+import { withCaregiverTag } from '../caregiver'
+import { amendEntry, submitEntry, withdrawEntry, type EntryExtra, type EntryKind } from '../outbox'
+import { api } from './client'
 import type {
   Child,
   DiaperChange,
@@ -59,65 +60,70 @@ export const children = {
   remove: (slug: string) => api<void>(`/api/children/${slug}/`, { method: 'DELETE' }),
 }
 
-function crud<T extends { id: Id }>(path: string) {
+/**
+ * One kind of entry. New ones go through the outbox (src/lib/outbox.ts), which is the only way an entry is made: with
+ * a connection it is saved at once, without one it waits on this phone under an id below zero. Correcting or deleting
+ * by such an id changes what waits here; by a real id it goes to the server as always.
+ */
+export function entryApi<T extends { id: Id }>(kind: EntryKind, path: (id: Id) => string, tagged = (body: Record<string, unknown>) => body) {
   return {
-    create: async (body: Record<string, unknown>) => {
-      const tagged = withCaregiverTag(body)
-      try {
-        return await api<T>(path, { method: 'POST', body: JSON.stringify(tagged) })
-      } catch (err) {
-        // Baby Buddy can refuse tag creation for accounts without the tag permission. Attribution is
-        // nice-to-have; the entry itself is not. Retry untagged and stop tagging for this session.
-        if (tagged !== body && err instanceof ApiError && (err.status === 403 || (err.status === 400 && err.body && typeof err.body === 'object' && 'tags' in err.body))) {
-          disableCaregiverTags()
-          return api<T>(path, { method: 'POST', body: JSON.stringify(body) })
-        }
-        throw err
+    /** Save a new entry with what belongs to it (its milk, its bag, the timer it ends) as one step. */
+    save: (body: Record<string, unknown>, extra?: EntryExtra) => submitEntry<T>(kind, tagged(body), extra),
+    create: async (body: Record<string, unknown>) => (await submitEntry<T>(kind, tagged(body))).entry,
+    update: async (id: Id, body: Record<string, unknown>): Promise<T> => {
+      if (id < 0) {
+        const kept = amendEntry(id, body)
+        if ('row' in kept) return kept.row as unknown as T
+        id = kept.id
       }
+      return api<T>(path(id), { method: 'PATCH', body: JSON.stringify(body) })
     },
-    update: (id: Id, body: Record<string, unknown>) =>
-      api<T>(`${path}${id}/`, { method: 'PATCH', body: JSON.stringify(body) }),
-    remove: (id: Id) => api<void>(`${path}${id}/`, { method: 'DELETE' }),
+    remove: async (id: Id): Promise<void> => {
+      const real = id < 0 ? withdrawEntry(id) : id
+      if (real !== null) await api<void>(path(real), { method: 'DELETE' })
+    },
   }
 }
 
+const crud = <T extends { id: Id }>(kind: EntryKind) => entryApi<T>(kind, (id) => `/api/${kind}/${id}/`, withCaregiverTag)
+
 export const sleep = {
   list: (child: Id, range?: Range) => listAll<Sleep>('/api/sleep/', startEndQuery(child, range)),
-  ...crud<Sleep>('/api/sleep/'),
+  ...crud<Sleep>('sleep'),
 }
 export const feedings = {
   list: (child: Id, range?: Range) => listAll<Feeding>('/api/feedings/', startEndQuery(child, range)),
-  ...crud<Feeding>('/api/feedings/'),
+  ...crud<Feeding>('feedings'),
 }
 export const changes = {
   list: (child: Id, range?: Range) => listAll<DiaperChange>('/api/changes/', timeQuery(child, range)),
-  ...crud<DiaperChange>('/api/changes/'),
+  ...crud<DiaperChange>('changes'),
 }
 export const pumping = {
   list: (child: Id, range?: Range) => listAll<Pumping>('/api/pumping/', startEndQuery(child, range)),
-  ...crud<Pumping>('/api/pumping/'),
+  ...crud<Pumping>('pumping'),
 }
 export const tummyTimes = {
   list: (child: Id, range?: Range) => listAll<TummyTime>('/api/tummy-times/', startEndQuery(child, range)),
-  ...crud<TummyTime>('/api/tummy-times/'),
+  ...crud<TummyTime>('tummy-times'),
 }
 export const temperature = {
   list: (child: Id, range?: Range) => listAll<Temperature>('/api/temperature/', timeQuery(child, range)),
-  ...crud<Temperature>('/api/temperature/'),
+  ...crud<Temperature>('temperature'),
 }
 export const medication = {
   list: (child: Id, range?: Range) => listAll<Medication>('/api/medication/', timeQuery(child, range)),
-  ...crud<Medication>('/api/medication/'),
+  ...crud<Medication>('medication'),
 }
 export const notes = {
   list: (child: Id, range?: Range) => listAll<Note>('/api/notes/', timeQuery(child, range)),
-  ...crud<Note>('/api/notes/'),
+  ...crud<Note>('notes'),
 }
-export const weight = { list: (child: Id) => listAll<Weight>('/api/weight/', { child }), ...crud<Weight>('/api/weight/') }
-export const height = { list: (child: Id) => listAll<Height>('/api/height/', { child }), ...crud<Height>('/api/height/') }
+export const weight = { list: (child: Id) => listAll<Weight>('/api/weight/', { child }), ...crud<Weight>('weight') }
+export const height = { list: (child: Id) => listAll<Height>('/api/height/', { child }), ...crud<Height>('height') }
 export const headCircumference = {
   list: (child: Id) => listAll<HeadCircumference>('/api/head-circumference/', { child }),
-  ...crud<HeadCircumference>('/api/head-circumference/'),
+  ...crud<HeadCircumference>('head-circumference'),
 }
 
 export const timers = {

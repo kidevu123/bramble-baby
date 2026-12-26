@@ -19,7 +19,8 @@ import { useSaver } from './useSaver'
 import { useUnitBoundary } from '../../hooks/useStorageUnits'
 import { useInvalidateMilk, useMilkStash, useMilkWindows } from '../../hooks/useMilk'
 import { formatMl, parseQrPayload, PLACE_OPTIONS, placeNote, toMl } from '../../lib/milk'
-import { describeApiError } from '../../lib/api/client'
+import { ApiError, describeApiError } from '../../lib/api/client'
+import type { BagDraft } from '../../lib/outbox'
 import { useLastPumping } from '../../hooks/useEvents'
 import type { QuickPrefill } from '../../lib/quick-text'
 import { useChildSettings } from '../../hooks/useChildSettings'
@@ -27,6 +28,9 @@ import { DEFAULT_PUMPS, pumpOf, withPumpTag } from '../../lib/pumps'
 import { useAutoPrint } from '../../hooks/useAutoPrint'
 import { pumpingCheck } from './plausible'
 import './milk-label.css'
+
+/** What this sheet itself says about a sticker, as opposed to a call nobody answered. */
+class OwnError extends Error {}
 
 export function PumpingSheet({ child, editing, prefill, onClose }: { child: Child; editing: Pumping | null; prefill?: Extract<QuickPrefill, { kind: 'pumping' }>; onClose: () => void }) {
   const { prefs } = usePrefs()
@@ -118,22 +122,28 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
       companion.milk
         .travelByCode(code)
         .then((sticker) => {
-          if (sticker.child !== child.id) throw new Error(`Travel sticker ${sticker.code} belongs to another child.`)
-          if (sticker.bag_id && sticker.bag_id !== entryBag?.id) throw new Error(`Travel sticker ${sticker.code} is already on other milk. Use a fresh one.`)
+          if (sticker.child !== child.id) throw new OwnError(`Travel sticker ${sticker.code} belongs to another child.`)
+          if (sticker.bag_id && sticker.bag_id !== entryBag?.id) throw new OwnError(`Travel sticker ${sticker.code} is already on other milk. Use a fresh one.`)
           setTravel(sticker.code)
           setTravelError(null)
           setScanningTravel(false)
         })
         .catch((err) => {
+          // Away from home there may be no connection either: the sticker is taken as scanned and checked when the
+          // session goes out (its milk goes into the stash either way).
+          if (!editing && !(err instanceof ApiError) && !(err instanceof OwnError)) {
+            setTravel(code)
+            setTravelError(null)
+            setScanningTravel(false)
+            return
+          }
           const msg = describeApiError(err)
           setTravelError(/not a travel sticker/i.test(msg) || /404/.test(msg) ? `${code} is not a travel sticker. A bag's own label is reprinted from the Stash.` : msg)
           setTravelAttempt((n) => n + 1)
         })
     },
-    [child.id, entryBag?.id],
+    [child.id, entryBag?.id, editing],
   )
-  // The entry is saved once: a retry after the sticker step failed only repeats that step.
-  const savedEntry = useRef<Pumping | null>(null)
   const { run, busy, error } = useSaver(child.id, onClose)
   const units = useUnitBoundary(child.id)
   const invalid = end.getTime() <= start.getTime()
@@ -160,11 +170,13 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
     if (Math.abs(parseDate(bag.pumped_at).getTime() - start.getTime()) >= 60_000) out.pumped_at = toIso(start)
     return out.volume_ml !== undefined || out.pumped_at !== undefined ? out : null
   }
-  const shownBag = bagFromLabel ?? entryBag
+  /** Still on this phone: its bag is too, and has no code of its own to name yet. */
+  const waiting = Boolean(editing && editing.id < 0)
+  const shownBag = waiting ? null : bagFromLabel ?? entryBag
   const pendingBag = bagChanges(shownBag)
   // Deleting: an untouched bag leaves the stash with the entry; one a bottle already drew on stays (the milk is real).
   const deleteNote =
-    editing && entryBag && entryBag.status === 'stored' ? (
+    !waiting && editing && entryBag && entryBag.status === 'stored' ? (
       <p className="xs muted" style={{ margin: 0 }}>
         {entryBag.uses.length
           ? `Bag ${entryBag.code} already went into a bottle, so it stays in the stash if you delete this entry.`
@@ -198,6 +210,7 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
       await pumpingApi.remove(id)
       deleted.current = true
     }
+    if (id < 0) return // its bag was still on this phone, and went with it
     const bags = stash.data ?? (await companion.milk.list(child.id))
     const bag = bags.find((b) => b.pumping_id === id && b.status === 'stored')
     if (bag && !bag.uses.length) {
@@ -209,9 +222,30 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
       invalidateMilk(child.id)
     }
   }
-  async function save() {
+  /** A new session, its milk and the timer or sticker that belongs to it are saved as one step, or wait here together. */
+  async function saveNew() {
+    const onSticker: BagDraft = { pumped_at: toIso(start), volume_ml: toMl(volume ?? 0, prefs.units.volume), location: place, notes, windows }
+    const draft = bagFromLabel
+      ? // Made by the label sheet before Save: linked, and corrected to what the sheet says now.
+        { ...onSticker, id: bagFromLabel.id, location: bagFromLabel.location, volume_ml: volume === null ? bagFromLabel.volume_ml : onSticker.volume_ml, ...(travel ? { travel_code: travel } : {}) }
+      : travel
+        ? { ...onSticker, travel_code: travel }
+        : await autoPrint.bagFor(child, { start, notes }, volume, place)
+    const { entry, bag, waiting } = await pumpingApi.save(body(), { bag: draft })
+    if (draft) invalidateMilk(child.id)
+    // Not awaited: the sheet closes now and the PrintNotice bar follows the print.
+    if (!waiting && !bagFromLabel && !travel) void autoPrint.print(child, entry, volume, bag)
+    return entry
+  }
+  async function saveEdit(entry: Pumping) {
+    if (entry.id < 0) {
+      // Entry and bag are both still on this phone.
+      const changes = { ...bagChanges(entryBag), ...(travel ? { travel_code: travel } : {}) }
+      if (Object.keys(changes).length && companion.milk.amendWaitingBag(entry.id, changes) !== null) throw new Error('This entry has just been sent. Close this and open it again.')
+      return pumpingApi.update(entry.id, body())
+    }
     // The bag first: if it cannot follow the entry, nothing is saved and Save can simply be tapped again.
-    const bag = bagFromLabel ?? (editing ? ((stash.data ?? (await companion.milk.list(child.id).catch(() => []))).find((b) => b.pumping_id === editing.id) ?? null) : null)
+    const bag = (stash.data ?? (await companion.milk.list(child.id).catch(() => []))).find((b) => b.pumping_id === entry.id) ?? null
     const changes = bagChanges(bag)
     if (bag && changes) {
       try {
@@ -221,30 +255,18 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
       }
       invalidateMilk(child.id)
     }
-    // A second Save (the travel-sticker step failed the first time) writes what the sheet says now onto the entry
-    // already made, rather than making a second one or keeping what was typed before.
-    const saved = savedEntry.current ? await pumpingApi.update(savedEntry.current.id, body()) : editing ? await pumpingApi.update(editing.id, body()) : await pumpingApi.create(body())
-    savedEntry.current = saved
+    const saved = await pumpingApi.update(entry.id, body())
     if (travel) {
       // The milk is on a travel sticker: its bag takes the sticker's code (a bag this session already has is
       // re-coded, else one is made), and nothing prints.
       try {
-        const existing = bagFromLabel ?? bag
-        if (existing) await companion.milk.update(existing.id, { travel_code: travel, ...(bagFromLabel && !bagFromLabel.pumping_id ? { pumping_id: saved.id } : {}) })
-        else
-          await companion.milk.create({ child: child.id, pumped_at: toIso(start), volume_ml: toMl(volume ?? 0, prefs.units.volume), location: place, pumping_id: saved.id, notes, windows, travel_code: travel })
+        if (bag) await companion.milk.update(bag.id, { travel_code: travel })
+        else await companion.milk.create({ child: child.id, pumped_at: toIso(start), volume_ml: toMl(volume ?? 0, prefs.units.volume), location: place, pumping_id: entry.id, notes, windows, travel_code: travel })
       } catch (err) {
         throw new Error(`The session is saved, but travel sticker ${travel} is not on it yet: ${describeApiError(err)}. Tap Save to try again.`)
       }
       invalidateMilk(child.id)
-      return saved
     }
-    if (bagFromLabel && !bagFromLabel.pumping_id) {
-      await companion.milk.update(bagFromLabel.id, { pumping_id: saved.id }).catch(() => undefined)
-      invalidateMilk(child.id)
-    }
-    // Not awaited: the sheet closes now and the PrintNotice bar follows the print.
-    void autoPrint.run(child, saved, volume, { editing: Boolean(editing), bag: bagFromLabel, location: place })
     return saved
   }
   // Baby Buddy requires a pumping amount (the field is not nullable); saving without one is a 400.
@@ -315,12 +337,12 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
             ) : null}
           </>
         }
-        extra={
+        extra={waiting ? undefined : (
           <Button variant="secondary" size="lg" className="label-btn soft-pumping text-pumping" onClick={() => setLabel(true)} disabled={invalid} aria-label="Print milk label">
             <TagIcon className="btn-icon" aria-hidden /> Label
           </Button>
-        }
-        onSave={() => run(save)}
+        )}
+        onSave={() => run(() => (editing ? saveEdit(editing) : saveNew()))}
         onDelete={editing ? () => run(() => remove(editing.id)) : undefined}
       />
       <Sheet open={scanningTravel} title="Scan the travel sticker" kind="pumping" onClose={() => setScanningTravel(false)}>

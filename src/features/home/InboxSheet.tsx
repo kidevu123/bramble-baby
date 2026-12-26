@@ -39,7 +39,7 @@ export function InboxSheet({ open, child, onClose }: { open: boolean; child: Chi
   const { run, busy, error } = useSaver(child.id, () => invalidate(child.id))
   // Always read afresh, and again while the sheet is open: the planners rewrite their rows (new ids, new moments),
   // and a list a quarter of a minute old had a trash that pointed at rows no longer there.
-  const reminders = useQuery({ queryKey: ck.reminders(child.id), queryFn: () => companion.reminders.list(child.id).catch(() => []), enabled: open, staleTime: 0, refetchInterval: open ? 30_000 : false })
+  const reminders = useQuery({ queryKey: ck.reminders(child.id), queryFn: () => companion.reminders.list(child.id), enabled: open, staleTime: 0, refetchInterval: open ? 30_000 : false })
   const [clearedAt, setClearedAt] = useState(inboxClearedAt)
   const [showLater, setShowLater] = useState(false)
   const [confirming, setConfirming] = useState(false)

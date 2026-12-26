@@ -17,15 +17,15 @@ import { volumeLabel } from '../../lib/units'
 import { useUnitBoundary } from '../../hooks/useStorageUnits'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import * as ep from '../../lib/api/endpoints'
-import { describeApiError } from '../../lib/api/client'
+import { ApiError, describeApiError } from '../../lib/api/client'
 import { qk } from '../../lib/api/keys'
-import type { Timer } from '../../lib/api/types'
+import type { Child, Timer } from '../../lib/api/types'
 import { decodeNursing, encodeNursing, nursingMethod, nursingTotals, pauseNursing, toggleSide, type NursingState, type Side } from '../../lib/nursing'
 import { formatClock, formatDurationShort, formatTime, formatWhen, fromLocalInput, isDaytime, parseDate, toIso, toLocalInput } from '../../lib/time'
 import { stashLabelHandoff } from '../../lib/labels'
 import type { MilkLocation } from '../../lib/api/companion'
 import { PLACE_OPTIONS, placeNote } from '../../lib/milk'
-import { useMilkWindows } from '../../hooks/useMilk'
+import { useInvalidateMilk, useMilkWindows } from '../../hooks/useMilk'
 import { useAutoPrint } from '../../hooks/useAutoPrint'
 import { timerKind } from './useTimerActions'
 import { shiftNursingStart } from './nursing-start'
@@ -67,19 +67,20 @@ export function TimerPage() {
     <TimerView
       timer={timer}
       leave={leave}
-      hold={() => {
-        leaving.current = true
+      hold={(on) => {
+        leaving.current = on
       }}
     />
   )
 }
 
-function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 'home') => void; /** Leaving is under way: the page must not go Back by itself when the timer is gone. */ hold: () => void }) {
+function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 'home') => void; /** Stopping is under way: the page must not go Back by itself when the timer is gone. */ hold: (on: boolean) => void }) {
   const kind = timerKind(timer.name)
   const tone = TONE[kind]
   const now = useNow()
   const qc = useQueryClient()
   const invalidate = useInvalidateChild()
+  const invalidateMilk = useInvalidateMilk()
   const { children } = useChildren()
   const { prefs } = usePrefs()
   const child = children.find((c) => c.id === timer.child) ?? null
@@ -162,7 +163,8 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
       try {
         await ep.timers.update(timer.id, { name: encodeNursing(next) })
       } catch (err) {
-        // Not switched on the server (nor on the other phones): show what really runs, and say why.
+        // Nobody answered: the switch holds on this phone, and Finish saves it. A refusal is different: show what runs.
+        if (!(err instanceof ApiError)) throw new Error('No connection: switched on this phone only. Stay on this page until the feed is finished.')
         setLocal(null)
         throw err
       }
@@ -173,52 +175,59 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
   async function stop() {
     if (!child) return
     await guarded(async () => {
-      if (kind === 'sleep') {
-        await ep.sleep.create({ child: child.id, timer: timer.id, nap: isDaytime(start, settings.dayStart, settings.dayEnd), notes })
-      } else if (kind === 'pumping') {
-        // Baby Buddy requires an amount on pumping entries; the Stop button stays disabled until one is typed.
-        const volume = Number(amount) > 0 ? Number(amount) : 0
-        const saved = await ep.pumping.create(units.toStorage('pumping', { child: child.id, timer: timer.id, amount: volume, notes, tags: withPumpTag([], pump) }))
-        invalidate(child.id)
-        if (volume && autoPrint.enabled) {
-          // The sticker prints by itself; the PrintNotice bar follows it wherever the page goes.
-          void autoPrint.run(child, saved, volume, { editing: false, bag: null, location: place })
-        } else if (volume) {
-          // No sticker prints by itself. A household that keeps a stash gets the milk in it now (waited for, so the
-          // label sheet that opens next finds that bag instead of racing to make its own).
-          // The timer is gone on the server from here on. Leaving is ours to do: without this, the timers refetch
-          // answering during the wait below reads as "it disappeared under us", goes Back, and the label handoff is
-          // left behind to open at some later visit to Home.
-          hold()
-          await autoPrint.run(child, saved, volume, { editing: false, bag: null, location: place })
-          // Straight to the label: Home opens the milk-label sheet for the entry just saved (in this phone's units).
-          stashLabelHandoff({ ...units.toDisplay('pumping', saved), location: place })
-        }
-        leave(volume && !autoPrint.enabled ? 'home' : 'back') // Home only when it is the page that opens the label
-        return
-      } else if (kind === 'tummy') {
-        await ep.tummyTimes.create({ child: child.id, timer: timer.id, milestone: notes })
-      } else if (kind === 'nursing' && nursing) {
-        const final = pauseNursing(nursing, new Date())
-        const totals = nursingTotals(final)
-        // Whole minutes, but never "0m": a 40-second side is written as "40s" so the note stays honest.
-        const side = (secs: number) => (secs >= 60 ? formatDurationShort(secs) : `${Math.round(secs)}s`)
-        const sides = [totals.left ? `Left ${side(totals.left)}` : null, totals.right ? `Right ${side(totals.right)}` : null].filter(Boolean).join(' · ')
-        await ep.feedings.create({
-          child: child.id,
-          timer: timer.id,
-          type: 'breast milk',
-          method: nursingMethod(final),
-          amount: null,
-          notes: [sides, notes].filter(Boolean).join('\n'),
-        })
-      } else {
+      if (kind === 'other' || (kind === 'nursing' && !nursing)) {
         if (!window.confirm('This timer was not started by Bramble, so there is nothing to save. Delete it?')) return
         await ep.timers.remove(timer.id)
+        invalidate(child.id)
+        leave('back')
+        return
       }
-      invalidate(child.id)
-      leave('back')
+      // The entry and the end of the timer are one step on the server; without a connection both wait on this phone,
+      // and the timer stops here at once. Leaving is ours to do: the timers list losing this one during the save must
+      // not read as "it disappeared under us" and go Back before the label handoff below.
+      hold(true)
+      try {
+        leave(await save(child))
+      } catch (err) {
+        hold(false)
+        throw err
+      }
     })
+  }
+
+  /** Saves what the timer timed. Answers where to go next: Home only when it is the page that opens the milk label. */
+  async function save(child: Child): Promise<'back' | 'home'> {
+    const times = { child: child.id, start: toIso(start), end: toIso(new Date(Math.max(Date.now(), start.getTime() + 1000))) }
+    const ends = { timer: timer.id }
+    if (kind === 'pumping') {
+      // Baby Buddy requires an amount on pumping entries; the Stop button stays disabled until one is typed.
+      const volume = Number(amount) > 0 ? Number(amount) : 0
+      const draft = await autoPrint.bagFor(child, { start, notes }, volume, place)
+      const { entry, bag, waiting } = await ep.pumping.save(units.toStorage('pumping', { ...times, amount: volume, notes, tags: withPumpTag([], pump) }), { ...ends, bag: draft })
+      invalidate(child.id)
+      if (draft) invalidateMilk(child.id)
+      if (!volume || waiting) return 'back'
+      if (autoPrint.enabled) {
+        // The sticker prints by itself; the PrintNotice bar follows it wherever the page goes.
+        void autoPrint.print(child, entry, volume, bag)
+        return 'back'
+      }
+      // Straight to the label: Home opens the milk-label sheet for the entry just saved (in this phone's units).
+      stashLabelHandoff({ ...units.toDisplay('pumping', entry), location: place })
+      return 'home'
+    }
+    if (kind === 'sleep') await ep.sleep.save({ ...times, nap: isDaytime(start, settings.dayStart, settings.dayEnd), notes }, ends)
+    else if (kind === 'tummy') await ep.tummyTimes.save({ ...times, milestone: notes }, ends)
+    else {
+      const final = pauseNursing(nursing!, new Date())
+      const totals = nursingTotals(final)
+      // Whole minutes, but never "0m": a 40-second side is written as "40s" so the note stays honest.
+      const side = (secs: number) => (secs >= 60 ? formatDurationShort(secs) : `${Math.round(secs)}s`)
+      const sides = [totals.left ? `Left ${side(totals.left)}` : null, totals.right ? `Right ${side(totals.right)}` : null].filter(Boolean).join(' · ')
+      await ep.feedings.save({ ...times, type: 'breast milk', method: nursingMethod(final), amount: null, notes: [sides, notes].filter(Boolean).join('\n') }, ends)
+    }
+    invalidate(child.id)
+    return 'back'
   }
 
   async function discard() {

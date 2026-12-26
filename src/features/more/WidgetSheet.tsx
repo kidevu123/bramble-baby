@@ -89,10 +89,10 @@ function WidgetSteps() {
         </li>
         <li>
           <span className="strong">Add the widget</span>
-          <span className="small">Hold the Home Screen, tap Edit, Add Widget, Scriptable: small or medium. Then hold the widget, tap Edit Widget and pick Bramble as the script.</span>
+          <span className="small">Hold the Home Screen, tap Edit, Add Widget, Scriptable: small or medium. Then hold the widget, tap Edit Widget and pick Bramble as the script. It also fits the Lock Screen: the rectangle or the circle.</span>
         </li>
       </ol>
-      <p className="small">Check the “As of” time before you feed: iOS decides when it refreshes, so it can be behind.</p>
+      <p className="small">Check the “As of” time before you feed: iOS refreshes a widget every 15 to 60 minutes, so it can be behind. To know at once, turn on Notifications › When the other person logs.</p>
       <About label="About the widget">
         <p>The clocks tick by themselves: 55:04 is 55 minutes, 2:12:08 a little over two hours. The rest changes when iOS refreshes it.</p>
         <p>The ring fills over the usual time between feeds, worked out from the last three days. An open mouth means that time has passed. It is a pattern, not hunger.</p>

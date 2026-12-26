@@ -7,6 +7,9 @@ import { useChildren } from '../../hooks/useChildren'
 import { useGoBack } from '../../hooks/useGoBack'
 import { ck, useInvalidateCompanion } from '../../hooks/useCompanionEvents'
 import { useNow } from '../../hooks/useNow'
+import { withWaiting } from '../../lib/waiting'
+import { useOutbox } from '../../hooks/useOutbox'
+import { briefly } from '../../lib/query-client'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type Contraction } from '../../lib/api/companion'
 import { analyzeContractions, formatContractionDuration } from '../../lib/contractions'
@@ -31,7 +34,8 @@ export function ContractionsPage() {
     refetchInterval: 10_000,
   })
   const [error, setError] = useState<string | null>(null)
-  const items = list.data ?? []
+  const waiting = useOutbox()
+  const items = withWaiting(list.data ?? [], waiting, child?.id ?? 0, 'contractions')
   const active = items.find((c) => !c.end) ?? null
   const stats = analyzeContractions(items, now)
 
@@ -40,7 +44,7 @@ export function ContractionsPage() {
       await fn()
       // Stay "pending" until the list is refreshed, otherwise a second tap on Start before the refetch
       // lands opens a second contraction that never gets closed.
-      if (child) await qc.invalidateQueries({ queryKey: ck.contractions(child.id) })
+      if (child) await briefly(qc.invalidateQueries({ queryKey: ck.contractions(child.id) }))
     },
     onSuccess: () => {
       setError(null)

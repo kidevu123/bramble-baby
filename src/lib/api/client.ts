@@ -1,3 +1,5 @@
+import { ping, reportUp } from '../connection'
+
 const TOKEN_KEY = 'bramble.token'
 
 export class ApiError extends Error {
@@ -34,6 +36,8 @@ export const tokenStore = {
   },
 }
 
+const SLOW_MS = 10_000
+
 type Query = Record<string, string | number | boolean | undefined | null>
 
 export function buildQuery(query?: Query): string {
@@ -67,11 +71,24 @@ export async function api<T>(
   if (rest.body && !(rest.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Token ${token}`)
   // 'omit': never send the Django session cookie to the API, otherwise DRF picks session auth and demands a CSRF token.
-  const res = await fetch(`${path}${buildQuery(query)}`, { ...rest, headers, credentials: 'omit' })
-  const body = await parseBody(res)
+  // A read that hangs (off the home network the address is simply silent) makes the app ask whether anybody is there.
+  const slow = setTimeout(() => void ping(), SLOW_MS)
+  let res: Response
+  let body: unknown
+  try {
+    res = await fetch(`${path}${buildQuery(query)}`, { ...rest, headers, credentials: 'omit' })
+    body = await parseBody(res)
+  } catch (err) {
+    // One failed call is not "no connection" (iOS drops calls when the app goes to the back): ask before saying so.
+    void ping()
+    throw err
+  } finally {
+    clearTimeout(slow)
+  }
   if (!res.ok) throw new ApiError(res.status, body)
   // A JSON endpoint answering with HTML means we hit the SPA fallback (service not deployed) — treat as an error.
   if (typeof body === 'string' && body.trimStart().startsWith('<')) throw new ApiError(502, 'Unexpected HTML response')
+  if (path.startsWith('/bramble/')) reportUp()
   return body as T
 }
 

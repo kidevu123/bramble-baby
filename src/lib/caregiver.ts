@@ -19,11 +19,6 @@ export function currentCaregiver(): string | null {
   return current
 }
 
-/** Called when the server refused a tag: entries keep saving, just without attribution. */
-export function disableCaregiverTags() {
-  current = null
-}
-
 export function caregiverTag(username: string): string {
   return `${PREFIX}${username.trim()}`
 }

@@ -1,5 +1,5 @@
 import { BackButton } from '../../components/nav/BackButton'
-import { useQuery } from '@tanstack/react-query'
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -10,10 +10,11 @@ import { Sheet } from '../../components/ui/Sheet'
 import { useChildren } from '../../hooks/useChildren'
 import { useGoBack } from '../../hooks/useGoBack'
 import { useIntegrations } from '../../hooks/useIntegrations'
-import { rangeDays, useChildEvents, useGrowth } from '../../hooks/useEvents'
+import { rangeDays, rangeRead, useChildEvents, useGrowth } from '../../hooks/useEvents'
 import { usePrinterStatus } from '../../hooks/useMilk'
 import { usePeople } from '../../hooks/usePeople'
 import { usePrefs } from '../../hooks/usePrefs'
+import { useOutbox } from '../../hooks/useOutbox'
 import { fetchProfile, logout } from '../../lib/api/auth'
 import { companion, type ChildSettings, type NudgeKind, type NudgeSettings as NudgeSettingsValue, type PrinterStatus } from '../../lib/api/companion'
 import { qk } from '../../lib/api/keys'
@@ -102,8 +103,10 @@ export function MorePage() {
   const growth = useGrowth(open === 'export' && child ? child.id : null)
   // Everything means everything: weights, heights and head sizes ride along, and a list that failed to
   // load stops the download rather than handing over a file with a hole in it.
-  const exportLoading = events.isLoading || growth.isLoading
-  const exportFailed = events.isError || growth.isError
+  const qc = useQueryClient()
+  const reading = useIsFetching({ queryKey: ['events', child?.id ?? 0] }) + useIsFetching({ queryKey: ['growth', child?.id ?? 0] }) > 0
+  const exportLoading = open === 'export' && (events.isLoading || growth.isLoading || reading)
+  const exportFailed = open === 'export' && !exportLoading && Boolean(child) && !rangeRead(qc, child!.id, exportRange)
   function doExport() {
     if (!child || exportLoading || exportFailed) return
     const from = exportRange.from.getTime()
@@ -417,6 +420,7 @@ const THEME_NEXT: Record<Theme, Theme> = { system: 'light', light: 'dark', dark:
  * tap anywhere else closes it; focus starts on Cancel so a second stray tap does nothing.
  */
 function SignOutConfirm({ username, onCancel, onConfirm }: { username: string | null; onCancel: () => void; onConfirm: () => void }) {
+  const waiting = useOutbox().length
   const ref = useRef<HTMLDivElement>(null)
   const cancel = useRef(onCancel)
   useEffect(() => {
@@ -435,6 +439,7 @@ function SignOutConfirm({ username, onCancel, onConfirm }: { username: string | 
       <div ref={ref} className="settings-pop settings-confirm" role="group" aria-label="Sign out of this phone">
         <p className="settings-confirm-text">
           Sign out{username ? <strong> {username}</strong> : null} on this phone?
+          {waiting ? ` ${waiting === 1 ? '1 entry has' : `${waiting} entries have`} not been sent yet: ${waiting === 1 ? 'it stays' : 'they stay'} here and ${waiting === 1 ? 'goes' : 'go'} out when ${username ?? 'you'} ${username ? 'signs' : 'sign'} in on this phone again.` : ''}
         </p>
         <div className="settings-confirm-actions">
           <Button variant="secondary" onClick={onCancel}>

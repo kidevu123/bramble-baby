@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { QueryClientProvider, useQuery, type QueryClient } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { TabBar } from './components/nav/TabBar'
 import { ChildProvider, useChildren } from './hooks/useChildren'
@@ -8,6 +8,7 @@ import { PumpsSeeder } from './hooks/usePumpsSeeder'
 import { MilkWindowsSync } from './hooks/useMilkWindowsSync'
 import { GuidePushSync } from './hooks/useGuidePushSync'
 import { TimeZoneSync } from './hooks/useTimeZoneSync'
+import { OutboxSync } from './hooks/OutboxSync'
 import { useScrollToTop } from './hooks/useScrollToTop'
 import { fetchProfile } from './lib/api/auth'
 import { qk } from './lib/api/keys'
@@ -37,21 +38,16 @@ import { useMyScreen } from './hooks/useMyScreen'
 import { SimplePage } from './features/simple/SimplePage'
 import { WhatsNewOnLaunch } from './features/whats-new/WhatsNew'
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: 1, staleTime: 15_000, refetchOnWindowFocus: true },
-  },
-})
-
 function RequireAuth() {
   const location = useLocation()
   const hasToken = Boolean(tokenStore.get())
   const profile = useQuery({ queryKey: qk.profile, queryFn: fetchProfile, enabled: hasToken, staleTime: Infinity })
   if (!hasToken) return <Navigate to="/signin" replace state={{ from: location }} />
   if (profile.isLoading) return <Splash />
+  // What was read last time is enough to open the app (src/lib/saved-data.ts); the profile is still asked for again.
   // Only an invalid token clears it (fetchProfile). Any other failure (server down, offline launch)
   // used to bounce Splash ↔ /signin forever; show the error and let the user retry instead.
-  if (profile.isError) {
+  if (profile.isError && !profile.data) {
     return (
       <ErrorScreen
         title="Can’t reach Baby Buddy"
@@ -68,6 +64,7 @@ function RequireAuth() {
   setCurrentCaregiver(profile.data.user.username)
   return (
     <ChildProvider>
+      <OutboxSync username={profile.data.user.username} />
       <RequireChild />
     </ChildProvider>
   )
@@ -114,7 +111,7 @@ function Shell() {
   )
 }
 
-export function App() {
+export function App({ queryClient }: { queryClient: QueryClient }) {
   return (
     <QueryClientProvider client={queryClient}>
       <PrefsProvider>

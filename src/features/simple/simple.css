@@ -213,3 +213,18 @@
   font-weight: 700;
   text-align: center;
 }
+
+/* What has not gone out yet, on the grandparents' home: one line, large enough to read and to tap. */
+.simple-waiting {
+  min-height: 56px;
+  padding: 10px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: var(--w-label);
+}
+.simple-waiting.is-asking {
+  background: var(--orange-soft);
+  color: var(--orange-text);
+}

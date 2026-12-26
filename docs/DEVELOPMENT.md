@@ -19,7 +19,7 @@ docs/                This file, self-hosting, screenshots
 npm install
 BB_UPSTREAM=http://<your-baby-buddy> npm run dev   # against a real Baby Buddy — careful, real data
 npm test               # unit tests
-python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py   # companion service tests (venv with pywebpush py-vapid cryptography Pillow)
+python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py   # companion service tests (venv with pywebpush py-vapid cryptography Pillow)
 ```
 
 ### Isolated end-to-end run (never touches real data)
@@ -34,6 +34,7 @@ node e2e/design-tour.mjs shots ./e2e/out/design http://localhost:5173 light 390 
 node e2e/design-audit.mjs http://localhost:5173 light 390 [another-build-url]   # the same screens measured: contrast, 44 px targets, overflow, and text smaller than in the other build
 node e2e/icon-png.mjs                                               # draws the app icon (public/icons) from its one drawing; `Logo` in src/components/icons is the same berry
 npm run build && npx vite preview --port 4173 &  node e2e/pwa-check.mjs http://localhost:4173
+node e2e/offline.mjs ./e2e/out/offline http://localhost:5173 light 390   # no connection: entries kept, corrected, sent once, the questions it asks, sign-out (also: dark, 320; BUILT=1 against `vite preview` opens the app with the network off)
 e2e/people.sh ./e2e/out/people   # People: brings up its own stack (two companions, a fake Baby Buddy Django), light + dark
 e2e/simple-screen.sh ./e2e/out/simple-screen   # the grandparents' simple screen: Grandma signs in on a second phone, premade bottle finished or how much is left (and the mark on the parents' timeline), diaper, undo, the way out (own stack, light + dark)
 node e2e/nudges.mjs ./e2e/out/nudges http://localhost:5173 light   # Settings › Notifications reminders (the weekly What to expect note named from the guide), the Inbox (a batch of premade bottles as one row a kind, the next day listed with later ones folded, a row's remove after its id changed, Clear) + push-tap hand-off (also: dark)
