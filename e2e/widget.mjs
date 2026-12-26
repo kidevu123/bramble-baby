@@ -1,0 +1,307 @@
+/**
+ * The iPhone Home Screen widget (widget/bramble-widget.js, for the app Scriptable), run for real against the mock stack
+ * with a stand-in for Scriptable (its drawings come out as SVG): signing in through Bramble's own page, the last feed, diaper and pump, the premade
+ * bottles and their deadline, the server out of reach, a refused token, and that it never writes or sends the token
+ * anywhere but to Bramble. The stand-in draws an approximation (iOS lays the real one out), good for a look only.
+ *   MOCK_BB=http://127.0.0.1:<bb-port> node e2e/widget.mjs <out-dir> <base-url> [light|dark]
+ * Start from a fresh mock stack.
+ */
+import { mkdirSync, readFileSync } from 'node:fs'
+import { chromium } from 'playwright'
+
+const OUT = process.argv[2] ?? './e2e/out/widget'
+const BASE = process.argv[3] ?? 'http://localhost:5173'
+const SCHEME = process.argv[4] === 'dark' ? 'dark' : 'light'
+const BB = process.env.MOCK_BB ?? 'http://127.0.0.1:8000'
+if (![BASE, BB].every((u) => ['localhost', '127.0.0.1'].includes(new URL(u).hostname))) {
+  console.error('Refusing to run against a non-local stack: this probe writes entries.')
+  process.exit(2)
+}
+mkdirSync(OUT, { recursive: true })
+const SOURCE = readFileSync(new URL('../widget/bramble-widget.js', import.meta.url), 'utf8')
+const HOST = 'https://bramble.test' // what the script is told; the stand-in sends it to the local stack
+const MIN = 60_000
+let fails = 0
+const check = (name, cond, detail) => {
+  console.log(`${cond ? 'ok  ' : 'FAIL'} [${SCHEME}] ${name}${cond || detail === undefined ? '' : ` — ${detail}`}`)
+  if (!cond) fails += 1
+}
+
+const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {})
+const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+
+// ---- a stand-in for Scriptable: only what the script uses, with the names of @types/scriptable-ios
+const phone = { keychain: new Map(), files: new Map(), requests: [], offline: false, width: 390 }
+class Color { constructor(hex, alpha = 1) { this.hex = hex; this.alpha = alpha } static dynamic(l, d) { return SCHEME === 'dark' ? d : l } }
+const Size = class { constructor(width, height) { Object.assign(this, { width, height }) } }
+const Point = class { constructor(x, y) { Object.assign(this, { x, y }) } }
+const Rect = class { constructor(x, y, width, height) { Object.assign(this, { x, y, width, height }) } }
+class Path {
+  constructor() { this.d = '' }
+  move(p) { this.d += `M${p.x} ${p.y}` }
+  addLine(p) { this.d += `L${p.x} ${p.y}` }
+  addQuadCurve(p, c) { this.d += `Q${c.x} ${c.y} ${p.x} ${p.y}` }
+  closeSubpath() { this.d += 'Z' }
+  addEllipse(r) { const a = r.width / 2; const b = r.height / 2; this.d += `M${r.x} ${r.y + b}a${a} ${b} 0 1 0 ${r.width} 0a${a} ${b} 0 1 0 ${-r.width} 0Z` }
+  addRoundedRect(r, w) { const q = Math.min(w, r.width / 2, r.height / 2); this.d += `M${r.x + q} ${r.y}h${r.width - 2 * q}q${q} 0 ${q} ${q}v${r.height - 2 * q}q0 ${q} ${-q} ${q}h${2 * q - r.width}q${-q} 0 ${-q} ${-q}v${2 * q - r.height}q0 ${-q} ${q} ${-q}Z` }
+}
+class DrawContext {
+  constructor() { this.out = [] }
+  addPath(p) { if (/NaN|undefined/.test(p.d)) throw new Error(`a drawing with no number in it: ${p.d}`); this.path = p }
+  setFillColor(c) { this.fill = c } setStrokeColor(c) { this.stroke = c } setLineWidth(w) { this.width = w }
+  setFont(f) { this.font = f } setTextColor(c) { this.ink = c } setTextAlignedCenter() {}
+  fillPath() { this.out.push(`<path d="${this.path.d}" fill="${this.fill.hex}" fill-opacity="${this.fill.alpha}"/>`); this.path = null }
+  strokePath() { this.out.push(`<path d="${this.path.d}" fill="none" stroke="${this.stroke.hex}" stroke-opacity="${this.stroke.alpha}" stroke-width="${this.width}"/>`); this.path = null }
+  drawTextInRect(t, r) { this.out.push(`<text x="${r.x + r.width / 2}" y="${r.y + this.font.size}" text-anchor="middle" font-size="${this.font.size}" font-weight="800" fill="${this.ink.hex}">${t}</text>`) }
+  getImage() { if (this.opaque !== false) throw new Error('an opaque picture'); return { svg: this.out.join(''), size: this.size } }
+}
+const Font = { boldRoundedSystemFont: (size) => ({ size, weight: 800 }), mediumRoundedSystemFont: (size) => ({ size, weight: 500 }) }
+class Stack {
+  constructor(type = 'stack') { Object.assign(this, { type, kids: [], dir: 'row', pad: [0, 0, 0, 0] }) }
+  put(kid) { this.kids.push(kid); return kid }
+  addText(text) { return this.put({ type: 'text', text: String(text) }) }
+  addDate(date) { return this.put({ type: 'date', date, applyRelativeStyle() { this.style = 'relative' }, applyTimerStyle() { this.style = 'timer' } }) }
+  addImage(image) { return this.put({ type: 'image', image }) }
+  addSpacer(length) { return this.put({ type: 'spacer', length }) }
+  addStack() { return this.put(new Stack()) }
+  setPadding(...pad) { this.pad = pad }
+  layoutVertically() { this.dir = 'column' }
+  centerAlignContent() { this.center = true }
+}
+class ListWidget extends Stack {
+  constructor() { super('widget'); this.dir = 'column'; this.pad = [16, 16, 16, 16] }
+  async presentSmall() { phone.shown = ['small', this] }
+  async presentMedium() { phone.shown = ['medium', this] }
+}
+class Request {
+  constructor(url) { this.url = url; this.method = 'GET' }
+  async loadString() {
+    phone.requests.push({ url: this.url, method: this.method, auth: this.headers?.Authorization, stopsRedirects: this.onRedirect?.({}) === null })
+    if (phone.offline) throw new Error('The Internet connection appears to be offline.')
+    if (!this.url.startsWith(`${HOST}/`)) throw new Error(`a request left for ${this.url}`)
+    const r = await fetch(this.url.replace(HOST, BASE), { method: this.method, headers: this.headers })
+    this.response = { statusCode: r.status }
+    return r.text()
+  }
+}
+const run = async ({ family = null, answers = [], signIn = null }) => {
+  phone.alerts = []
+  phone.shown = null
+  phone.widget = null
+  class Alert {
+    constructor() { this.actions = []; this.fields = [] }
+    addAction(t) { this.actions.push(t) }
+    addCancelAction(t) { this.cancel = t }
+    addTextField(placeholder, text) { this.fields.push(text ?? '') }
+    textFieldValue(i) { return this.fields[i] }
+    async present() {
+      phone.alerts.push({ title: this.title, message: this.message, actions: this.actions })
+      if (this.actions.join() === 'OK') return 0
+      const a = answers.shift()
+      if (a?.type !== undefined) { this.fields[0] = a.type; return 0 }
+      const i = this.actions.indexOf(a)
+      if (a !== undefined && i < 0) throw new Error(`no "${a}" in ${this.actions}`)
+      return i
+    }
+  }
+  class WebView {
+    async loadURL(url) { phone.opened = url; await page.goto(url.replace(HOST, BASE)) }
+    async present() { if (signIn) await signIn() }
+    async evaluateJavaScript(js) { return (await page.evaluate(js)).replace(BASE, HOST) }
+  }
+  const env = {
+    Color, Size, Point, Rect, Path, DrawContext, Font, ListWidget, Request, Alert, WebView,
+    Keychain: { contains: (k) => phone.keychain.has(k), get: (k) => phone.keychain.get(k), set: (k, v) => void phone.keychain.set(k, v), remove: (k) => void phone.keychain.delete(k) },
+    FileManager: { local: () => ({ libraryDirectory: () => '/lib', joinPath: (a, b) => `${a}/${b}`, fileExists: (p) => phone.files.has(p), readString: (p) => phone.files.get(p), writeString: (p, s) => void phone.files.set(p, s), remove: (p) => void phone.files.delete(p) }) },
+    DateFormatter: class { useNoDateStyle() {} useShortTimeStyle() {} string(d) { return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) } },
+    Device: { screenSize: () => new Size(phone.width, 844) },
+    config: { runsInWidget: Boolean(family) && !family.startsWith('accessory'), runsInAccessoryWidget: Boolean(family?.startsWith('accessory')), widgetFamily: family },
+    Script: { setWidget: (w) => { phone.widget = w }, complete() {} },
+  }
+  const AsyncFunction = (async () => {}).constructor
+  await new AsyncFunction(...Object.keys(env), SOURCE)(...Object.values(env))
+  return phone.widget ?? phone.shown?.[1] ?? null
+}
+
+// ---- reading and drawing what came out
+const ticks = (d) => { const s = Math.floor((Date.now() - d) / 1000); const two = (v) => String(v).padStart(2, '0'); return `${s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${two(s % 60)}` }
+const flat = (n) => (n.type === 'text' ? [n.text] : n.type === 'date' ? [ticks(n.date)] : (n.kids ?? []).flatMap(flat))
+const words = (n) => flat(n).join(' ').replace(/\s+/g, ' ').trim()
+const all = (n, test) => [...(test(n) ? [n] : []), ...(n.kids ?? []).flatMap((k) => all(k, test))]
+const css = (c) => (c ? `color-mix(in srgb, ${c.hex} ${c.alpha * 100}%, transparent)` : 'inherit')
+// As SwiftUI does it: only what holds an open spacer grows, everything else keeps its own width.
+const grows = (n) => !n.size?.width && Boolean(n.kids?.some((k) => (n.dir === 'row' && k.type === 'spacer' && !k.length) || grows(k)))
+const html = (n, parent = null) => {
+  if (n.type === 'spacer') return `<i style="flex:${n.length ? `0 0 ${n.length}px` : '1 1 0'}"></i>`
+  if (n.type === 'text' || n.type === 'date') return `<span style="font-size:${n.font.size}px;font-weight:${n.font.weight};color:${css(n.textColor)};${n.shadowColor ? `text-shadow:0 0 ${n.shadowRadius}px ${css(n.shadowColor)}` : ''};white-space:${n.lineLimit ? 'pre' : 'normal'};line-height:1.2">${flat(n)[0]}</span>`
+  if (n.type === 'image') return `<svg style="flex:none" width="${n.imageSize.width}" height="${n.imageSize.height}" viewBox="0 0 ${n.image.size.width} ${n.image.size.height}">${n.image.svg}</svg>`
+  const [t, r, b, l] = n.pad
+  return `<div style="display:flex;flex:${grows(n) && parent?.dir === 'row' ? '1 1 auto' : 'none'};${parent?.dir === 'column' ? `align-self:${grows(n) ? 'stretch' : 'flex-start'};` : ''}box-sizing:border-box;flex-direction:${n.dir};${n.center ? 'align-items:center;' : ''}gap:${n.spacing ?? 0}px;padding:${t}px ${r}px ${b}px ${l}px;background:${css(n.backgroundColor)};border-radius:${n.cornerRadius ?? 0}px;${n.size?.width ? `width:${n.size.width}px;` : ''}${n.size?.height ? `height:${n.size.height}px;` : ''}${n.type === 'widget' ? 'width:100%;height:100%;border-radius:22px' : ''}">${n.kids.map((k) => html(k, n)).join('')}</div>`
+}
+// The sizes iOS gives a widget on a phone this wide.
+const SIZES = { 375: { small: [148, 148], medium: [321, 148] }, 390: { small: [158, 158], medium: [338, 158] }, 402: { small: [164, 164], medium: [349, 164] }, // 402: measured on a phone
+  430: { small: [170, 170], medium: [364, 170] } }
+const board = await (await browser.newContext({ viewport: { width: 460, height: 260 }, deviceScaleFactor: 2 })).newPage()
+const draw = async (name, widget, family) => {
+  const [w, h] = SIZES[phone.width][family]
+  await board.setContent(`<body style="margin:24px;background:${SCHEME === 'dark' ? '#333' : '#b9c4cf'};font-family:Nunito,ui-rounded,system-ui"><div id="w" style="width:${w}px;height:${h}px">${html(widget)}</div>`)
+  await board.screenshot({ path: `${OUT}/${name}-${phone.width}-${SCHEME}.png` })
+  // The coloured tiles reach the right edge, and nothing is taller or wider than the widget, and no box's words wider than the box by more than iOS will shrink them.
+  return board.evaluate(() => {
+    const w = document.querySelector('#w > div')
+    const r = w.getBoundingClientRect()
+    const out = []
+    const tiles = [...w.querySelectorAll('div')].filter((d) => d.style.borderRadius === '12px').map((d) => d.getBoundingClientRect().right)
+    if (tiles.length && Math.abs(r.right - 10 - Math.max(...tiles)) > 1) out.push(`the tiles end ${Math.round(r.right - Math.max(...tiles))} from the edge`)
+    for (const el of w.querySelectorAll('div')) { const b = el.getBoundingClientRect(); if (b.right > r.right - 9 || b.bottom > r.bottom - 5) out.push(`box ${Math.round(b.right - r.left)}×${Math.round(b.bottom - r.top)} of ${r.width}×${r.height}`) }
+    for (const el of w.querySelectorAll('div')) if (el.scrollWidth > el.clientWidth * 1.3) out.push(`words ${el.scrollWidth} in ${el.clientWidth}: ${el.textContent}`)
+    return out
+  })
+}
+
+// ---- before it is set up
+check('a widget placed before the sign-in says what to do', /run this script once/.test(words(await run({ family: 'small' }))))
+check('and asks the server nothing', phone.requests.length === 0)
+
+// ---- signing in, on Bramble's own page
+await run({ answers: [{ type: 'http://bramble.test' }] })
+check('a plain http address is refused in words', /https:\/\//.test(phone.alerts.at(-1).message) && phone.keychain.size === 0, JSON.stringify(phone.alerts.at(-1)))
+await run({ answers: [{ type: 'bramble.test' }] })
+check('closing the page without signing in keeps nothing', phone.alerts.at(-1).title === 'Not signed in yet' && phone.keychain.size === 0)
+const signIn = async () => {
+  await page.waitForURL((u) => u.pathname.startsWith('/signin'), { timeout: 15000 })
+  await page.getByLabel('Username').fill('admin')
+  await page.getByLabel('Password').fill('admin')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 15000 })
+  await page.waitForTimeout(1000)
+  if (page.url().includes('/onboarding')) {
+    await page.getByLabel('First name').fill('Ada')
+    await page.getByLabel('Birth date or due date').fill(new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10))
+    await page.getByRole('button', { name: 'Start tracking' }).click()
+    await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 })
+    await page.waitForTimeout(1500)
+  }
+}
+const first = await run({ answers: [{ type: ' bramble.test/reports ' }, 'mL'], signIn })
+const saved = JSON.parse(phone.keychain.get('bramble.widget') ?? 'null')
+check('signed in on Bramble’s page: address, child and token kept in the Keychain', saved?.base === HOST && saved.child.name === 'Ada' && saved.token?.length > 20, JSON.stringify({ ...saved, token: '…' }))
+check('the script never asks for a password', phone.alerts.every((a) => !/password/i.test(`${a.title} ${a.message}`)) && !/addSecureTextField/.test(SOURCE))
+check('with nothing logged it says so, with no invented time', /Ada/.test(words(first)) && (words(first).match(/None yet/g) ?? []).length === 3, words(first))
+
+// ---- a day of entries
+const headers = { Authorization: `Token ${saved.token}`, 'Content-Type': 'application/json' }
+const send = async (url, method, body) => { const r = await fetch(url, { method, headers, body: JSON.stringify(body) }); if (!r.ok) throw new Error(`${method} ${url} ${r.status} ${await r.text()}`); return r.json() }
+const child = saved.child.id
+const back = (min) => new Date(Date.now() - min * MIN).toISOString()
+const settings = await (await fetch(`${BASE}/bramble/settings/${child}`, { headers })).json()
+if (settings.storageUnits?.volume !== 'ml') await send(`${BASE}/bramble/settings/${child}`, 'PUT', { storageUnits: { volume: 'ml', weight: 'lb', temp: 'f', length: 'in' } }).catch(() => null)
+const stored = (await (await fetch(`${BASE}/bramble/settings/${child}`, { headers })).json()).storageUnits.volume
+const amount = (ml) => (stored === 'oz' ? ml / 29.5735 : ml)
+const feed = (min, body) => send(`${BB}/api/feedings/`, 'POST', { child, start: back(min), end: back(min - 10), type: 'breast milk', method: 'bottle', tags: [], ...body })
+await feed(134, { amount: amount(60) })
+for (const min of [300, 480, 660, 840, 1020]) await feed(min, { amount: amount(90) }) // every three hours or so
+await feed(20, { type: 'solid food', method: 'parent fed', amount: null })
+await send(`${BB}/api/changes/`, 'POST', { child, time: back(50), wet: true, solid: true, color: '', tags: [] })
+await send(`${BB}/api/changes/`, 'POST', { child, time: back(5), wet: true, solid: false, color: '', tags: ['potty'] })
+await send(`${BB}/api/pumping/`, 'POST', { child, start: back(200), end: back(180), amount: amount(110), tags: [] })
+const bag = await send(`${BASE}/bramble/milk`, 'POST', { child, pumped_at: back(400), volume_ml: 200, location: 'fridge', client_key: `w-${Date.now()}` })
+await send(`${BASE}/bramble/milk/bottles`, 'POST', { child, bottles: [{ spot: 1, takes: [{ bag: bag.id, amount_ml: 60 }], client_key: `w1-${Date.now()}` }, { spot: 3, takes: [{ bag: bag.id, amount_ml: 60 }], client_key: `w3-${Date.now()}` }] })
+
+phone.requests = []
+const medium = await run({ family: 'medium' })
+const said = words(medium)
+const pictures = (w) => all(w, (n) => n.type === 'image').map((n) => n.image.svg)
+check('the last bottle, ticking, not the solids after it', /Bottle 2:1[34]:\d\d 60 mL/.test(said), said)
+check('the last diaper, not the potty after it', / 50:\d\d /.test(said) && pictures(medium)[1].includes('#38b6e8') && pictures(medium)[1].includes('#9a6234'), said)
+check('the last pumping with its amount', /3:2\d:\d\d 110 mL/.test(said), said)
+check('the fridge drawn: bottles 1 and 3 on the shelf, with the first deadline', JSON.stringify(pictures(medium)[3].match(/>\d</g)) === '[">1<",">3<"]' && /use [13] by (\w{3} )?\d+:\d\d [AP]M/.test(said), said)
+check('few words: nothing said twice, no sentences', said.split(' ').length <= 26, `${said.split(' ').length}: ${said}`)
+check('it says when it was read', /As of \d+:\d\d [AP]M/.test(said), said)
+check('times keep counting on their own (iOS timers)', all(medium, (n) => n.type === 'date').length === 3 && all(medium, (n) => n.type === 'date').every((d) => d.style === 'timer'))
+check('each colour opens its own log sheet, the milk line the Stash', ['/?log=bottle', '/?log=diaper', '/?log=pumping', '/milk'].every((u) => all(medium, (n) => n.url === HOST + u).length === 1))
+const wait = medium.refreshAfterDate - Date.now()
+check('it asks for the next read in ten minutes at most', wait > 0 && wait <= 10 * MIN, wait)
+check('only reads, only from Bramble, and never follows a redirect with the token', phone.requests.length === 5 && phone.requests.every((r) => r.method === 'GET' && r.url.startsWith(`${HOST}/`) && r.auth === `Token ${saved.token}` && r.stopsRedirects))
+check('the token is in no file and on no screen', [...phone.files.values()].every((f) => !f.includes(saved.token)) && !said.includes(saved.token))
+
+for (const width of [375, 390, 402, 430]) {
+  phone.width = width
+  for (const family of ['medium', 'small']) {
+    const faults = await draw(family, await run({ family }), family)
+    check(`${family} fits on a phone ${width} wide`, faults.length === 0, faults.join(' | '))
+  }
+}
+phone.width = 390
+const small = await run({ family: 'small' })
+check('small: bottle and diaper, one tap to Bramble', /Bottle 2:1[34]:\d\d 60 mL 5\d:\d\d/.test(words(small)) && small.url === HOST && all(small, (n) => n !== small && n.url).length === 0, words(small))
+check('Lock Screen: the two times', /^Bottle 2:1[3-5]:\d\d Diaper 5\d:\d\d As of/.test(words(await run({ family: 'accessoryRectangular' }))))
+
+
+// ---- the picture follows the time since the last feed: asleep and content, awake, mouth open
+const moodAt = async (min) => {
+  const file = JSON.parse(phone.files.get('/lib/bramble-widget.json'))
+  phone.files.set('/lib/bramble-widget.json', JSON.stringify({ ...file, usual: 180, feed: { ...file.feed, at: back(min) } }))
+  phone.offline = true
+  const w = await run({ family: 'medium' })
+  phone.offline = false
+  await draw(`mood-${min}`, w, 'medium')
+  return { svg: pictures(w)[0], next: (w.refreshAfterDate - Date.now()) / MIN }
+}
+const moods = [await moodAt(20), await moodAt(104), await moodAt(200)]
+check('three faces: just fed, in between, past her usual gap', new Set(moods.map((m) => m.svg)).size === 3)
+check('it asks to be drawn again when the mood changes', Math.abs(moods[1].next - 4) < 0.3, moods[1].next)
+await run({ family: 'medium' })
+check('her usual gap is worked out from her own feeds', JSON.parse(phone.files.get('/lib/bramble-widget.json')).usual === 180, JSON.parse(phone.files.get('/lib/bramble-widget.json')).usual)
+await send(`${BASE}/bramble/settings/${child}`, 'PUT', { nicu: { since: back(50000).slice(0, 10), home: null } })
+check('in the NICU there is no ring and no mood', (await run({ family: 'medium' })) && JSON.parse(phone.files.get('/lib/bramble-widget.json')).usual === null)
+await send(`${BASE}/bramble/settings/${child}`, 'PUT', { nicu: null })
+
+// ---- a batch alone, as when nothing is poured ahead: no empty spots, and the jug at what is really left
+const batchBag = await send(`${BASE}/bramble/milk`, 'POST', { child, pumped_at: back(300), volume_ml: 200, location: 'fridge', client_key: `wb-${Date.now()}` })
+const batch = await send(`${BASE}/bramble/milk/batch`, 'POST', { child, takes: [{ bag: batchBag.id, amount_ml: 200 }], added_ml: 0, client_key: `wbb-${Date.now()}` })
+check('bottles and a batch together', /200 mL · use ([13]|batch) by/.test(words(await run({ family: 'medium' }))), words(phone.widget))
+for (const b of await (await fetch(`${BASE}/bramble/milk?child=${child}&status=stored`, { headers })).json()) if (b.kind === 'bottle') await send(`${BASE}/bramble/milk/${b.id}`, 'PATCH', { status: 'discarded' })
+const jugAt = async (ml) => {
+  await send(`${BASE}/bramble/milk/${batch.id}`, 'PATCH', { remaining_ml: ml })
+  const w = await run({ family: 'medium' })
+  await draw(`batch-${ml}`, w, 'medium')
+  const shelf = all(w, (n) => n.type === 'image').at(-1).image
+  return { says: words(w), width: shelf.size.width, milk: Number(/M[\d.]+ ([\d.]+)[^"]*" fill="#ffbd85"/.exec(shelf.svg)[1]) }
+}
+const [plenty, little] = [await jugAt(180), await jugAt(40)]
+check('a batch alone: its amount and deadline, no empty bottle outlines', /180 mL · use by/.test(plenty.says) && plenty.width === 25, JSON.stringify(plenty))
+check('the jug is drawn at what is left', plenty.milk < 8 && little.milk > 17, `${plenty.milk} ${little.milk}`)
+
+await feed(3, { method: 'left breast', amount: null })
+const nursed = words(await run({ family: 'medium' }))
+check('a nursing feed is named as one, with its side', /Nursing 3:\d\d left/.test(nursed), nursed)
+
+// ---- in ounces
+phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, unit: 'oz' }))
+check('in ounces when picked', /110 mL|3\.7 oz/.exec(words(await run({ family: 'medium' })))?.[0] === '3.7 oz')
+phone.keychain.set('bramble.widget', JSON.stringify(saved))
+await run({ family: 'medium' })
+
+// ---- when it cannot read
+phone.offline = true
+const off = await run({ family: 'medium' })
+check('out of reach: the last answers, and it says so', /Not reached · as of/.test(words(off)) && /Nursing/.test(words(off)), words(off))
+await draw('offline', off, 'medium')
+phone.offline = false
+phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, token: 'wrong' }))
+check('a refused token: sign in again', /Sign in again · as of/.test(words(await run({ family: 'small' }))))
+phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, child: { id: 999, name: 'Leo' } }))
+phone.offline = true
+check('another child’s last answers are never shown', !/Ada|Nursing/.test(words(await run({ family: 'small' }))))
+phone.offline = false
+phone.keychain.set('bramble.widget', JSON.stringify(saved))
+
+await run({ answers: ['Preview small'] })
+check('opened in Scriptable it offers a preview', phone.shown?.[0] === 'small')
+await run({ answers: ['Remove from this phone'] })
+check('Remove leaves nothing behind', phone.keychain.size === 0 && phone.files.size === 0)
+
+await browser.close()
+console.log(fails ? `${fails} failed` : 'all ok')
+process.exit(fails ? 1 : 0)

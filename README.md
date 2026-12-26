@@ -125,6 +125,8 @@ Proxmox container is plenty. Everything household-specific (people, printer, pus
    companion with `server/install.sh`.
 3. Open it in Safari on the iPhone, tap Share › Add to Home Screen, and sign in with your Baby Buddy login.
 
+A Home Screen widget (last feed, diaper and pumping) is optional: **[docs/WIDGET.md](docs/WIDGET.md)**.
+
 The full walk-through is in **[docs/SELF-HOSTING.md](docs/SELF-HOSTING.md)**. To work on the code, see
 **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**: a mock Baby Buddy, unit tests, server tests and Playwright probes that
 run in light and dark mode without touching real data.
