@@ -19,6 +19,9 @@ installing and deploying; `README.md` is the public front page (screenshots from
   for the person's own token, which lives only in the iPhone's Keychain; it is never written into the script, a file or a log. The script reads only, and updates itself from
   the family's own `/widget.js`: the lines `START` and `END` look for never change, it must always parse and call `update` before it draws, and nothing personal is in it.
   Nothing in it with something drawn on it is solid: iOS's Clear look turns everything white and keeps only the opacity.
+- **A speaker's word is not a sheet** (`server/voice.py`, `POST /assistant/<key>`): what is said is saved only through `entries.py`, said back with its amount, milk and time, and undone by voice.
+  Whatever would leave the stash or the record wrong is asked, never guessed, and never medicine, weight or temperature. The key opens those tools and nothing else; it stands in the address,
+  so it is never logged. The tools' names and arguments are what assistants already know: add, do not rename.
 - **A sign-in that fails says why** (`loginProblem`): Baby Buddy locks everyone at an address out for an hour after five wrong tries, the right
   password included, so "wrong password" is said only when its form came back.
 - **Colour says what is being logged** (`src/styles/tones.css`, `src/lib/tone.ts`): a sheet about a kind of entry gets `kind` on `Sheet`, a page section
@@ -97,7 +100,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
   changed `text` keeps the old one in `aliases`, or entries already logged stop counting). An unmarked item is "not marked", never "missed"
   or "delayed": the app says to tell the doctor and does not diagnose.
 - `npm run check` (typecheck, lint, unit tests, build) must pass before any push. Server tests:
-  `python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py` (needs a venv with `pywebpush py-vapid cryptography Pillow`).
+  `python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py server/test_voice.py` (needs a venv with `pywebpush py-vapid cryptography Pillow`).
 - The mock backend in `e2e/mock-babybuddy.mjs` is not Baby Buddy; when in doubt about an API rule
   (required fields, unique periods, tag permissions), check Baby Buddy's source, not the mock.
 - Baby Buddy stores bare numbers. Which units they are in is recorded once per child in the shared child

@@ -789,7 +789,8 @@ class Nudges:
         sent, skipped = 0, 0
         for kind, entry in sorted(new, key=lambda ke: parse_dt(ke[1].get("start") or ke[1].get("time")) or now):
             who = caregiver_of(entry)
-            person = people.get(who or "")
+            # Said to a speaker (voice.py): it does not know who was talking, and may have misheard, so every phone hears it.
+            person = {"name": "Voice", "role": None, "user_id": 0} if who == "voice" else people.get(who or "")
             if not who or not person or person["user_id"] is None:
                 skipped += 1  # logged from Baby Buddy itself, or by a login nobody has set up in People: no sender to name
                 continue

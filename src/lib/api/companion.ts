@@ -455,6 +455,16 @@ const ownEntries = <T extends { id: Id }>(kind: 'contractions' | 'activities' | 
 const NOT_SENT = 'This milk is still on this phone. It can be changed once there is a connection.'
 const sent = <T>(id: Id, go: () => Promise<T>): Promise<T> => (id < 0 ? Promise.reject(new Error(NOT_SENT)) : go())
 
+// ---- Logging by voice (companion `voice.py`)
+export interface VoiceStatus {
+  on: boolean
+  /** Below the companion's address, with the key in it: whoever has it can log bottles and diapers. Null when off. */
+  path: string | null
+  heardAt: string | null
+  /** `signed_out`: Baby Buddy no longer takes the sign-in of whoever switched it on. */
+  problem: string | null
+}
+
 export const companion = {
   health: () => api<CompanionHealth>(`${COMPANION}/health`),
 
@@ -610,6 +620,13 @@ export const companion = {
     sync: () => api<HatchStatus>(`${COMPANION}/hatch/sync`, { method: 'POST', body: '{}' }),
     /** `child` 0 = do not import this baby. */
     mapBabies: (babies: { id: number; child: Id }[]) => api<HatchStatus>(`${COMPANION}/hatch/babies`, { method: 'PUT', body: JSON.stringify({ babies }) }),
+  },
+
+  voice: {
+    status: () => api<VoiceStatus>(`${COMPANION}/voice`),
+    /** On, with a new address; one given out before stops working. */
+    on: () => api<VoiceStatus>(`${COMPANION}/voice`, { method: 'POST', body: '{}' }),
+    off: () => api<VoiceStatus>(`${COMPANION}/voice`, { method: 'DELETE' }),
   },
 
   people: {

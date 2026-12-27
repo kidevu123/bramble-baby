@@ -14,6 +14,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.9.0',
+    date: 'Dec 27',
+    items: [
+      'Say “log a 90 mL bottle” or “log a wet diaper” to a speaker. It says back what it saved, and “undo that” takes it out. It needs Home Assistant with an AI agent, for example with an Echo turned into its satellite: Settings › Integrations › Voice.',
+      'The Home Screen widget fills its space when no milk is ready in the fridge, with a larger face and clocks.',
+    ],
+  },
+  {
     version: '2.8.0',
     date: 'Dec 26',
     items: ['The Home Screen widget is glass. With your iPhone’s Clear look (hold the Home Screen, Edit, Customize, Clear) your wallpaper shows through it.'],

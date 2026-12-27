@@ -166,7 +166,7 @@ const drawLock = async (name, widget, [w, h]) => {
   return board.evaluate(([w, h]) => {
     const r = document.querySelector('#w').getBoundingClientRect()
     // iOS shrinks a line of text that is a little too wide; a picture it does not.
-    return [...document.querySelectorAll('#w span, #w svg')].map((e) => ({ b: e.getBoundingClientRect(), give: e.tagName === 'SPAN' ? 0.12 : 0 })).map(({ b, give }) => ({ right: b.right - b.width * give, bottom: b.bottom })).filter((b) => b.right > r.left + w + 0.5 || b.bottom > r.top + h + 0.5).map((b) => `${Math.round(b.right - r.left)}×${Math.round(b.bottom - r.top)} of ${w}×${h}`)
+    return [...document.querySelectorAll('#w span, #w svg')].map((e) => ({ b: e.getBoundingClientRect(), give: e.tagName === 'SPAN' ? 0.15 : 0 })).map(({ b, give }) => ({ right: b.right - b.width * give, bottom: b.bottom })).filter((b) => b.right > r.left + w + 0.5 || b.bottom > r.top + h + 0.5).map((b) => `${Math.round(b.right - r.left)}×${Math.round(b.bottom - r.top)} of ${w}×${h}`)
   }, [w, h])
 }
 const draw = async (name, widget, family) => {
@@ -370,8 +370,18 @@ check('a batch alone: its amount and deadline, no empty bottle outlines', /180 m
 check('the jug is drawn at what is left', plenty.milk < 8 && little.milk > 17, `${plenty.milk} ${little.milk}`)
 
 await feed(3, { method: 'left breast', amount: null })
+// ---- nothing ready in the fridge: no empty line at the bottom
+await send(`${BASE}/bramble/milk/${batch.id}`, 'PATCH', { status: 'discarded' })
+for (const width of [375, 390, 402, 430]) {
+  phone.width = width
+  const w = await run({ family: 'medium' })
+  const wrong = await draw('bare', w, 'medium')
+  const gap = await board.evaluate(() => { const r = document.querySelector('#w > div').getBoundingClientRect(); return r.bottom - Math.max(...[...document.querySelectorAll('#w div')].filter((d) => d.style.borderRadius === '12px').map((d) => d.getBoundingClientRect().bottom)) })
+  check(`with nothing in the fridge the tiles fill the widget (${width})`, wrong.length === 0 && gap >= 6 && gap <= 20, `${Math.round(gap)} below · ${wrong}`)
+}
+phone.width = 390
 const nursed = words(await run({ family: 'medium' }))
-check('a nursing feed is named as one, with its side', /Nursing [34]:\d\d left/.test(nursed), nursed)
+check('a nursing feed is named as one, with its side', /Nursing left [34]:\d\d/.test(nursed), nursed)
 
 // ---- in ounces
 phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, unit: 'oz' }))

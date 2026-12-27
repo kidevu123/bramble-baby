@@ -1,15 +1,21 @@
 import { hatchRowSummary, hatchState } from '../lib/hatch'
 import type { IntegrationItem } from '../lib/integrations'
+import { voiceRowSummary, voiceState } from '../lib/voice'
 import { useHatch } from './useHatch'
+import { useVoice } from './useVoice'
 
-export type IntegrationId = 'hatch'
+export type IntegrationId = 'hatch' | 'voice'
 
 /**
- * Every device and account Bramble can read from, in the order the list shows them, each with its own
+ * Every device and account Bramble can read from, and the voice assistant that can log here, in the order the list shows them, each with its own
  * line and where it stands. The Settings page sums them up in one row; Settings › Integrations lists them.
  * A new integration is added here and gets its sheet in IntegrationsSheet.
  */
 export function useIntegrations(): IntegrationItem<IntegrationId>[] {
   const hatch = useHatch(false)
-  return [{ id: 'hatch', title: 'Hatch scale', value: hatchRowSummary(hatch.status), state: hatchState(hatch.status) }]
+  const voice = useVoice(false)
+  return [
+    { id: 'hatch', title: 'Hatch scale', value: hatchRowSummary(hatch.status), state: hatchState(hatch.status) },
+    { id: 'voice', title: 'Voice', value: voiceRowSummary(voice.status), state: voiceState(voice.status) },
+  ]
 }

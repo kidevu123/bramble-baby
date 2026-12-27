@@ -442,17 +442,35 @@ function feedTile(parent, info, share, base, size, art, type, words) {
 }
 
 /** A picture and how long ago, with the amount under it when there is one. */
-function strip(parent, look, info, image, base, height, words) {
+/** The same with the height of the fridge's line as well: the clock has the whole width under the face. */
+function tallFeedTile(parent, info, share, base, size, type) {
+  const s = box(parent, TILES.feed, info, base, size, 6)
+  s.layoutVertically()
+  const top = s.addStack()
+  top.centerAlignContent()
+  const art = Math.floor(size.height - 14 - type * 1.2)
+  show(top, face(art, share, TILES.feed), art, art)
+  top.addSpacer(10)
+  const side = top.addStack()
+  side.layoutVertically()
+  side.size = new Size(size.width - 30 - art, 0)
+  say(side, info.title, 15, C.ink, true)
+  if (info.detail) say(side, info.detail, 15, C.ink, true)
+  s.addSpacer()
+  if (info.at) ticking(s, info.at, type, C.ink)
+  else say(s, 'None yet', 18, C.ink, true)
+}
+function strip(parent, look, info, image, base, height, words, art, type) {
   const s = box(parent, look, info, base, new Size(0, height), 3)
   s.centerAlignContent()
-  show(s, image, 27, 27)
+  show(s, image, art, art)
   s.addSpacer(7)
   const side = s.addStack()
   side.layoutVertically()
   side.size = new Size(words, 0)
-  if (info.at) ticking(side, info.at, 15, C.ink)
+  if (info.at) ticking(side, info.at, type, C.ink)
   else say(side, 'None yet', 12, C.ink, true)
-  if (info.detail) say(side, info.detail, 11, C.ink, true)
+  if (info.detail) say(side, info.detail, type === 15 ? 11 : 12, C.ink, true)
   s.addSpacer()
 }
 
@@ -559,28 +577,32 @@ function build(family, setup, { data, problem }, now) {
   header(w, data, problem, now)
   w.addSpacer(5)
   const share = sinceShare(data, now)
-  const diaper = diaperPicture(27, data.diaper || {}, TILES.diaper)
   if (family === 'small') {
     const art = screen < 390 ? 44 : 48
     const words = Math.floor((wide - 6) / 2) - 18 - 28 - art
     feedTile(w, t.feed, share, null, new Size(0, high - 80), art, screen < 390 ? 14 : 16, words)
     w.addSpacer(5)
-    strip(w, TILES.diaper, t.diaper, diaper, null, 34, words + art - 26)
+    strip(w, TILES.diaper, t.diaper, diaperPicture(27, data.diaper || {}, TILES.diaper), null, 34, words + art - 26, 27, 15)
     return w
   }
-  const tall = high - 75
-  const art = Math.min(66, tall - 14)
-  const right = Math.floor(wide * 0.4)
+  // With milk ready in the fridge its shelf has the bottom line; with none the tiles are taller and what is on them larger.
+  const ready = readyOf(data, now)
+  const tall = high - (ready ? 75 : 41)
+  const right = Math.floor(wide * (ready ? 0.4 : 0.44))
   const left = wide - 6 - right
+  const half = (tall - 6) / 2
   const row = w.addStack()
   row.spacing = 6
-  feedTile(row, t.feed, share, base, new Size(left, tall), art, screen < 390 ? 20 : 23, left - 28 - art)
+  if (ready) {
+    const art = Math.min(66, tall - 14)
+    feedTile(row, t.feed, share, base, new Size(left, tall), art, screen < 390 ? 20 : 23, left - 28 - art)
+  } else tallFeedTile(row, t.feed, share, base, new Size(left, tall), screen < 390 ? 30 : 33)
   const side = row.addStack()
   side.layoutVertically()
   side.spacing = 6
-  strip(side, TILES.diaper, t.diaper, diaper, base, (tall - 6) / 2, right - 54)
-  strip(side, TILES.pump, t.pump, pumpPicture(27, TILES.pump), base, (tall - 6) / 2, right - 54)
-  const ready = readyOf(data, now)
+  const art = ready ? 27 : 35
+  strip(side, TILES.diaper, t.diaper, diaperPicture(art, data.diaper || {}, TILES.diaper), base, half, right - 27 - art, art, ready ? 15 : 17)
+  strip(side, TILES.pump, t.pump, pumpPicture(art, TILES.pump), base, half, right - 27 - art, art, ready ? 15 : 17)
   w.addSpacer() // the fridge sits on the bottom edge, whatever height iOS gives
   if (ready) {
     const shelf = w.addStack()

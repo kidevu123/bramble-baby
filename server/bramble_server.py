@@ -27,11 +27,12 @@ import milk as milk_mod
 import hatch as hatch_mod
 import nudges as nudges_mod
 import people as people_mod
+import voice as voice_mod
 import zones as zones_mod
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 PREFIX = "/bramble"
 AUTH_CACHE_TTL = 600
 AUTH_NEGATIVE_TTL = 30
@@ -738,6 +739,8 @@ class App:
         self.nudges = nudges_mod.Nudges(store, auth.url, auth.host_header)
         delivery.router = self.nudges.route
         self.hatch.on_weight = self.nudges.weight_imported
+        # Bottles and diapers said to a speaker (voice.py): an assistant in the house calls it with the key in its address.
+        self.voice = voice_mod.Voice(store, self.milk, self.entries, self.nudges, VERSION)
 
     def _rename_stored(self) -> None:
         """Stored settings and reminders under today's names (RENAMED_SETTINGS, RENAMED_TAG). Runs on every start."""
@@ -855,6 +858,9 @@ class App:
             claimed = self.widget_codes.claim(claim.get("code") if isinstance(claim, dict) else None)
             return (200, {"token": claimed}) if claimed else (410, {"detail": "This code was used or has run out. Copy the script from Bramble again."})
 
+        if len(parts) == 2 and parts[0] == "assistant":  # the key is the sign-in
+            return self.voice.rpc(method, unquote(parts[1]), headers.get("MCP-Protocol-Version"), body)
+
         token = None
         auth_header = headers.get("Authorization") or ""
         if auth_header.startswith("Token "):
@@ -886,6 +892,8 @@ class App:
                 return self.config_routes(method, data, user)
             if parts == ["widget", "code"] and method == "POST":
                 return 200, {"code": self.widget_codes.make(user_id, token)}
+            if parts and parts[0] == "voice":  # what is said is saved as whoever switched it on
+                return self.voice.http(method, parts, user_id, token)
             if parts and parts[0] == "entries":  # writes to Baby Buddy as the caller
                 return self.entries.http(method, parts, data, user_id, token, self._milk_windows(data.get("windows") if isinstance(data.get("windows"), dict) else None))
             if parts and parts[0] == "nudges":  # keeps the caller's token to read Baby Buddy on its poll

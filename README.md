@@ -102,6 +102,8 @@ family turns on (Settings › Nap window) when sleep timing is what they are wor
   summary. Quiet hours are respected.
 
 ### Devices (optional)
+- **By voice**: "log a 90 mL bottle", "log a wet diaper", "undo that", through Home Assistant with an AI agent, for example with an old Echo
+  turned into its satellite. It says back what it saved: [docs/VOICE.md](docs/VOICE.md).
 - **Hatch Grow** smart changing pad: weighings arrive by themselves, with the time they were taken.
 
 ## How it works

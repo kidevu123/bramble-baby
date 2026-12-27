@@ -2,6 +2,7 @@
  * People: who is in the household and what the timeline calls them. The companion's people table is the
  * source of truth (usePeople); these helpers shape it for the Settings sheet and for attribution.
  */
+import { VOICE_CAREGIVER } from './voice'
 import type { Person, Role } from './api/companion'
 import { ApiError, describeApiError } from './api/client'
 
@@ -41,7 +42,7 @@ export function withTaggedLogins(people: Person[], taggedUsernames: Iterable<str
   for (const raw of taggedUsernames) {
     const username = raw.trim()
     const key = username.toLowerCase()
-    if (!username || seen.has(key)) continue
+    if (!username || seen.has(key) || key === VOICE_CAREGIVER) continue
     seen.add(key)
     extra.push({ username, role: null, name: '', user_id: null, active: true, staff: false, label: capitalise(username), you: false, screen: 'full', simpleActions: ['bottle', 'diaper'] })
   }

@@ -19,7 +19,7 @@ docs/                This file, self-hosting, screenshots
 npm install
 BB_UPSTREAM=http://<your-baby-buddy> npm run dev   # against a real Baby Buddy — careful, real data
 npm test               # unit tests
-python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py   # companion service tests (venv with pywebpush py-vapid cryptography Pillow)
+python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py server/test_voice.py   # companion service tests (venv with pywebpush py-vapid cryptography Pillow)
 ```
 
 ### Isolated end-to-end run (never touches real data)
@@ -46,6 +46,7 @@ node e2e/freezer-reprint.mjs ./e2e/out/freezer-reprint http://localhost:5173 <la
 MOCK_BB=http://127.0.0.1:<bb-port> node e2e/fortify.mjs ./e2e/out/fortify http://localhost:5173 light   # calories and fortified milk: off by default, the switch, Settings goal + strengths (Bobbie), no recipe on the Stash tab, the folded recipe chart in the make sheet and a fortified bottle, fortified premade bottles (24 h), the bottle's calories and kcal tag, History › Day total and Feeding calorie tiles, the pediatrician report (also: dark)
 MOCK_BB=http://127.0.0.1:<bb-port> node e2e/batch-mix.mjs ./e2e/out/batch-mix http://localhost:5173 light   # premade bottles mixed as one batch in four steps, Bottle by bottle; a can typed in (no spoon weight: grams and whole scoops, the one-tap size that fits a level scoop); Enfamil A.R. (its maker's teaspoon, refused past 24 kcal/oz, never rounded past it), the bottles made at the strength; Enfamil NeuroPro Gentlease in spoons and grams with no limit
 MOCK_BB=http://127.0.0.1:<bb-port> node e2e/batch-pour.mjs ./e2e/out/batch-pour http://localhost:5173 light   # a batch mixed ahead in one container (Stash › Make a batch): the steps, its own row, the bottle sheet pouring what she drank (and what she left), adjust, discard, undo
+node e2e/voice.mjs ./e2e/out/voice http://localhost:5173 light   # logging by voice: switched on, the copied address used as an assistant does, the timeline, undo, off
 MOCK_BB=http://127.0.0.1:<bb-port> node e2e/widget.mjs ./e2e/out/widget http://localhost:5173 light   # the iPhone Home Screen widget (widget/bramble-widget.js) on a stand-in for Scriptable: sign-in, what it says, out of reach, a refused token, the sizes (also: dark)
 MOCK_BB=http://127.0.0.1:<bb-port> node e2e/batch-bottles.mjs ./e2e/out/batch-bottles http://localhost:5173 light   # premade bottles poured from a batch (Stash › Make premade bottles › Pour from): nothing added, the batch's strength and deadline, the batch's own sheet opening it, a bottle undone back into the batch
 node e2e/time-zone.mjs ./e2e/out/time-zone http://localhost:5173 light   # the household time zone: seeded by an admin phone (New York), not overwritten by a London phone, moved there with one tap (also: dark)
