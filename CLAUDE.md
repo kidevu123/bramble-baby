@@ -45,6 +45,9 @@ installing and deploying; `README.md` is the public front page (screenshots from
   day alone (`detach`, `skips`). Which days a repeat falls on is worked out twice, in the app and on the server for the reminders: both are held to `server/testdata/calendar-days.json`.
   What can be picked up and where it can go is said in the markup (`data-occ`, `data-grip`, `data-sticker`, `data-col`, `data-day`, `data-bin`), and everything a drag does can also be
   done by a tap (the event's sheet). What was logged about the baby is History, not the calendar.
+- **A linked calendar is read, never written** (`server/linked_calendars.py`, Settings › Integrations › Calendar): its events carry `from`, have no `data-occ` or grip, open `LinkedSheet` instead of `EventSheet`, and
+  come from the server with each day of a repeat worked out there. Its link is a key to the whole calendar: never sent back to a phone, never logged. Only public https addresses are fetched, checked at every redirect
+  (`BRAMBLE_CALENDAR_LAN=1` for a family with its own calendar server, and for the probe). A reading that fails keeps the last one and says so.
 - **Configuration lives in Settings.** Daily-use screens (log sheets, label sheet, Home) never carry their own
   settings panels or unit toggles. Settings is a list of rows that open focused sheets
   (`MorePage.tsx`), one card a subject (milk, the child, the household): a new row goes under its subject, says its state in a few words, and is
@@ -106,7 +109,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
   changed `text` keeps the old one in `aliases`, or entries already logged stop counting). An unmarked item is "not marked", never "missed"
   or "delayed": the app says to tell the doctor and does not diagnose.
 - `npm run check` (typecheck, lint, unit tests, build) must pass before any push. Server tests:
-  `python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py server/test_voice.py server/test_family_calendar.py` (needs a venv with `pywebpush py-vapid cryptography Pillow`).
+  `python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py server/test_voice.py server/test_family_calendar.py server/test_linked_calendars.py` (needs a venv with `pywebpush py-vapid cryptography Pillow`).
 - The mock backend in `e2e/mock-babybuddy.mjs` is not Baby Buddy; when in doubt about an API rule
   (required fields, unique periods, tag permissions), check Baby Buddy's source, not the mock.
 - Baby Buddy stores bare numbers. Which units they are in is recorded once per child in the shared child

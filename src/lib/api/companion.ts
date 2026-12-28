@@ -3,7 +3,7 @@
  * It stores what Baby Buddy has no model for (contractions, activities, milestones, shared child
  * settings, reminders) and delivers Web Push notifications. Auth reuses the Baby Buddy API token.
  */
-import type { CalendarEvent } from '../calendar'
+import type { CalendarEvent, LinkedEvent } from '../calendar'
 import type { FortifySettings } from '../fortify'
 import type { NicuStay } from '../preterm'
 import type { PumpSpec } from '../pumps'
@@ -456,6 +456,19 @@ const ownEntries = <T extends { id: Id }>(kind: 'contractions' | 'activities' | 
 const NOT_SENT = 'This milk is still on this phone. It can be changed once there is a connection.'
 const sent = <T>(id: Id, go: () => Promise<T>): Promise<T> => (id < 0 ? Promise.reject(new Error(NOT_SENT)) : go())
 
+// ---- Calendars read from a link (companion `linked_calendars.py`)
+export interface LinkedCalendar {
+  id: number
+  name: string
+  host: string
+  who: string[]
+  readAt: string | null
+  problem: string | null
+  /** It will not mend by waiting: the link was refused, or has not answered for hours. */
+  attention: boolean
+  events: number
+}
+
 // ---- Logging by voice (companion `voice.py`)
 export interface VoiceStatus {
   on: boolean
@@ -505,6 +518,16 @@ export const companion = {
   milestones: {
     list: (child: Id) => api<Milestone[]>(`${COMPANION}/milestones`, { query: { child } }),
     ...ownEntries<Milestone>('milestones'),
+  },
+
+  /** Google, iCloud and other calendars read into the family's (server/linked_calendars.py). A link is only ever sent, never given back. */
+  calendars: {
+    status: () => api<{ calendars: LinkedCalendar[] }>(`${COMPANION}/calendar/links`),
+    add: (body: { url: string; who: string[] }) => api<{ calendars: LinkedCalendar[] }>(`${COMPANION}/calendar/links`, { method: 'POST', body: JSON.stringify(body) }),
+    change: (id: number, body: { name?: string; who?: string[] }) => api<{ calendars: LinkedCalendar[] }>(`${COMPANION}/calendar/links/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    remove: (id: number) => api<{ calendars: LinkedCalendar[] }>(`${COMPANION}/calendar/links/${id}`, { method: 'DELETE' }),
+    sync: () => api<{ calendars: LinkedCalendar[] }>(`${COMPANION}/calendar/links/sync`, { method: 'POST', body: '{}' }),
+    events: () => api<{ events: LinkedEvent[] }>(`${COMPANION}/calendar/linked`),
   },
 
   /** The household's calendar (server/family_calendar.py): every change is whole or not at all, and names the copies it was made to. */

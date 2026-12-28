@@ -33,7 +33,7 @@ import zones as zones_mod
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 PREFIX = "/bramble"
 AUTH_CACHE_TTL = 600
 AUTH_NEGATIVE_TTL = 30
@@ -972,7 +972,7 @@ class App:
             return self.crud(head, method, parts, query, data)
 
         if head == "calendar":
-            return self.calendar.http(method, parts, data, user_id)
+            return self.calendar.http(method, parts, data, user_id, query)
 
         if head == "reminders":
             return self.reminders(method, parts, query, data)
@@ -1397,6 +1397,7 @@ def main() -> None:
     delivery.start()
     app.hatch.start()
     app.nudges.start()
+    app.calendar.links.start()  # Google, iCloud and other calendars read into the family's (linked_calendars.py)
     app.people.django.warm()
     server = serve("127.0.0.1", port, app)
     log.info("bramble server %s on 127.0.0.1:%s push=%s%s", VERSION, port, app.vapid.enabled, f" ({app.vapid.problem})" if app.vapid.problem else "")
@@ -1408,6 +1409,7 @@ def main() -> None:
         delivery.stop()
         app.hatch.stop()
         app.nudges.stop()
+        app.calendar.links.stop()
         server.server_close()
 
 

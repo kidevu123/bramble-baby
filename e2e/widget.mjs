@@ -58,7 +58,7 @@ class DrawContext {
   getImage() { if (this.opaque !== false) throw new Error('an opaque picture'); return { svg: this.out.join(''), size: this.size } }
 }
 class LinearGradient {}
-const Font = { boldRoundedSystemFont: (size) => ({ size, weight: 800 }), mediumRoundedSystemFont: (size) => ({ size, weight: 500 }) }
+const Font = { boldRoundedSystemFont: (size) => ({ size, weight: 800 }), boldSystemFont: (size) => ({ size, weight: 800 }), mediumRoundedSystemFont: (size) => ({ size, weight: 500 }) }
 class Stack {
   constructor(type = 'stack') { Object.assign(this, { type, kids: [], dir: 'row', pad: [0, 0, 0, 0] }) }
   put(kid) { this.kids.push(kid); return kid }
@@ -75,6 +75,7 @@ class ListWidget extends Stack {
   constructor() { super('widget'); this.dir = 'column'; this.pad = [16, 16, 16, 16] }
   async presentSmall() { phone.shown = ['small', this] }
   async presentMedium() { phone.shown = ['medium', this] }
+  async presentLarge() { phone.shown = ['large', this] }
 }
 class Request {
   constructor(url) { this.url = url; this.method = 'GET' }
@@ -89,6 +90,15 @@ class Request {
     return r.text()
   }
 }
+// Apple's symbols cannot be drawn here: the app's own drawing of the same thing stands in for each (StickerArt.tsx), for a look only.
+const SYMBOL_ART = (() => {
+  const art = readFileSync(new URL('../src/features/calendar/StickerArt.tsx', import.meta.url), 'utf8')
+  const list = /const SYMBOLS = \{([^}]*)\}/.exec(SOURCE)[1]
+  return Object.fromEntries([...list.matchAll(/(\w+): '([^']+)'/g)].map(([, id, name]) => {
+    const jsx = new RegExp(`\\n  ${id}: (?:\\(([\\s\\S]*?)\\n  \\)|(<path[^\\n]*))`).exec(art)
+    return [name, (jsx?.[1] ?? jsx?.[2] ?? '').replace(/<\/?>/g, '').replace(/\{\.\.\.F\}/g, 'fill="currentColor" stroke="none"').replace(/,\s*$/, '')]
+  }))
+})()
 const FILE = '/scripts/Bramble.js' // the script's own file, kept in iCloud or on the phone as Scriptable is set
 const files = (iCloud) => {
   const own = (p) => { if (p === FILE && iCloud !== phone.iCloud) throw new Error('the script is not in this place'); return p === FILE }
@@ -97,7 +107,7 @@ const files = (iCloud) => {
     readString: (p) => (own(p) ? phone.script : phone.files.get(p)), writeString: (p, t) => { if (own(p)) phone.script = t; else phone.files.set(p, t) }, remove: (p) => void phone.files.delete(p),
   }
 }
-const run = async ({ family = null, answers = [], source = SOURCE }) => {
+const run = async ({ family = null, answers = [], source = SOURCE, param = null }) => {
   phone.script = source
   phone.alerts = []
   phone.shown = null
@@ -123,6 +133,8 @@ const run = async ({ family = null, answers = [], source = SOURCE }) => {
     Keychain: { contains: (k) => phone.keychain.has(k), get: (k) => phone.keychain.get(k), set: (k, v) => void phone.keychain.set(k, v), remove: (k) => void phone.keychain.delete(k) },
     FileManager: { local: () => files(false), iCloud: () => files(true) },
     module: { filename: FILE },
+    args: { widgetParameter: param },
+    SFSymbol: { named: (name) => { const s = { applyFont(f) { s.image.size = new Size(f.size, f.size) }, image: { symbol: name, svg: SYMBOL_ART[name] ?? '', size: new Size(24, 24) } }; return s } },
     DateFormatter: class { useNoDateStyle() {} useShortTimeStyle() {} string(d) { return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) } },
     Device: { screenSize: () => new Size(phone.width, 844) },
     config: { runsInWidget: Boolean(family) && !family.startsWith('accessory'), runsInAccessoryWidget: Boolean(family?.startsWith('accessory')), widgetFamily: family },
@@ -151,14 +163,15 @@ const grows = (n) => !n.size?.width && Boolean(n.kids?.some((k) => (n.dir === 'r
 const html = (n, parent = null) => {
   if (n.type === 'spacer') return `<i style="flex:${n.length ? `0 0 ${n.length}px` : '1 1 0'}"></i>`
   if (n.type === 'text' || n.type === 'date') return `<span style="font-size:${n.font.size}px;font-weight:${n.font.weight};color:${css(n.textColor)};${n.shadowColor ? `text-shadow:0 0 ${n.shadowRadius}px ${css(n.shadowColor)}` : ''};white-space:${n.lineLimit ? 'pre' : 'normal'};line-height:1.2">${flat(n)[0]}</span>`
+  if (n.type === 'image' && n.image.symbol) return `<svg style="flex:none;color:${css(n.tintColor)}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="${n.imageSize.width}" height="${n.imageSize.height}" viewBox="0 0 24 24">${n.image.svg}</svg>`
   if (n.type === 'image') return `<svg style="flex:none" width="${n.imageSize.width}" height="${n.imageSize.height}" viewBox="0 0 ${n.image.size.width} ${n.image.size.height}">${clear ? n.image.svg.replace(/#[0-9a-f]{6}/g, '#ffffff') : n.image.svg}</svg>`
   const [t, r, b, l] = n.pad
   return `<div style="display:flex;flex:${grows(n) && parent?.dir === 'row' ? '1 1 auto' : 'none'};${parent?.dir === 'column' ? `align-self:${grows(n) ? 'stretch' : 'flex-start'};` : ''}box-sizing:border-box;flex-direction:${n.dir};${n.center ? 'align-items:center;' : ''}gap:${n.spacing ?? 0}px;padding:${t}px ${r}px ${b}px ${l}px;${ground(n)}border-radius:${n.cornerRadius ?? 0}px;${n.size?.width ? `width:${n.size.width}px;` : ''}${n.size?.height ? `height:${n.size.height}px;` : ''}${n.type === 'widget' ? 'width:100%;height:100%;border-radius:22px' : ''}">${n.kids.map((k) => html(k, n)).join('')}</div>`
 }
 // The sizes iOS gives a widget on a phone this wide.
-const SIZES = { 375: { small: [148, 148], medium: [321, 148] }, 390: { small: [158, 158], medium: [338, 158] }, 402: { small: [164, 164], medium: [349, 164] }, // 402: measured on a phone
-  430: { small: [170, 170], medium: [364, 170] } }
-const board = await (await browser.newContext({ viewport: { width: 460, height: 260 }, deviceScaleFactor: 2 })).newPage()
+const SIZES = { 375: { small: [148, 148], medium: [321, 148], large: [321, 324] }, 390: { small: [158, 158], medium: [338, 158], large: [338, 354] }, 402: { small: [164, 164], medium: [349, 164], large: [349, 367] }, // 402: measured on a phone
+  430: { small: [170, 170], medium: [364, 170], large: [364, 382] } }
+const board = await (await browser.newContext({ viewport: { width: 460, height: 440 }, deviceScaleFactor: 2 })).newPage()
 // The Lock Screen: one colour on the wallpaper, in the sizes iOS gives the rectangle and the circle on a small phone.
 const drawLock = async (name, widget, [w, h]) => {
   await board.setContent(`<body style="margin:24px;background:#b39c86;font-family:Nunito,ui-rounded,system-ui"><div id="w" style="width:${w}px;height:${h}px;${w === h ? 'border-radius:50%;background:#0003;overflow:hidden' : ''}">${html(widget)}</div>`)
@@ -231,7 +244,7 @@ check('the lasting sign-in is never in what is copied', !copied.includes(await p
 await page.waitForTimeout(800)
 const again = await copy()
 check('a second tap copies a new code', again !== copied && again.length === copied.length)
-check('five steps, with the way to the App Store', (await sheet.locator('.widget-steps > li').count()) === 5 && /apps\.apple\.com\/app\/scriptable\/id\d+$/.test(await sheet.getByRole('link', { name: 'Open the App Store' }).getAttribute('href')))
+check('six steps, with the way to the App Store', (await sheet.locator('.widget-steps > li').count()) === 6 && /apps\.apple\.com\/app\/scriptable\/id\d+$/.test(await sheet.getByRole('link', { name: 'Open the App Store' }).getAttribute('href')))
 check('its picture loads', await sheet.locator('.widget-stage img').evaluate((i) => i.complete && i.naturalWidth > 300))
 await page.waitForTimeout(400)
 await page.screenshot({ path: `${OUT}/settings-${SCHEME}.png` })
@@ -418,6 +431,55 @@ await run({ family: 'small', source: SOURCE.replace("title: 'Diaper'", 'title: n
 check('is still mended by the next one', phone.script === newer)
 phone.serves = null
 check('no sign-in is sent for the script', phone.requests.filter((r) => r.url.endsWith('/widget.js')).every((r) => !r.auth && r.method === 'GET' && r.stopsRedirects))
+
+// ---- the calendar, as an option: the same script with "calendar" as the widget's Parameter
+const cal = (family, more = {}) => run({ family, param: 'Calendar', ...more })
+check('with nothing planned it says so, in every size', /Nothing planned/.test(words(await cal('small'))) && /Nothing planned/.test(words(await cal('medium'))) && /Nothing planned/.test(words(await cal('large'))) && /Nothing planned/.test(words(await cal('accessoryRectangular'))) && words(await cal('accessoryInline')) === 'Nothing planned')
+const wallOf = (d) => new Date(d.getTime() - d.getTimezoneOffset() * MIN).toISOString().slice(0, 16)
+const at = (days, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return wallOf(d) }
+const plan = (id, title, sticker, start, end, over = {}) => ({ id: `widget-${id}`, title, sticker, start, end, allDay: false, who: [], repeat: null, until: null, skips: [], todo: false, done: [], remind: null, notes: '', ...over })
+const hm = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+const soonEnd = new Date(Math.ceil((Date.now() + 4 * MIN) / MIN) * MIN)
+await send(`${BASE}/bramble/calendar`, 'PUT', { child, remove: [], put: [
+  plan('now-1', 'Walk', 'walk', wallOf(new Date(soonEnd.getTime() - 60 * MIN)), wallOf(soonEnd)),
+  plan('visit-1', 'Dr. Lee, Pediatrics', 'doctor', at(1, 10, 10), at(1, 10, 40), { who: [`child:${child}`] }),
+  plan('bins-1', 'Bins', 'clean', at(1, 7), at(1, 7, 10), { who: ['user:admin'] }),
+  plan('mimi-1', 'Grandma visits', 'visit', at(2, 0), at(4, 0), { allDay: true }),
+  plan('dinner-1', 'Dinner with Sam and Walt', 'dinner', at(9, 18, 30), at(9, 20)),
+  plan('class-1', 'Swimming', 'gym', at(12, 9), at(12, 10), { who: [`child:${child}`] }),
+  plan('shots-1', 'Shots', 'shots', at(20, 9), at(20, 9, 20), { who: [`child:${child}`] }),
+] })
+phone.requests = []
+const plans = await cal('medium')
+const planned = words(plans)
+const tomorrow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(new Date().getDay() + 1) % 7]
+check('medium: today’s date and the next three, the one going on first', planned.startsWith(`${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date().getDay()]} ${new Date().getDate()} `) && planned.includes(`Walk Until ${hm(soonEnd)} Bins ${tomorrow} 7:00 AM · `) && planned.includes(`Dr. Lee, Pediatrics ${tomorrow} 10:10 AM · Ada`) && !/Grandma/.test(planned), planned)
+check('no clock of the baby’s on it, and a tap opens the calendar', all(plans, (n) => n.type === 'date').length === 0 && plans.url === `${HOST}/calendar` && !/Bottle|Nursing/.test(planned))
+check('a colour says who, a drawing what', all(plans, (n) => n.type === 'image').map((n) => n.image.symbol).join() === 'figure.walk,sparkles,stethoscope' && all(plans, (n) => n.backgroundGradient).map((n) => n.backgroundGradient.colors[0].hex).join() === '#9b7cff,#d0447f,#fd753f')
+check('it is drawn again when what is going on ends', Math.abs(plans.refreshAfterDate - soonEnd) < 5000, (plans.refreshAfterDate - soonEnd) / MIN)
+check('it only reads, only from Bramble', phone.requests.length === 4 && phone.requests.every((q) => q.method === 'GET' && q.url.startsWith(`${HOST}/`) && q.stopsRedirects), phone.requests.map((q) => q.url).join(' '))
+for (const width of [375, 390, 402, 430]) {
+  phone.width = width
+  for (const family of ['medium', 'small', 'large']) {
+    const wrong = await draw(`calendar-${family}`, await cal(family), family)
+    check(`calendar, ${family}, fits on a phone ${width} wide`, wrong.length === 0, wrong.join(' | '))
+  }
+}
+phone.width = 390
+const large = words(await cal('large'))
+check('large: under a heading for each day', /Today Walk .* Tomorrow Bins 7:00 AM .* Dr\. Lee, Pediatrics 10:10 AM · Ada .*Grandma visits All day/.test(large), large)
+check('its panes are see-through too', all(await cal('large'), (n) => n.type === 'stack' && n.backgroundGradient).every((n) => n.backgroundGradient.colors.every((c) => c.alpha < 0.4)))
+for (const [family, size] of [['accessoryRectangular', [157, 70]], ['accessoryCircular', [70, 70]]]) {
+  const w = await cal(family)
+  const wrong = await drawLock(`calendar-${family}`, w, size)
+  check(`calendar on the Lock Screen, ${family}`, wrong.length === 0 && (family === 'accessoryCircular' || new RegExp(`Walk Until ${hm(soonEnd)} ${tomorrow} 7:00 AM Bins`).test(words(w))), wrong.join(' | ') + words(w))
+}
+phone.offline = true
+check('out of reach: the last plans, and it says so', /Not reached/.test(words(await cal('medium'))) && /Dr\. Lee/.test(words(phone.widget)))
+phone.offline = false
+check('without the Parameter it is the widget it was', /Nursing/.test(words(await run({ family: 'medium' }))))
+await run({ answers: ['Preview calendar'] })
+check('it can be looked at in Scriptable first', phone.shown?.[0] === 'medium' && /Dr\. Lee/.test(words(phone.shown[1])))
 
 // ---- when it cannot read
 phone.offline = true

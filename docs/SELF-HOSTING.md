@@ -36,6 +36,9 @@ The companion service checks tokens against Baby Buddy over `http://127.0.0.1`. 
 creates the file). The push contact (`BRAMBLE_VAPID_SUB`) and the printer (`BRAMBLE_PRINTER`) can go there too, or
 be set from the app (Settings › Notifications, Settings › Milk labels & printer), which wins.
 
+A calendar linked in Settings › Integrations › Calendar has to be at a public https address. If your family's calendar server stands in
+the house, put `BRAMBLE_CALENDAR_LAN=1` in that file; the companion then also reads http and home addresses.
+
 ### Bramble for another family
 
 Each family runs its own copy: its own Baby Buddy and its own Bramble companion, on its own machine (an old laptop,

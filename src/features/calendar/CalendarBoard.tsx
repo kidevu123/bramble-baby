@@ -2,16 +2,17 @@ import { addDays, differenceInCalendarDays, format, isSameDay, isSameMonth, star
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckIcon, PlusIcon, TrashIcon } from '../../components/icons'
-import { useCalendar } from '../../hooks/useCalendar'
+import { useCalendar, useLinkedEvents } from '../../hooks/useCalendar'
 import { useChildren } from '../../hooks/useChildren'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import { usePeople } from '../../hooks/usePeople'
 import {
-  applied, birthdays, countdown, dayKey, dayWord, fresh, fromLocal, inverse, isBanner, landing, layoutDay, membersOf, moved, nextHour, occurrences, onDay, onThe, retime, skipDay, softWords, stickerOf, STICKERS, tick, timeRange, toneFor, whenLine, whoWords,
+  applied, birthdays, countdown, dayKey, dayWord, fresh, fromLocal, inverse, isBanner, landing, layoutDay, linkedEvents, membersOf, moved, nextHour, occurrences, onDay, onThe, retime, skipDay, softWords, stickerOf, STICKERS, tick, timeRange, toneFor, whenLine, whoWords,
   type Block, type CalendarEvent, type Changes, type Member, type Occurrence, type Spot,
 } from '../../lib/calendar'
 import { hhmmToHours } from '../../lib/time'
 import { EventSheet } from './EventSheet'
+import { LinkedSheet } from './LinkedSheet'
 import { hasSticker, StickerArt } from './StickerArt'
 import { useCalendarDrag, type Drag } from './useCalendarDrag'
 import { turned, type View } from './views'
@@ -34,6 +35,9 @@ export function CalendarBoard({ view, date, onDate, now, wide = false, side = nu
   const { settings } = useChildSettings(child?.id ?? null)
   const members = useMemo(() => membersOf(children, people), [children, people])
   const { events, error, change, refetch } = useCalendar(child?.id ?? null)
+  const linked = useLinkedEvents()
+  /** Bramble's own events, which can be changed, and those of the linked calendars, which can only be looked at. */
+  const shown = useMemo(() => [...events, ...linkedEvents(linked, members)], [events, linked, members])
 
   const days = useMemo(() => {
     if (view === 'day') return [startOfDay(date)]
@@ -41,16 +45,16 @@ export function CalendarBoard({ view, date, onDate, now, wide = false, side = nu
     return Array.from({ length: view === 'week' ? 7 : 42 }, (_, i) => addDays(first, i))
   }, [view, date])
   const strip = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(date), i)), [date])
-  const occs = useMemo(() => occurrences(events, days[0], days[days.length - 1]), [events, days])
+  const occs = useMemo(() => occurrences(shown, days[0], days[days.length - 1]), [shown, days])
   const born = useMemo(() => birthdays(children, days[0], days[days.length - 1]), [children, days])
   const todayKey = dayKey(now)
   /** The wall's list: the rest of today, and what comes after it this fortnight. */
   const soon = useMemo(() => {
     if (!wide) return null
     const today = fromLocal(todayKey)
-    const all = occurrences(events, today, addDays(today, 14))
+    const all = occurrences(shown, today, addDays(today, 14))
     return { today: all.filter((o) => onDay(o, today)), later: all.filter((o) => o.start >= addDays(today, 1) && !(o.event.repeat && ['day', 'weekday'].includes(o.event.repeat))).filter((o, i, list) => list.findIndex((x) => x.event.id === o.event.id) === i).slice(0, 4), born: birthdays(children, today, today) }
-  }, [wide, events, children, todayKey])
+  }, [wide, shown, children, todayKey])
 
   // ---- who the next sticker is for: one tap goes round the family, and the tray takes that person's colour
   const [painter, setPainter] = useState('')
@@ -59,6 +63,7 @@ export function CalendarBoard({ view, date, onDate, now, wide = false, side = nu
   const next = members[(at + 1) % members.length]
 
   const [open, setOpen] = useState<{ event: CalendarEvent; day: string; isNew: boolean } | null>(null)
+  const [looking, setLooking] = useState<Occurrence | null>(null)
   const [note, setNote] = useState<Note | null>(null)
   const [landed, setLanded] = useState<string | null>(null)
   useEffect(() => {
@@ -159,7 +164,7 @@ export function CalendarBoard({ view, date, onDate, now, wide = false, side = nu
   /** The day lit up under what is carried, when it is the day as a whole that takes it. */
   const target = drag?.spot && (drag.spot.minutes === null || ghost?.allDay) ? dayKey(drag.spot.day) : null
 
-  const openOcc = (o: Occurrence) => setOpen({ event: o.event, day: o.day, isNew: false })
+  const openOcc = (o: Occurrence) => (o.event.from ? setLooking(o) : setOpen({ event: o.event, day: o.day, isNew: false }))
   const doTick = (o: Occurrence) => void change({ put: [tick(o)], remove: [] }).then((why) => why && setNote({ text: `Not saved. ${why}`, bad: true, actions: [] }))
   const shared = { members, now, wide, landed, lifted: dragged && drag?.kind === 'occ' ? dragged.key : null, onOpen: openOcc, onTick: doTick }
 
@@ -263,11 +268,12 @@ export function CalendarBoard({ view, date, onDate, now, wide = false, side = nu
           if (why) return why
           const before = events
           setNote({ text, actions: [{ label: 'Undo', go: () => { setNote(null); void change(inverse(before, changes)).then((w) => w && setNote({ text: w, bad: true, actions: [] })) } }] })
-          const shown = applied(before, changes).find((e) => e.id === changes.put[0]?.id)
-          if (shown) setLanded(`${shown.id}/${shown.start.slice(0, 10)}`)
+          const now = applied(before, changes).find((e) => e.id === changes.put[0]?.id)
+          if (now) setLanded(`${now.id}/${now.start.slice(0, 10)}`)
           return null
         }}
       />
+      <LinkedSheet o={looking} members={members} now={now} onClose={() => setLooking(null)} />
     </div>
   )
 }
@@ -290,7 +296,10 @@ interface Shared {
   onTick: (o: Occurrence) => void
 }
 
-const label = (o: Occurrence, members: Member[]) => `${o.event.title}, ${format(o.start, 'EEEE, MMMM d')}, ${whenLine(o)}, ${whoWords(o.event.who, members)}${o.event.todo ? (o.done ? ', done' : ', to do') : ''}`
+/** What can be picked up: an event of a linked calendar stays where that calendar has it. */
+const held = (o: Occurrence) => (o.event.from ? undefined : o.key)
+
+const label = (o: Occurrence, members: Member[]) => `${o.event.title}, ${format(o.start, 'EEEE, MMMM d')}, ${whenLine(o)}, ${whoWords(o.event.who, members)}${o.event.from ? `, from ${o.event.from}` : ''}${o.event.todo ? (o.done ? ', done' : ', to do') : ''}`
 
 function TickBox({ o, onTick }: { o: Occurrence; onTick: (o: Occurrence) => void }) {
   return (
@@ -303,7 +312,7 @@ function TickBox({ o, onTick }: { o: Occurrence; onTick: (o: Occurrence) => void
 /** An event as one line: the all-day row, a wide month. */
 function Chip({ o, members, landed, lifted, onOpen, wide }: { o: Occurrence } & Shared) {
   return (
-    <button type="button" className={['cal-chip', o.key === landed ? 'is-landed' : '', o.key === lifted ? 'is-lifted' : '', o.done ? 'is-done' : ''].filter(Boolean).join(' ')} data-occ={o.key} data-tone={toneFor(o.event.who, members)} onClick={() => onOpen(o)} aria-label={label(o, members)}>
+    <button type="button" className={['cal-chip', o.key === landed ? 'is-landed' : '', o.key === lifted ? 'is-lifted' : '', o.done ? 'is-done' : '', o.event.from ? 'is-linked' : ''].filter(Boolean).join(' ')} data-occ={held(o)} data-tone={toneFor(o.event.who, members)} onClick={() => onOpen(o)} aria-label={label(o, members)}>
       <StickerArt id={o.event.sticker} />
       <span className="truncate">{o.event.title}</span>
       {wide && !o.event.allDay ? <span className="cal-chip-time">{format(o.start, o.start.getMinutes() ? 'h:mm' : 'h a')}</span> : null}
@@ -421,9 +430,9 @@ function EventBlock({ b, single, hour, stretching, members, wide, landed, lifted
   const px = ((b.bottom - b.top) / 60) * hour
   // Beside another event a column of the wall is as narrow as a phone's, and is laid out like one.
   const roomy = single || (wide && b.lanes === 1)
-  const cls = ['cal-block', roomy ? 'is-roomy' : '', roomy && !single ? 'is-week' : '', px < 44 ? 'is-low' : '', o.key === landed ? 'is-landed' : '', o.key === lifted || stretching ? 'is-lifted' : '', o.done ? 'is-done' : ''].filter(Boolean).join(' ')
+  const cls = ['cal-block', roomy ? 'is-roomy' : '', roomy && !single ? 'is-week' : '', px < 44 ? 'is-low' : '', o.key === landed ? 'is-landed' : '', o.key === lifted || stretching ? 'is-lifted' : '', o.done ? 'is-done' : '', o.event.from ? 'is-linked' : ''].filter(Boolean).join(' ')
   return (
-    <div className={cls} data-occ={o.key} data-tone={toneFor(o.event.who, members)} style={{ ...spanStyle(b.top, b.bottom - b.top), left: `calc(${(b.lane / b.lanes) * 100}% + 1px)`, width: `calc(${100 / b.lanes}% - 3px)` }}>
+    <div className={cls} data-occ={held(o)} data-tone={toneFor(o.event.who, members)} style={{ ...spanStyle(b.top, b.bottom - b.top), left: `calc(${(b.lane / b.lanes) * 100}% + 1px)`, width: `calc(${100 / b.lanes}% - 3px)` }}>
       <button type="button" className="cal-block-main" onClick={() => onOpen(o)} aria-label={label(o, members)}>
         <span className="cal-block-in">
         {hasSticker(o.event.sticker) && (roomy || px >= 40) && !(o.event.todo && roomy && !single) ? <StickerArt id={o.event.sticker} className="cal-block-art" /> : null}
@@ -440,7 +449,7 @@ function EventBlock({ b, single, hour, stretching, members, wide, landed, lifted
         </span>
       </button>
       {o.event.todo && roomy && b.lanes < (single ? 3 : 2) ? <TickBox o={o} onTick={onTick} /> : null}
-      <span className="cal-grip" data-grip={o.key} aria-hidden />
+      {o.event.from ? null : <span className="cal-grip" data-grip={o.key} aria-hidden />}
     </div>
   )
 }
@@ -466,7 +475,7 @@ function MonthGrid({ days, date, occs, born, target, onDate, ...shared }: { days
           const some = list.length > fits ? list.slice(0, fits - (wide ? 0 : 1)) : list
           const cls = ['cal-cell', isSameMonth(d, date) ? '' : 'is-other', isSameDay(d, now) ? 'is-today' : '', !wide && isSameDay(d, date) ? 'is-chosen' : '', target === key ? 'is-target' : ''].filter(Boolean).join(' ')
           return (
-            <div key={key} className={cls} data-day={key} data-keep onClick={(e) => (wide && e.target instanceof Element && e.target.closest('[data-occ]') ? undefined : onDate(d, wide ? 'day' : 'month'))}>
+            <div key={key} className={cls} data-day={key} data-keep onClick={(e) => (wide && e.target instanceof Element && e.target.closest('.cal-chip') ? undefined : onDate(d, wide ? 'day' : 'month'))}>
               <button type="button" className="cal-cell-num" aria-label={`${format(d, 'EEEE, MMMM d')}, ${list.length} event${list.length === 1 ? '' : 's'}`} aria-current={isSameDay(d, now) ? 'date' : undefined}>
                 {format(d, 'd')}
               </button>
@@ -476,7 +485,7 @@ function MonthGrid({ days, date, occs, born, target, onDate, ...shared }: { days
                   wide ? (
                     <Chip key={o.key} o={o} {...shared} />
                   ) : (
-                    <span key={o.key} className={o.key === shared.lifted ? 'cal-dot is-lifted' : 'cal-dot'} data-occ={o.key} data-tone={toneFor(o.event.who, members)}>
+                    <span key={o.key} className={['cal-dot', o.key === shared.lifted ? 'is-lifted' : '', o.event.from ? 'is-linked' : ''].filter(Boolean).join(' ')} data-occ={held(o)} data-tone={toneFor(o.event.who, members)}>
                       <StickerArt id={o.event.sticker} />
                     </span>
                   ),
@@ -507,7 +516,7 @@ function Agenda({ day, occs, born, members, now, onOpen, onTick, lifted, title, 
       {occs.length === 0 && born.length === 0 ? <p className="small muted">{empty}</p> : null}
       <ul>
         {occs.map((o) => (
-          <li key={o.key} className={['cal-row', o.key === lifted ? 'is-lifted' : '', o.done ? 'is-done' : ''].filter(Boolean).join(' ')} data-occ={o.key} data-tone={toneFor(o.event.who, members)}>
+          <li key={o.key} className={['cal-row', o.key === lifted ? 'is-lifted' : '', o.done ? 'is-done' : '', o.event.from ? 'is-linked' : ''].filter(Boolean).join(' ')} data-occ={held(o)} data-tone={toneFor(o.event.who, members)}>
             <button type="button" className="cal-row-main" onClick={() => onOpen(o)} aria-label={label(o, members)}>
               <span className="cal-disc" aria-hidden>
                 <StickerArt id={o.event.sticker} />

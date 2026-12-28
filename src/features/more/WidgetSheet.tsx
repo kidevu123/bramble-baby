@@ -92,6 +92,10 @@ function WidgetSteps() {
           <span className="small">Hold the Home Screen, tap Edit, Add Widget, Scriptable: small or medium. Then hold the widget, tap Edit Widget and pick Bramble as the script. It also fits the Lock Screen: the rectangle or the circle.</span>
         </li>
         <li>
+          <span className="strong">Or your calendar</span>
+          <span className="small">Add another widget the same way and type calendar as its Parameter in Edit Widget. It shows the date and what comes next. Small, medium, large or on the Lock Screen. Optional.</span>
+        </li>
+        <li>
           <span className="strong">For Liquid Glass</span>
           <span className="small">Hold the Home Screen, tap Edit, Customize, then Clear. Your wallpaper shows through the widget. iOS makes every icon clear with it. Optional.</span>
         </li>

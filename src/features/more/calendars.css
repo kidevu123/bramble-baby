@@ -1,0 +1,45 @@
+/* Settings › Integrations › Calendars. */
+.linked-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-4);
+}
+.linked-list li + li {
+  border-top: 1px solid var(--line);
+}
+.linked-row {
+  width: 100%;
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  text-align: left;
+}
+.linked-row svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--accent-ink);
+}
+.linked-name {
+  display: block;
+  font-weight: var(--w-head);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.linked-line {
+  display: block;
+}
+.linked-line.is-bad {
+  color: var(--orange-text);
+}
+.linked-more {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+}
+.linked-steps {
+  gap: var(--space-4);
+}

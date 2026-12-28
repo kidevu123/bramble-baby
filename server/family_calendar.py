@@ -19,6 +19,7 @@ import re
 import threading
 from datetime import date, datetime, timedelta, timezone
 
+import linked_calendars
 import zones
 
 log = logging.getLogger("bramble.calendar")
@@ -169,12 +170,17 @@ class FamilyCalendar:
         self.store = store
         self._planned_at: datetime | None = None
         self._plan_lock = threading.Lock()
+        self.links = linked_calendars.LinkedCalendars(store)
         with store.lock:
             store.conn.executescript(SCHEMA)
             store.conn.execute("CREATE TABLE IF NOT EXISTS family_calendar_child (one INTEGER PRIMARY KEY CHECK (one = 1), child INTEGER NOT NULL)")
 
     # ---- http
-    def http(self, method: str, parts: list[str], data: dict, user_id: int):
+    def http(self, method: str, parts: list[str], data: dict, user_id: int, query: dict | None = None):
+        if parts[1:2] == ["links"]:
+            return self.links.http(method, parts[2:], data, user_id)
+        if len(parts) == 2 and method == "GET" and parts[1] in ("linked", "next"):
+            return 200, {"events": self.links.events() if parts[1] == "linked" else self.upcoming((query or {}).get("days"))}
         if len(parts) != 1:
             return 404, {"detail": "Not found."}
         if method == "GET":
@@ -193,6 +199,31 @@ class FamilyCalendar:
     def list(self, today: date | None = None) -> list[dict]:
         oldest = ((today or date.today()) - timedelta(days=KEEP_DAYS)).isoformat()
         return [e for e in self._events() if e["repeat"] and (not e["until"] or e["until"] >= oldest) or e["end"] >= oldest]
+
+    def upcoming(self, days=None, now: datetime | None = None) -> list[dict]:
+        """What is still to come, for the Home Screen widget: each day of a repeat worked out here, the linked calendars with it.
+        After today a daily repeat is left out: every day would say the same thing, and the doctor's visit would be off the end."""
+        try:
+            days = min(60, max(1, int(days)))
+        except (TypeError, ValueError):
+            days = 14
+        clock = (now or datetime.now(timezone.utc)).astimezone(zones.household_zone(self.store)).replace(tzinfo=None)
+        today, out = clock.date(), []
+        for e in self._events():
+            start, end = (datetime.strptime(e[k], _LOCAL) for k in ("start", "end"))
+            span = (end.date() - start.date()).days
+            for day in days_of(e, today - timedelta(days=span), today + timedelta(days=days)):
+                if day.isoformat() in e["done"] or (day > today and e["repeat"] in ("day", "weekday")):
+                    continue
+                a = datetime.combine(day, start.time())
+                out.append({**{k: e[k] for k in ("title", "sticker", "allDay", "who")}, "linked": False, "start": a, "end": a + (end - start)})
+        for e in self.links.events():
+            a, b = (datetime.strptime(e[k], _LOCAL) for k in ("start", "end"))
+            if a.date() <= today + timedelta(days=days):
+                out.append({**{k: e[k] for k in ("title", "sticker", "allDay", "who")}, "linked": True, "start": a, "end": b})
+        out = [e for e in out if (e["end"].date() >= today if e["allDay"] else e["end"] > clock)]
+        out.sort(key=lambda e: (max(e["start"].date(), today), not e["allDay"], e["start"], e["title"]))
+        return [{**e, "start": e["start"].strftime(_LOCAL), "end": e["end"].strftime(_LOCAL)} for e in out[:20]]
 
     def change(self, data: dict, user_id: int, now: datetime | None = None) -> dict:
         put, remove = data.get("put") or [], data.get("remove") or []

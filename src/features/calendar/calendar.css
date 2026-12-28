@@ -1117,3 +1117,58 @@
     display: none;
   }
 }
+
+/*
+ * An event read from the family's own calendar: the same person's colour as a tint with a line round it, since it cannot be
+ * picked up here.
+ */
+.cal-block.is-linked,
+.cal-chip.is-linked,
+.cal-dot.is-linked,
+.cal-row.is-linked .cal-disc {
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--text-strong);
+}
+.cal-look {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+  text-align: center;
+}
+.cal-look .cal-disc {
+  width: 72px;
+  height: 72px;
+}
+.cal-look .cal-disc svg {
+  width: 38px;
+  height: 38px;
+}
+.cal-look-title {
+  font-size: var(--text-xl);
+  font-weight: var(--w-head);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.cal-look-when {
+  font-size: var(--text-lg);
+  font-weight: var(--w-label);
+  color: var(--text-strong);
+}
+.cal-look-place {
+  height: auto;
+  white-space: pre-line;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.cal-look-notes {
+  align-self: stretch;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  text-align: left;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

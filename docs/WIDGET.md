@@ -9,6 +9,9 @@ shows a small script as a widget. It reads Bramble and shows:
 - **Lock Screen**: the rectangle has the face with its ring and the two times, the circle the face and the feed, and the line
   above the clock says when the last feed was. iOS shows them in one colour.
 
+- **The calendar instead**: the same script with `calendar` as the widget's Parameter shows today's date and what comes next on the family's
+  calendar, linked Google and iPhone calendars included, each in the colour of whoever it is for. Small, medium, large and the Lock Screen.
+
 **The face** is content after a feed, awake later, and has its mouth open past the usual gap; the ring round it fills up
 over that gap. The usual gap is the middle one of the last three days' own feeds, so it needs six feeds, and there is none
 during a NICU stay. It is a pattern, not hunger: go by the baby.
@@ -22,7 +25,7 @@ Bramble's address and a one-time sign-in code in it. Each person copies their ow
 2. In Bramble tap **Copy script**. In Scriptable tap **+**, paste, and name the script Bramble.
 3. Run it within half an hour. It signs in by itself, with no password, and shows a preview.
 4. On the Home Screen: hold, **Edit**, **Add Widget**, Scriptable, small or medium. Then hold the widget, **Edit Widget**,
-   and choose Bramble as the Script.
+   and choose Bramble as the Script. For the calendar add another one and type `calendar` beside Parameter there.
 
 **Liquid Glass**: hold the Home Screen, **Edit**, **Customize**, **Clear** (iOS 26). iOS then puts its glass behind the widget, with your
 wallpaper showing through, and draws the rest in white; Dark or Auto there is easier to read on a pale wallpaper. It is one

@@ -22,6 +22,8 @@ install -m 0644 "$HERE/entries.py" "$ROOT/entries.py"
 install -m 0644 "$HERE/voice.py" "$ROOT/voice.py"
 # The family calendar and its reminders (family_calendar.py).
 install -m 0644 "$HERE/family_calendar.py" "$ROOT/family_calendar.py"
+# The family's own Google, iCloud or other calendars, read into it (linked_calendars.py).
+install -m 0644 "$HERE/linked_calendars.py" "$ROOT/linked_calendars.py"
 install -m 0644 "$HERE/niimbot_proto.py" "$ROOT/niimbot_proto.py"
 # Hatch Grow scale import: hatch_api.py holds Hatch's routes and field names, hatch.py the sync.
 install -m 0644 "$HERE/hatch.py" "$ROOT/hatch.py"
@@ -40,7 +42,7 @@ echo "▶ venv + deps"
 [ -x "$ROOT/.venv/bin/python" ] || python3 -m venv "$ROOT/.venv"
 # Pinned so a deploy never silently pulls a cryptography release without a wheel for this host.
 for attempt in 1 2 3; do
-  if "$ROOT/.venv/bin/pip" install -q "pywebpush==2.5.0" "py-vapid==1.9.4" "cryptography>=42,<51" "brother_ql==0.9.4" "Pillow>=10,<13"; then break; fi
+  if "$ROOT/.venv/bin/pip" install -q "pywebpush==2.5.0" "py-vapid==1.9.4" "cryptography>=42,<51" "brother_ql==0.9.4" "Pillow>=10,<13" "python-dateutil>=2.9,<3"; then break; fi
   echo "  pip attempt $attempt failed, retrying"; sleep 3
   [ "$attempt" = 3 ] && { echo "pip install failed"; exit 1; }
 done

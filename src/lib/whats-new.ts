@@ -14,6 +14,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.11.0',
+    date: 'Dec 28',
+    items: [
+      'Your own Google, iPhone or Outlook calendar now shows in Bramble’s Calendar. Link it once: Settings › Integrations › Calendar.',
+      'So a doctor’s app with an “Add to calendar” button takes one tap, and the whole family sees the visit here. With {name}’s name in the title it wears {name}’s colour.',
+      'The Home Screen widget can show the calendar: add another one and type calendar as its Parameter. Settings › Home Screen widget has the steps.',
+    ],
+  },
+  {
     version: '2.10.0',
     date: 'Dec 28',
     items: [

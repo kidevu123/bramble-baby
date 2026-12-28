@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
-import { applied, inverse, type CalendarEvent, type Changes } from '../lib/calendar'
+import { applied, inverse, type CalendarEvent, type Changes, type LinkedEvent } from '../lib/calendar'
 import { companion } from '../lib/api/companion'
 import { describeApiError } from '../lib/api/client'
 import type { Id } from '../lib/api/types'
@@ -68,4 +68,13 @@ export function useCalendar(child: Id | null) {
     [qc, mutateAsync],
   )
   return { events: query.data ?? NONE, isLoading: query.isLoading, error: query.data ? null : query.error, refetch: query.refetch, change }
+}
+
+const NO_LINKED: LinkedEvent[] = []
+export const LINKED_KEY = ['calendar-linked'] as const
+
+/** What stands on the calendars the family linked. A reading that fails leaves the last one on the screen. */
+export function useLinkedEvents(): LinkedEvent[] {
+  const query = useQuery({ queryKey: LINKED_KEY, queryFn: async () => (await companion.calendars.events()).events, staleTime: 30_000, refetchInterval: 60_000 })
+  return query.data ?? NO_LINKED
 }

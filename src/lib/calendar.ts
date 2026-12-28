@@ -32,7 +32,13 @@ export interface CalendarEvent {
   /** Minutes before; for an all-day event, before 9 AM of its day. */
   remind: number | null
   notes: string
+  /** The calendar it was read from (Settings › Integrations › Calendars): shown here, changed there. */
+  from?: string
+  place?: string
 }
+
+/** An event of a linked calendar as the companion hands it out: one day of a repeat each, in the household's clock. */
+export type LinkedEvent = Pick<CalendarEvent, 'id' | 'title' | 'sticker' | 'start' | 'end' | 'allDay' | 'who' | 'notes'> & { from: string; place: string }
 
 /** One day of an event as it stands on the calendar. */
 export interface Occurrence {
@@ -318,6 +324,19 @@ export function membersOf(children: Pick<Child, 'id' | 'first_name'>[], people: 
     ...adults.map((p, i) => ({ id: `user:${p.username.toLowerCase()}`, name: p.label, tone: ADULT_TONES[i % ADULT_TONES.length] })),
   ]
 }
+
+/** The children a title names ("Ada: Dr. Lee"), as whole words. Not the adults: "Call Mom" is not Mom's. */
+export function childrenIn(title: string, members: Member[]): string[] {
+  const words = title.toLowerCase().split(/[^\p{L}\p{N}]+/u)
+  return members.filter((m) => m.id.startsWith('child:') && words.includes(m.name.toLowerCase())).map((m) => m.id)
+}
+
+/** A linked calendar's events as the board shows them: for the child its title names, else for whoever the calendar is for. */
+export const linkedEvents = (events: LinkedEvent[], members: Member[]): CalendarEvent[] =>
+  events.map((e) => {
+    const named = childrenIn(e.title, members)
+    return { ...e, who: named.length ? named : e.who, repeat: null, until: null, skips: [], todo: false, done: [], remind: null }
+  })
 
 /** The colour an event wears: its first person's, or everyone's. */
 export const toneFor = (who: string[], members: Member[]): Tone => (who.length ? members.find((m) => who.includes(m.id))?.tone : undefined) ?? members[0].tone

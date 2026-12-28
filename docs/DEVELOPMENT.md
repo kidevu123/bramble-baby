@@ -19,7 +19,7 @@ docs/                This file, self-hosting, screenshots
 npm install
 BB_UPSTREAM=http://<your-baby-buddy> npm run dev   # against a real Baby Buddy — careful, real data
 npm test               # unit tests
-python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py server/test_voice.py server/test_family_calendar.py   # companion service tests (venv with pywebpush py-vapid cryptography Pillow)
+python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py server/test_voice.py server/test_family_calendar.py server/test_linked_calendars.py   # companion service tests (venv with pywebpush py-vapid cryptography Pillow)
 ```
 
 ### Isolated end-to-end run (never touches real data)
@@ -38,6 +38,7 @@ node e2e/offline.mjs ./e2e/out/offline http://localhost:5173 light 390   # no co
 e2e/people.sh ./e2e/out/people   # People: brings up its own stack (two companions, a fake Baby Buddy Django), light + dark
 e2e/simple-screen.sh ./e2e/out/simple-screen   # the grandparents' simple screen: Grandma signs in on a second phone, premade bottle finished or how much is left (and the mark on the parents' timeline), diaper, undo, the way out (own stack, light + dark)
 node e2e/nudges.mjs ./e2e/out/nudges http://localhost:5173 light   # Settings › Notifications reminders (the weekly What to expect note named from the guide), the Inbox (a batch of premade bottles as one row a kind, the next day listed with later ones folded, a row's remove after its id changed, Clear) + push-tap hand-off (also: dark)
+node e2e/linked-calendars.mjs ./e2e/out/linked-calendars http://localhost:5173 light   # Settings › Integrations › Calendar: a calendar linked by its address (served by the probe, so the companion needs BRAMBLE_CALENDAR_LAN=1), its events on the Calendar tab, a change followed, a link that was shut, taken off (also: dark)
 node e2e/calendar.mjs ./e2e/out/calendar http://localhost:5173 light   # the Calendar tab with real touches: a sticker dropped on a day and hour, moved, stretched, deleted and undone, one day of a repeat, chores, the month, another phone's change, no connection, 320 wide; the wall on a tablet with a mouse (also: dark)
 node e2e/play.mjs ./e2e/out/play http://localhost:5173 light       # the Play tab: CDC's list for the age, today's three, an idea opened, Did it / Undo as a Play activity, a failed save, tummy time, the week's shelf, a newborn and a 7-month-old, 320 wide, the sleep plan from Settings (also: dark)
 MOCK_BB=http://127.0.0.1:<bb-port> node e2e/stash-list.mjs ./e2e/out/stash-list http://localhost:5173   # Stash: places in order, the key, sun/moon, folded freezer, the deadline column, the in-time fridge move (light, dark and 320)
@@ -48,7 +49,7 @@ MOCK_BB=http://127.0.0.1:<bb-port> node e2e/fortify.mjs ./e2e/out/fortify http:/
 MOCK_BB=http://127.0.0.1:<bb-port> node e2e/batch-mix.mjs ./e2e/out/batch-mix http://localhost:5173 light   # premade bottles mixed as one batch in four steps, Bottle by bottle; a can typed in (no spoon weight: grams and whole scoops, the one-tap size that fits a level scoop); Enfamil A.R. (its maker's teaspoon, refused past 24 kcal/oz, never rounded past it), the bottles made at the strength; Enfamil NeuroPro Gentlease in spoons and grams with no limit
 MOCK_BB=http://127.0.0.1:<bb-port> node e2e/batch-pour.mjs ./e2e/out/batch-pour http://localhost:5173 light   # a batch mixed ahead in one container (Stash › Make a batch): the steps, its own row, the bottle sheet pouring what she drank (and what she left), adjust, discard, undo
 node e2e/voice.mjs ./e2e/out/voice http://localhost:5173 light   # logging by voice: switched on, the copied address used as an assistant does, the timeline, undo, off
-MOCK_BB=http://127.0.0.1:<bb-port> node e2e/widget.mjs ./e2e/out/widget http://localhost:5173 light   # the iPhone Home Screen widget (widget/bramble-widget.js) on a stand-in for Scriptable: sign-in, what it says, out of reach, a refused token, the sizes (also: dark)
+MOCK_BB=http://127.0.0.1:<bb-port> node e2e/widget.mjs ./e2e/out/widget http://localhost:5173 light   # the iPhone Home Screen widget (widget/bramble-widget.js) on a stand-in for Scriptable: sign-in, what it says, out of reach, a refused token, the sizes, and the calendar in place of the baby with `calendar` as its Parameter (also: dark)
 MOCK_BB=http://127.0.0.1:<bb-port> node e2e/batch-bottles.mjs ./e2e/out/batch-bottles http://localhost:5173 light   # premade bottles poured from a batch (Stash › Make premade bottles › Pour from): nothing added, the batch's strength and deadline, the batch's own sheet opening it, a bottle undone back into the batch
 node e2e/time-zone.mjs ./e2e/out/time-zone http://localhost:5173 light   # the household time zone: seeded by an admin phone (New York), not overwritten by a London phone, moved there with one tap (also: dark)
 node e2e/rearrange-bottles.mjs ./e2e/out/rearrange-bottles http://localhost:5173 light   # Stash › Premade bottles › Rearrange: move to an empty spot, swap with a filled one, cancel, Done (also: dark)

@@ -82,7 +82,7 @@ It was built for one family's newborn and is used by them every day; everything 
   drop it in the bin. Undo is always there.
 - **A colour says who**: everyone, the baby, each parent. Chores get a box to tick; reminders go to whoever the event is for.
 - **On the wall**: open it on a tablet and it is the kitchen calendar, with a clock and how long since the last feed and diaper.
-- It is the household's own calendar: it does not read Google or Apple calendars.
+- **Your own calendar in it**: link a Google, iPhone or Outlook calendar and its events show for everyone, a doctor's visit added from the clinic's app included. Bramble only reads it.
 
 ### Why play comes first
 Earlier versions leaned on sleep everywhere: a nap prediction on top of Home, a Sleep Plans tab, nap alerts. Sleep
@@ -135,7 +135,7 @@ Proxmox container is plenty. Everything household-specific (people, printer, pus
    companion with `server/install.sh`.
 3. Open it in Safari on the iPhone, tap Share › Add to Home Screen, and sign in with your Baby Buddy login.
 
-A Home Screen widget (last feed, diaper and pumping) is optional: **[docs/WIDGET.md](docs/WIDGET.md)**.
+A Home Screen widget (last feed, diaper and pumping, or the family calendar) is optional: **[docs/WIDGET.md](docs/WIDGET.md)**.
 
 The full walk-through is in **[docs/SELF-HOSTING.md](docs/SELF-HOSTING.md)**. To work on the code, see
 **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**: a mock Baby Buddy, unit tests, server tests and Playwright probes that

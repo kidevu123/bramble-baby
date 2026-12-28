@@ -7,7 +7,8 @@
  *
  * Set up from Bramble, on this iPhone: Settings › Home Screen widget copies this script with that Bramble's address and a
  * one-time sign-in code in it. Paste it into a new script here and run it once; then add a Scriptable widget (small or
- * medium, or on the Lock Screen the rectangle or the circle), hold it, Edit Widget, and choose this script. See docs/WIDGET.md.
+ * medium, or on the Lock Screen the rectangle or the circle), hold it, Edit Widget, and choose this script. With the word
+ * calendar as its Parameter there it shows the family's calendar instead (large too). See docs/WIDGET.md.
  *
  * It only reads: apart from trading the code for a sign-in, every request is a GET. It never asks for a password. The code
  * works once, for half an hour; the sign-in it buys is kept in the iPhone's Keychain, never in this file.
@@ -18,6 +19,7 @@ const ADDRESS = '' // both filled in by Bramble when the script is copied
 const CODE = ''
 const KEY = 'bramble.widget' // Keychain: {base, token, child: {id, name}, unit, code}
 const CACHE = 'bramble-widget.json' // the last answers, for when the server cannot be reached
+const PLANS = 'bramble-widget-calendar.json' // the same, of the calendar
 // Where the script proper starts and ends, for `update`: the lines above START are Scriptable's own. Never change either.
 const START = '/*\n * Bramble on the iPhone'
 const END = 'Script.complete()'
@@ -44,6 +46,14 @@ const TILES = {
   diaper: Object.assign(look('#ffb21f', '#d59200'), { wet: new Color('#28a5e0'), dirty: new Color('#b8733a') }),
   pump: look('#9b7cff', '#9a7cff'),
 }
+// The calendar: a colour says who, as in the app (membersOf in src/lib/calendar.ts); the drawing says what (Apple's own symbols).
+const TONES = { feed: '#fd753f', diaper: '#f7c52a', milestones: '#22bfa6', solids: '#d0447f', sleep: '#2fc9e4', growth: '#6cc234', activity: '#b9cc00', pumping: '#9b7cff' }
+const CHILD_TONES = ['feed', 'diaper', 'milestones']
+const ADULT_TONES = ['solids', 'sleep', 'growth', 'milestones', 'diaper', 'activity']
+const SYMBOLS = {
+  doctor: 'stethoscope', shots: 'syringe', visit: 'house', work: 'briefcase', dinner: 'fork.knife', walk: 'figure.walk', bath: 'drop', play: 'puzzlepiece', shop: 'cart',
+  laundry: 'tshirt', clean: 'sparkles', pharmacy: 'pills', call: 'phone', car: 'car', cake: 'gift', date: 'heart', gym: 'sportscourt', rest: 'cup.and.saucer', star: 'star',
+}
 const LOCK = { line: C.white, soft: C.faint } // the Lock Screen draws in one colour
 
 // ---- what is kept on the phone
@@ -56,12 +66,12 @@ function readSetup() {
   }
 }
 
-const cachePath = () => FileManager.local().joinPath(FileManager.local().libraryDirectory(), CACHE)
+const cachePath = (name) => FileManager.local().joinPath(FileManager.local().libraryDirectory(), name)
 
-function readCache() {
+function readCache(name) {
   try {
     const fm = FileManager.local()
-    return fm.fileExists(cachePath()) ? JSON.parse(fm.readString(cachePath())) : null
+    return fm.fileExists(cachePath(name)) ? JSON.parse(fm.readString(cachePath(name))) : null
   } catch {
     return null
   }
@@ -70,7 +80,7 @@ function readCache() {
 function forget() {
   if (Keychain.contains(KEY)) Keychain.remove(KEY)
   const fm = FileManager.local()
-  if (fm.fileExists(cachePath())) fm.remove(cachePath())
+  for (const name of [CACHE, PLANS]) if (fm.fileExists(cachePath(name))) fm.remove(cachePath(name))
 }
 
 // ---- reading Bramble
@@ -133,14 +143,34 @@ async function load(setup) {
   }
 }
 
-/** {data, problem}: fresh, or the last answers with the reason they are not. */
-async function answers(setup) {
-  const old = readCache()
+/** What is coming up on the family's calendar, each with whose it is: names, and the colour of the first. */
+async function loadPlans(setup) {
+  const [plans, kids, people] = await Promise.all([get(setup, '/bramble/calendar/next', { days: 30 }), get(setup, '/api/children/'), get(setup, '/bramble/people')])
+  const who = {}
+  kids.results.sort((a, b) => a.id - b.id).forEach((c, i) => (who[`child:${c.id}`] = { name: c.first_name, tone: CHILD_TONES[i % CHILD_TONES.length] }))
+  const adults = people.people.filter((p) => p.active).sort((a, b) => a.username.toLowerCase().localeCompare(b.username.toLowerCase()))
+  adults.forEach((p, i) => (who[`user:${p.username.toLowerCase()}`] = { name: p.label, tone: ADULT_TONES[i % ADULT_TONES.length] }))
+  return {
+    at: new Date().toISOString(),
+    plans: plans.events.map((e) => {
+      // A linked calendar's event is the child's when its title names the child, as in the app.
+      const words = e.title.toLowerCase().split(/[^\p{L}\p{N}]+/u)
+      const named = e.linked ? Object.keys(who).filter((id) => id.startsWith('child:') && words.includes(who[id].name.toLowerCase())) : []
+      const of = (named.length ? named : e.who).map((id) => who[id]).filter(Boolean)
+      return { title: e.title, sticker: e.sticker, start: e.start, end: e.end, allDay: e.allDay, who: of.map((m) => m.name).join(' & '), tone: of.length ? of[0].tone : 'pumping' }
+    }),
+  }
+}
+
+/** {data, problem}: fresh, or the last answers with the reason they are not. `plans`: the calendar's, else the baby's. */
+async function answers(setup, plans) {
+  const file = plans ? PLANS : CACHE
+  const old = readCache(file)
   if (!setup) return { data: old, problem: old ? 'locked' : 'setup' }
   const mine = old && old.child === setup.child.id && old.base === setup.base ? old : null
   try {
-    const data = Object.assign(await load(setup), { child: setup.child.id, base: setup.base, name: setup.child.name, unit: setup.unit })
-    FileManager.local().writeString(cachePath(), JSON.stringify(data))
+    const data = Object.assign(await (plans ? loadPlans : load)(setup), { child: setup.child.id, base: setup.base, name: setup.child.name, unit: setup.unit })
+    FileManager.local().writeString(cachePath(file), JSON.stringify(data))
     return { data, problem: null }
   } catch (e) {
     return { data: mine, problem: e.message === 'signed-out' ? 'signed-out' : 'unreachable' }
@@ -415,7 +445,7 @@ function box(parent, look, info, base, size, padding) {
   s.borderWidth = 1
   s.borderColor = C.rim
   s.setPadding(padding, 10, padding, 10)
-  if (base) s.url = `${base}/?log=${info.log}`
+  if (base && info) s.url = `${base}/?log=${info.log}`
   return s
 }
 
@@ -441,7 +471,6 @@ function feedTile(parent, info, share, base, size, art, type, words) {
   if (!size.width) s.addSpacer()
 }
 
-/** A picture and how long ago, with the amount under it when there is one. */
 /** The same with the height of the fridge's line as well: the clock has the whole width under the face. */
 function tallFeedTile(parent, info, share, base, size, type) {
   const s = box(parent, TILES.feed, info, base, size, 6)
@@ -460,6 +489,8 @@ function tallFeedTile(parent, info, share, base, size, type) {
   if (info.at) ticking(s, info.at, type, C.ink)
   else say(s, 'None yet', 18, C.ink, true)
 }
+
+/** A picture and how long ago, with the amount under it when there is one. */
 function strip(parent, look, info, image, base, height, words, art, type) {
   const s = box(parent, look, info, base, new Size(0, height), 3)
   s.centerAlignContent()
@@ -556,10 +587,208 @@ function lockScreen(family, data, problem, now) {
   return w
 }
 
+// ---- the calendar
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** A wall clock of the family's ("2026-12-29T14:30") as a moment on this phone. */
+function wall(text) {
+  const [y, m, d, h, min] = text.split(/[-T:]/).map(Number)
+  return new Date(y, m - 1, d, h, min)
+}
+
+const dayOf = (d, plus) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + (plus || 0))
+
+/** What is still ahead, or going on now, as {…plan, from, to, day}: `day` is the day it is told under, today for what began earlier. */
+function aheadOf(data, now) {
+  const today = dayOf(now)
+  return data.plans
+    .map((p) => {
+      const from = wall(p.start)
+      const to = p.allDay ? dayOf(wall(p.end), 1) : wall(p.end)
+      return Object.assign({}, p, { from, to, day: dayOf(from) < today ? today : dayOf(from) })
+    })
+    .filter((p) => p.to > now)
+}
+
+/** "Today", "Tomorrow", "Tue" within a week, else "Jan 5". */
+function dayName(day, now, long) {
+  const away = Math.round((day - dayOf(now)) / 86400000)
+  if (away < 2) return away ? (long ? 'Tomorrow' : DAY_NAMES[day.getDay()]) : 'Today'
+  const date = `${MONTHS[day.getMonth()]} ${day.getDate()}`
+  return long ? `${DAY_NAMES[day.getDay()]}, ${date}` : away < 7 ? DAY_NAMES[day.getDay()] : date
+}
+
+/** When, in as few words as it takes. `under`: a heading above already says the day. */
+function whenOf(p, now, under) {
+  const today = p.day.getTime() === dayOf(now).getTime()
+  if (p.allDay) return under ? 'All day' : dayName(p.day, now)
+  const time = p.from <= now ? `Until ${clock(p.to)}` : clock(p.from)
+  return today || under ? time : `${dayName(p.day, now)} ${time}`
+}
+
+function symbol(stack, sticker, size, color) {
+  const s = SFSymbol.named(SYMBOLS[sticker] || SYMBOLS.star)
+  if (!s) return // an iPhone too old to have it: the words are enough
+  s.applyFont(Font.boldSystemFont(size))
+  const i = show(stack, s.image, size + 3, size + 3)
+  i.tintColor = color
+}
+
+/** One event: a pane in the colour of whoever it is for, what it is, and when. `room`: for the words. */
+function planPane(parent, p, now, { height, room, art, under, brief }) {
+  const s = box(parent, { pane: TONES[p.tone] }, null, null, new Size(0, height), 2)
+  s.centerAlignContent()
+  symbol(s, p.sticker, art, C.ink)
+  s.addSpacer(8)
+  const side = s.addStack()
+  side.layoutVertically()
+  side.size = new Size(room - art - 31, 0)
+  say(side, p.title, height > 38 ? 14 : 13, C.ink, true)
+  say(side, `${whenOf(p, now, under)}${p.who && !brief ? ` · ${p.who}` : ''}`, height > 38 ? 12 : 11, C.ink, false)
+  s.addSpacer()
+}
+
+const TROUBLE = { 'signed-out': 'Sign in again', unreachable: 'Not reached' }
+
+function plansOnLockScreen(family, ahead, problem, now) {
+  const w = new ListWidget()
+  const next = ahead[0]
+  if (family === 'accessoryInline') {
+    say(w, next ? `${whenOf(next, now)} ${next.title}` : 'Nothing planned', 12, C.white, true)
+    return w
+  }
+  w.setPadding(0, 0, 0, 0)
+  if (family === 'accessoryCircular') {
+    const middle = (what) => {
+      const row = w.addStack()
+      row.addSpacer()
+      what(row)
+      row.addSpacer()
+    }
+    w.addSpacer()
+    middle((row) => symbol(row, next ? next.sticker : 'rest', 20, C.white))
+    if (next) {
+      middle((row) => {
+        const s = row.addStack()
+        s.size = new Size(50, 0)
+        s.addSpacer()
+        say(s, next.day > dayOf(now) || next.allDay ? dayName(next.day, now) : next.from <= now ? 'Now' : clock(next.from), 12, C.white, true)
+        s.addSpacer()
+      })
+    }
+    w.addSpacer()
+    return w
+  }
+  if (!next) {
+    say(w, 'Nothing planned', 15, C.white, true)
+    say(w, problem ? TROUBLE[problem] || '' : 'In the next month', 12, C.white, false)
+    return w
+  }
+  const row = w.addStack()
+  row.centerAlignContent()
+  symbol(row, next.sticker, 15, C.white)
+  row.addSpacer(5)
+  say(row, next.title, 15, C.white, true)
+  say(w, whenOf(next, now), 14, C.white, true)
+  if (problem || ahead[1]) say(w, problem ? TROUBLE[problem] || '' : `${whenOf(ahead[1], now)} ${ahead[1].title}`, 11, C.white, false)
+  return w
+}
+
+/** The family's calendar: the date and what comes next. Small, medium, large, and on the Lock Screen. */
+function buildPlans(family, setup, { data, problem }, now) {
+  const missing = nothingYet(data, problem)
+  if (missing) return missing
+  const ahead = aheadOf(data, now)
+  if (family && family.indexOf('accessory') === 0) return plansOnLockScreen(family, ahead, problem, now)
+  const screen = Device.screenSize().width // see `build` for how large the widget is
+  const wide = Math.floor(screen * 0.84) - 20
+  const high = Math.floor(screen * (family === 'large' ? 0.86 : 0.394)) - 20
+  const w = new ListWidget()
+  w.backgroundColor = C.ground
+  w.setPadding(10, 10, 10, 10)
+  w.url = `${setup ? setup.base : data.base}/calendar`
+  const trouble = TROUBLE[problem]
+  const none = (parent) => say(parent, 'Nothing planned', 15, C.muted, true)
+
+  if (family === 'medium') {
+    const row = w.addStack()
+    const date = row.addStack()
+    date.layoutVertically()
+    date.size = new Size(76, high)
+    say(date, DAY_NAMES[now.getDay()], 15, C.muted, true)
+    say(date, String(now.getDate()), 44, C.ink, true)
+    say(date, MONTHS[now.getMonth()], 13, C.muted, true)
+    date.addSpacer()
+    say(date, trouble || `As of ${clock(new Date(data.at))}`, 10, trouble ? C.warn : C.muted, false)
+    row.addSpacer(6)
+    const side = row.addStack()
+    side.layoutVertically()
+    side.spacing = 5
+    if (!ahead.length) none(side)
+    for (const p of ahead.slice(0, 3)) planPane(side, p, now, { height: Math.floor((high - 10) / 3), room: wide - 82, art: 17 })
+    w.addSpacer()
+    return w
+  }
+
+  const top = w.addStack()
+  top.centerAlignContent()
+  say(top, `${DAY_NAMES[now.getDay()]} ${now.getDate()}`, family === 'large' ? 22 : 18, C.ink, true)
+  top.addSpacer()
+  say(top, family === 'small' ? trouble || clock(new Date(data.at)) : asOf(data, problem, now), family === 'small' ? 10 : 11, trouble ? C.warn : C.muted, false)
+  w.addSpacer(5)
+  if (!ahead.length) none(w)
+  if (family === 'small') {
+    ahead.slice(0, 2).forEach((p, i) => {
+      if (i) w.addSpacer(5)
+      planPane(w, p, now, { height: Math.floor((high - 32) / 2), room: Math.floor((wide - 6) / 2) - 9, art: 15, brief: true })
+    })
+    w.addSpacer()
+    return w
+  }
+  // Large: under a heading for each day, as many as there is room for; what is left over makes them taller.
+  let left = high - 32
+  const rows = []
+  for (const p of ahead) {
+    const heading = !rows.length || p.day.getTime() !== rows[rows.length - 1].p.day.getTime()
+    const takes = 43 + (heading ? 20 : 0)
+    if (takes > left) break
+    left -= takes
+    rows.push({ p, heading })
+  }
+  const height = Math.min(52, 38 + Math.floor(left / Math.max(1, rows.length)))
+  for (const { p, heading } of rows) {
+    if (heading) {
+      const name = say(w, dayName(p.day, now, true), 12, C.muted, true)
+      name.lineLimit = 1
+      w.addSpacer(4)
+    }
+    planPane(w, p, now, { height, room: wide, art: 17, under: true })
+    w.addSpacer(5)
+  }
+  w.addSpacer()
+  return w
+}
+
+/** Ten minutes from now, or sooner: when something begins or ends, or the day does. */
+function nextPlansRefresh(data, now) {
+  const times = [now.getTime() + REFRESH_MIN * 60000, dayOf(now, 1).getTime() + 1000]
+  for (const p of data ? aheadOf(data, now) : []) for (const at of [p.from, p.to]) if (at > now) times.push(at.getTime() + 1000)
+  return new Date(Math.min(...times))
+}
+
+/** What to say when there is nothing to show at all, else null. */
+function nothingYet(data, problem) {
+  if (data) return null
+  if (problem === 'setup') return message('Bramble', 'Open Scriptable and run this script once.')
+  if (problem === 'signed-out') return message('Sign in again', 'Copy the script from Bramble again: Settings › Home Screen widget.')
+  return message('Bramble', 'Could not reach your server. It will try again by itself.')
+}
+
 function build(family, setup, { data, problem }, now) {
-  if (!data && problem === 'setup') return message('Bramble', 'Open Scriptable and run this script once.')
-  if (!data && problem === 'signed-out') return message('Sign in again', 'Copy the script from Bramble again: Settings › Home Screen widget.')
-  if (!data) return message('Bramble', 'Could not reach your server. It will try again by itself.')
+  const missing = nothingYet(data, problem)
+  if (missing) return missing
 
   const base = setup ? setup.base : data.base
   const t = tilesOf(data)
@@ -725,18 +954,19 @@ async function inApp() {
     fresh = true
   }
   if (!fresh) {
-    const pick = await choose('Bramble widget', `${setup.child.name} · ${setup.base}`, ['Preview small', 'Preview medium', 'Change child or units', 'Remove from this phone'])
+    const pick = await choose('Bramble widget', `${setup.child.name} · ${setup.base}`, ['Preview small', 'Preview medium', 'Preview calendar', 'Change child or units', 'Remove from this phone'])
     if (pick < 0) return
-    if (pick === 3) {
+    if (pick === 4) {
       forget()
       return tell('Removed', 'The sign-in and the last answers are gone from this phone.')
     }
-    if (pick === 2) {
+    if (pick === 3) {
       const changed = await pickChild(setup, null)
       if (!changed) return
       setup = changed
       keep(setup)
     }
+    if (pick === 2) return buildPlans('medium', setup, await answers(setup, true), new Date()).presentMedium()
     if (pick === 0) return build('small', setup, await answers(setup), new Date()).presentSmall()
   }
   await build('medium', setup, await answers(setup), new Date()).presentMedium()
@@ -745,10 +975,11 @@ async function inApp() {
 if (config.runsInWidget || config.runsInAccessoryWidget) {
   const kept = readSetup()
   const setup = kept && kept.child ? kept : null
-  const [found] = await Promise.all([answers(setup), setup ? update(setup) : null])
+  const plans = /^\s*cal/i.test(args.widgetParameter || '') // Edit Widget › Parameter
+  const [found] = await Promise.all([answers(setup, plans), setup ? update(setup) : null])
   const now = new Date()
-  const widget = build(config.widgetFamily, setup, found, now)
-  widget.refreshAfterDate = nextRefresh(found.data, now)
+  const widget = (plans ? buildPlans : build)(config.widgetFamily, setup, found, now)
+  widget.refreshAfterDate = (plans ? nextPlansRefresh : nextRefresh)(found.data, now)
   Script.setWidget(widget)
 } else {
   await inApp()
