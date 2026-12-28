@@ -57,6 +57,7 @@ node e2e/whats-new.mjs ./e2e/out/whats-new light http://localhost:5173   # What'
 node e2e/quick-log.mjs ./e2e/out/quick-log http://localhost:5173       # one-tap time chips on every sheet, pumping prefilled from the last session, a typed nursing feed ends just now and saves
 node e2e/auto-print.mjs ./e2e/out/auto-print http://localhost:5173 [label-dir]   # save prints the sticker (needs BRAMBLE_PRINTER=file://<label-dir> on the companion)
 node e2e/multi-bag.mjs ./e2e/out/multi-bag http://localhost:5173 light  # one bottle from several bags (also: dark)
+node e2e/keyboard.mjs ./e2e/out/keyboard http://localhost:5173 light   # a sheet fits above the keyboard and is full height once it has gone (also: dark)
 node e2e/quick-text.mjs ./e2e/out/quick-text http://localhost:5173 light  # Type it on Home: typed lines open prefilled sheets, nothing saved (also: dark)
 MOCK_BB=http://127.0.0.1:<bb-port> LABELS=<file-printer dir> node e2e/travel-stickers.mjs ./e2e/out/travel-stickers http://localhost:5173 light   # travel stickers printed ahead, scanned in the pumping sheet (also: dark)
 MOCK_BB=http://127.0.0.1:<bb-port> LABELS=<file-printer dir> node e2e/night-bottles.mjs ./e2e/out/night-bottles http://localhost:5173 light   # premade bottles into spots 1–5, fed from a spot, spot stickers (also: dark, and a 4th argument 320)

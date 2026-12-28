@@ -19,6 +19,14 @@ interface Props {
   tone?: Tone | null
 }
 
+const NO_KEYBOARD = ['button', 'checkbox', 'radio', 'range', 'submit', 'file']
+/** Whether the focus is in a field of this sheet that brings up the keyboard. */
+function typingIn(sheet: HTMLElement): boolean {
+  const at = document.activeElement
+  if (!at || !sheet.contains(at)) return false
+  return at instanceof HTMLTextAreaElement || (at instanceof HTMLInputElement && !NO_KEYBOARD.includes(at.type))
+}
+
 /** Full-height modal sheet: X and the title on the left, an action on the right; a log sheet looks like the tile it came from. */
 export function Sheet({ open, title, onClose, children, footer, action, kind = null, tone: own = null }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -40,23 +48,36 @@ export function Sheet({ open, title, onClose, children, footer, action, kind = n
   }, [open])
 
   // iPhone: the on-screen keyboard shrinks the visible area but not the dialog, so the bottom of a long sheet (the
-  // bottle sheet's time and Save) sat under the keyboard where no scroll could reach it. While open, the sheet is
-  // sized to the visual viewport, so its body scrolls everything into view above the keyboard.
+  // bottle sheet's time and Save) sat under the keyboard where no scroll could reach it. While a field of the sheet is
+  // typed in, the sheet is sized to the visual viewport, so its body scrolls everything into view above the keyboard.
+  // The phone's measurement alone is not enough: it can still be the keyboard's when the sheet opens or after the
+  // keyboard has gone, with no event to say so. With no field in focus there is no keyboard, and the sheet is full height.
   useEffect(() => {
     const el = ref.current
     const vv = typeof window !== 'undefined' ? window.visualViewport : null
     if (!el || !vv || !open) return
     const fit = () => {
-      const covered = window.innerHeight - vv.height > 1
+      const covered = window.innerHeight - vv.height > 1 && typingIn(el)
       el.style.height = covered ? `${vv.height}px` : ''
       el.style.top = covered ? `${vv.offsetTop}px` : ''
+    }
+    // A moment after the focus moves: on the way from one field to the next no field has it.
+    let timer = 0
+    const moved = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(fit, 100)
     }
     fit()
     vv.addEventListener('resize', fit)
     vv.addEventListener('scroll', fit)
+    el.addEventListener('focusin', moved)
+    el.addEventListener('focusout', moved)
     return () => {
+      window.clearTimeout(timer)
       vv.removeEventListener('resize', fit)
       vv.removeEventListener('scroll', fit)
+      el.removeEventListener('focusin', moved)
+      el.removeEventListener('focusout', moved)
       el.style.height = ''
       el.style.top = ''
     }

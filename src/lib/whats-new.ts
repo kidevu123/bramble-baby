@@ -14,6 +14,11 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.9.1',
+    date: 'Dec 28',
+    items: ['A log sheet no longer stays cut off, with Home showing under Save, after the keyboard has gone.'],
+  },
+  {
     version: '2.9.0',
     date: 'Dec 27',
     items: [

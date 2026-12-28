@@ -13,6 +13,9 @@
   display: none;
   flex-direction: column;
   overflow: hidden;
+  /* Paper below the sheet too: while the keyboard comes and goes the sheet is shorter than the screen, and the page
+     behind must not show there. */
+  box-shadow: 0 25vh 0 var(--bg), 0 50vh 0 var(--bg);
 }
 .sheet[open] {
   display: flex;
