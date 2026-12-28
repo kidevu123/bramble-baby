@@ -1,5 +1,5 @@
 /**
- * Which growth chart a measurement is read against, and where it sits on it: the one rule History, the Child tab and
+ * Which growth chart a measurement is read against, and where it sits on it: the one rule History, the child's page and
  * the pediatrician report share.
  *
  *  - A baby born early (Settings › Born early) is on the Fenton preterm chart, by postmenstrual age, until 50 weeks:

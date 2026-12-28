@@ -204,7 +204,7 @@ export function SciencePanel({ child }: { child: Child }) {
 
       <Card title="Growth" tone="development">
         <p className="small">{gain.text}</p>
-        <p className="small">Set boy/girl on the Child tab to see WHO percentiles for every weight, length, and head measurement you log.</p>
+        <p className="small">Set boy or girl in Settings, Profile &amp; growth, to see WHO percentiles for every weight, length, and head measurement you log.</p>
         <Sources ids={[...gain.sources, 'who-growth-2006']} />
       </Card>
 

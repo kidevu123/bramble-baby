@@ -30,12 +30,12 @@ export function NapSettingsSheet({ open, child, onClose }: { open: boolean; chil
       }
     >
       {/* The one switch: off (the default), Home starts with the tiles and no nap alert goes out. A family whose goal
-          is sleep turns it on; the nap window page is on the Child tab either way. */}
+          is sleep turns it on; the nap window page is on the child's page either way. */}
       <div className="customize-row" style={{ borderBottom: 0 }}>
         <span>
           <span className="strong">Nap window on Home</span>
           <span className="small muted" style={{ display: 'block' }}>
-            {ss.onHome ? 'The next nap leads Home, with its alerts below.' : 'Off: Home starts with the tiles and no nap alerts go out. The nap window is still on the Child tab.'}
+            {ss.onHome ? 'The next nap leads Home, with its alerts below.' : 'Off: Home starts with the tiles and no nap alerts go out. The nap window is still in Settings, Profile & growth.'}
           </span>
         </span>
         <Toggle checked={ss.onHome} onChange={(v) => set({ onHome: v })} label="Nap window on Home" />

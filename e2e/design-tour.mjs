@@ -126,6 +126,7 @@ if (MODE === 'seed') {
   await step('premade', async () => { await go('/milk', null, 900); await page.getByRole('button', { name: /^Premade bottle 1,/ }).click(); await settle(700); await shot('sheet-premade'); await close() })
   await step('make', async () => { await page.getByRole('button', { name: 'Make premade bottles' }).click(); await settle(800); await shot('sheet-make-bottles'); await close() })
   await go('/play', 'play')
+  await go('/calendar', 'calendar')
   await go('/child', 'child')
   await go('/guide', 'guide')
   await go('/settings', 'settings')

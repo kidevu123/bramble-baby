@@ -1,6 +1,6 @@
 /**
- * Child tab › What to expect: the guide by age (week by week for three months, then by month), with CDC's checklist
- * for the age beside it. The Child tab's card is the one way in and opens on the child's own period; the strip and
+ * Settings › Profile & growth › What to expect: the guide by age (week by week for three months, then by month), with CDC's checklist
+ * for the age beside it. The Profile page's card is the one way in and opens on the child's own period; the strip and
  * the arrows browse the others; each period's lines and its sources; the checklist leads with what is seen and the
  * line to act on, a tap marks an item through the ordinary milestone sheet, an entry logged under an old name
  * counts, the hearing follow-up after a NICU stay; the Home sheet's chips come from the same list; History ›
@@ -78,11 +78,11 @@ const openTab = async () => {
   await settle(900)
 }
 const head = () => page.getByTestId('guide-head')
-// ---- the Child tab's card names the week and opens the guide on it
+// ---- the Profile page's card names the week and opens the guide on it
 await page.goto(BASE + '/child')
 await settle(900)
 let t = squash(await page.getByTestId('guide-link').innerText())
-check('the Child tab says what to expect this week', /What to expect · 10 weeks old Reaching and batting/.test(t), t)
+check('the Profile page says what to expect this week', /What to expect · 10 weeks old Reaching and batting/.test(t), t)
 await openTab()
 t = squash(await head().innerText())
 check('the guide opens on the child\u2019s own week', /^Now \w{3} \d+ \u2013 \w{3} \d+(, \d{4})? 10 weeks old Reaching and batting/i.test(t), t)
@@ -92,7 +92,7 @@ check('what to look for, for ten weeks', /^What to look for/i.test(t) && /Swipes
 check('…each with how to see it', (await page.getByTestId('guide-notice').locator('.guide-how').count()) >= 3 && /Hang a toy where the arms can almost reach it/.test(t) && /feet on your lap/.test(t), t)
 check('what helps, and when to call', /What helps/i.test(await page.getByTestId('guide-helps').innerText()) && /100\.4/.test(await page.getByTestId('guide-call').innerText()))
 check('the sources are folded, and named', !(await page.getByTestId('guide-about').evaluate((d) => d.open)) && (await page.getByTestId('guide-about').locator('a').count()) >= 3 && /healthychildren\.org/.test(await page.getByTestId('guide-about').locator('a').first().getAttribute('href')))
-check('the tab bar keeps Child lit', (await page.locator('.tabbar .tab.active').innerText()).trim() === 'Child')
+check('no tab is lit: the guide is reached from Settings', (await page.locator('.tabbar .tab.active').count()) === 0)
 await shot('guide-now')
 // another week: its own lines, no Now, the list that is coming, and the way back
 await page.locator('.guide-chip', { hasText: /^5 wk$/ }).click()
@@ -176,14 +176,14 @@ await sheet().getByRole('button', { name: 'Save', exact: true }).click()
 await settle(1200)
 check('done, with the day', /Hearing follow-up done · \w{3} \d+/.test(squash(await page.getByTestId('ms-hearing').innerText())), await page.getByTestId('ms-hearing').innerText())
 await shot('marked')
-// ---- History › Trends › Milestones keeps what was logged, and points to the Child tab
+// ---- History › Trends › Milestones keeps what was logged, and points to the Profile page
 await page.goto(BASE + '/reports')
 await settle(900)
 await page.getByRole('tab', { name: 'Trends' }).click()
 await settle(400)
 await page.getByRole('button', { name: 'Milestones', exact: true }).click()
 await settle(700)
-check('History lists the three logged, and no second checklist', (await page.locator('.plain-row-btn').count()) === 3 && (await page.getByTestId('milestone-checklist').count()) === 0 && /on the Child tab/.test(await page.getByTestId('milestones-pointer').innerText()))
+check('History lists the three logged, and no second checklist', (await page.locator('.plain-row-btn').count()) === 3 && (await page.getByTestId('milestone-checklist').count()) === 0 && /Profile & growth/.test(await page.getByTestId('milestones-pointer').innerText()))
 await page.locator('.plain-row-btn').first().click()
 await settle(500)
 check('a logged row opens its entry', /Edit milestone/.test(await sheet().innerText()))

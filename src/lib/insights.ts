@@ -209,7 +209,7 @@ function guideEntryFor(ageMonths: number): GuideEntry {
   return GUIDE.find((e) => e.unit === 'month' && ageMonths >= e.from && ageMonths < e.to) ?? GUIDE[GUIDE.length - 1]
 }
 
-/** What to expect now, from the guide by age (Child tab › What to expect holds every period and the checklist). */
+/** What to expect now, from the guide by age (Settings › Profile & growth › What to expect holds every period and the checklist). */
 function developmentInsights(ageMonths: number): Insight[] {
   const e = guideEntryFor(ageMonths)
   return [

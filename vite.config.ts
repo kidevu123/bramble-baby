@@ -57,7 +57,8 @@ export default defineConfig({
         theme_color: '#f3f8fa',
         background_color: '#f3f8fa',
         display: 'standalone',
-        orientation: 'portrait',
+        // A tablet on the wall lies on its side.
+        orientation: 'any',
         start_url: '/',
         scope: '/',
         categories: ['health', 'lifestyle', 'kids'],

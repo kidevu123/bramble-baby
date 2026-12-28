@@ -54,7 +54,7 @@ async function withStore<T>(mode: IDBTransactionMode, go: (s: IDBObjectStore) =>
   }
 }
 
-const KEPT = new Set(['profile', 'children', 'people', 'child-settings', 'timers', 'events', 'growth', 'milk', 'companion'])
+const KEPT = new Set(['profile', 'children', 'people', 'child-settings', 'timers', 'events', 'growth', 'milk', 'companion', 'calendar'])
 
 /** The days a range key ("from|to", or a bare "since") spans; 0 for a key with none. */
 export function rangeSpan(key: string): { from: number; to: number; days: number } | null {

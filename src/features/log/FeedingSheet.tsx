@@ -596,7 +596,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
               </button>
             )
           ) : null}
-          {tracking ? <CaloriesLine milk={milk} amount={Number(amount) || 0} unit={unit} strength={strength} mix={!editing && !pickedKcal ? tracking.fortify : null} /> : null}
+          {tracking ? <CaloriesLine milk={milk} amount={Number(amount) || 0} unit={unit} strength={strength} mix={!editing && !pickedKcal ? tracking.fortify : null} ready={bags.length ? [] : [...summary.batches, ...summary.bottles].filter((b) => b.kcal_per_oz)} /> : null}
           {timeFirst ? null : timeField}
         </>
       ) : null}
@@ -640,7 +640,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
 }
 
 /** Under the amount: what the bottle is worth in calories, at the strength it is counted at. */
-function CaloriesLine({ milk, amount, unit, strength, mix }: { milk: FeedingType; amount: number; unit: VolumeUnit; strength: number | null; /** A new fortified bottle not from a premade one: say how to mix this amount. */ mix: FortifySettings | null }) {
+function CaloriesLine({ milk, amount, unit, strength, mix, ready }: { milk: FeedingType; amount: number; unit: VolumeUnit; strength: number | null; /** A new fortified bottle not from a premade one: say how to mix this amount. */ mix: FortifySettings | null; /** Milk already mixed and still good, while no milk has been picked. While there is any, this bottle was most likely poured from it: a measure here would be formula added twice. */ ready: MilkBag[] }) {
   if (milk === 'fortified breast milk' && !strength) {
     return <p className="xs muted calories-line">Set the strength in Settings › Calories &amp; fortifying to count this bottle&apos;s calories.</p>
   }
@@ -650,19 +650,25 @@ function CaloriesLine({ milk, amount, unit, strength, mix }: { milk: FeedingType
   if (kcal === null) return null
   const per = strength ?? 20
   const ml = convertVolume(amount, unit, 'ml')
-  const recipe = milk === 'fortified breast milk' && mix ? recipeFor(ml, mix) : null
+  const mixed = milk === 'fortified breast milk' && mix && ready.length ? ready[0] : null
+  const recipe = milk === 'fortified breast milk' && mix && !mixed ? recipeFor(ml, mix) : null
   return (
     <>
       <p className="xs muted calories-line" data-testid="bottle-kcal">
         About <span className="strong">{Math.round(kcal)} kcal</span> · {strengthText(per)}
       </p>
+      {mixed ? (
+        <p className="small calories-line is-mixed" data-testid="bottle-mixed">
+          {isBatch(mixed) ? 'The batch has' : 'The premade bottles have'} formula in {isBatch(mixed) ? 'it' : 'them'} already. <span className="strong">Add none</span>, and tap {isBatch(mixed) ? 'the batch' : 'the bottle'} above if this feed came from it.
+        </p>
+      ) : null}
       {recipe ? (
         <p className="small calories-line" data-testid="bottle-mix">
           {recipe.tooSmall ? (
             `Too little milk to measure ${strengthText(mix!.kcalPerOz)} for; mix a bigger batch (the recipe chart is below).`
           ) : (
             <>
-              To mix {formatVolume(amount, unit)}: add <span className="strong">{recipeText(recipe)}</span>
+              To mix {formatVolume(amount, unit)} of plain milk: add <span className="strong">{recipeText(recipe)}</span>
             </>
           )}
         </p>

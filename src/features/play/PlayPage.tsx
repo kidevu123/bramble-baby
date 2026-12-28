@@ -241,7 +241,7 @@ export function PlayPage() {
           </p>
           <p>
             From 2 months, each idea is one of CDC's own "What you can do" tips for the age, in CDC's words with only "he" and "she" made neutral. Before 2 months CDC has no list, so the ideas are written from the NHS's pages for babies from
-            birth and the AAP's page on tummy time. The tips CDC gives about feeding, sleep, safety and behaviour are not play and are left to What to expect on the Child tab.
+            birth and the AAP's page on tummy time. The tips CDC gives about feeding, sleep, safety and behaviour are not play and are left to What to expect (Settings, Profile & growth).
           </p>
           <p>
             These are things to enjoy together, not a programme to finish. Bramble counts what you marked and judges nothing; whether {child.first_name} is developing as expected is what the milestone checklist and the pediatrician are for.

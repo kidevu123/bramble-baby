@@ -39,7 +39,7 @@ export function milestoneItem(m: Milestone): TimelineItem {
 }
 
 /**
- * The guide's checklist for the child's own age (Child tab › What to expect): CDC's list. The list whose age has been reached leads
+ * The guide's checklist for the child's own age (Settings › Profile & growth › What to expect): CDC's list. The list whose age has been reached leads
  * (before 2 months, the first one, as what is coming); a tap on an item logs it as seen, or opens the entry that
  * marked it. The next list and the earlier ones are folded under it.
  */

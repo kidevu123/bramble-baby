@@ -3,7 +3,7 @@ import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BellIcon, BottleIcon, ChartIcon, HeartIcon, Logo, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SleepZIcon, SlidersIcon, SunIcon, TagIcon, WidgetIcon } from '../../components/icons'
+import { BellIcon, BottleIcon, ChartIcon, FaceIcon, HeartIcon, Logo, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SleepZIcon, SlidersIcon, SunIcon, TagIcon, WidgetIcon } from '../../components/icons'
 import { Button } from '../../components/ui/Button'
 import { Segmented } from '../../components/ui/Segmented'
 import { Sheet } from '../../components/ui/Sheet'
@@ -65,7 +65,7 @@ type Section = 'units' | 'notifications' | 'labels' | 'integrations' | 'people' 
  * opens LabelSettingsSheet) instead of carrying its own settings or sending the user here.
  *
  * A header that stays put: Back, the person's name, and two round buttons on the other side (Appearance,
- * Sign out). Under it one card a subject: reminders and units first, then the milk, the child, the household.
+ * Sign out). Under it one card a subject: reminders and units first, then the child, the milk, the household.
  * Each row says its state in a few words, in orange when it needs a person, and its icon carries the colour of
  * what it is about (tones.css). The version line is under the cards. The list slides in from the right
  * (settings-in); the header does not move.
@@ -210,14 +210,10 @@ export function MorePage() {
           <SettingsRow icon={<WidgetIcon />} title="Home Screen widget" value="The last feed at a glance, on an iPhone" onClick={() => setOpen('widget')} />
         </SettingsGroup>
 
-        <SettingsGroup label="Milk" heading>
-          <SettingsRow tone="pumping" icon={<TagIcon />} title="Milk labels & printer" value={labelSummary(labelSize(prefs.labels.size).label, printer.data, prefs.labels.autoPrint)} onClick={() => setOpen('labels')} />
-          <SettingsRow tone="pumping" icon={<PumpIcon />} title="Pumps" value={pumpSummary} onClick={() => setOpen('pumps')} />
-          <SettingsRow tone="feed" icon={<BottleIcon />} title="Calories & fortifying" value={calorieSummary(calorieTracking(childSettings))} onClick={() => setOpen('calories')} />
-        </SettingsGroup>
-
-        {/* Facts about the child, set once if at all: weight, then the shape of the day, then an early birth. */}
+        {/* The child: their page, then facts set once if at all: weight, then the shape of the day, then an early birth. */}
         <SettingsGroup label={child?.first_name ?? 'Your child'} heading>
+          {/* The one way in to the child's own page: growth, what to expect at this age, the nap window, the profile. */}
+          <SettingsRow tone="milestones" icon={<FaceIcon />} title="Profile & growth" value="Measurements, what to expect, naps" onClick={() => navigate('/child')} />
           <SettingsRow tone="growth" icon={<ChartIcon />} title="Weight gain goal" value={goalSummary(childSettings.weightGoalGPerDay ?? null, childSettings.weightGoalSince ?? null)} onClick={() => setOpen('goal')} />
           <SettingsRow tone="growth" icon={<ScaleIcon />} title="Weighing" value={childSettings.diaperGrams ? `Dry diaper ${diaperText(childSettings.diaperGrams, prefs.units.weight)}` : 'Take a dry diaper off a weighing'} onClick={() => setOpen('weighing')} />
           <SettingsRow tone="sleep" icon={<SunIcon />} title="Day and night" value={`Day is ${shortClock(childSettings.dayStart)} to ${shortClock(childSettings.dayEnd)}`} onClick={() => setOpen('daynight')} />
@@ -225,6 +221,12 @@ export function MorePage() {
           {/* The one way in to the sleep plan: optional, so it sits here and not among the tabs. */}
           <SettingsRow tone="sleep" icon={<MoonIcon />} title="Sleep plan" value={childSettings.sleepPlanAnswers ? 'Built from the questionnaire' : 'Optional · a short questionnaire'} onClick={() => navigate('/plans')} />
           <SettingsRow icon={<HeartIcon />} title="Born early" value={pretermSummary === 'Off' ? 'Corrected age and the NICU stay' : pretermSummary} onClick={() => setOpen('preterm')} />
+        </SettingsGroup>
+
+        <SettingsGroup label="Milk" heading>
+          <SettingsRow tone="pumping" icon={<TagIcon />} title="Milk labels & printer" value={labelSummary(labelSize(prefs.labels.size).label, printer.data, prefs.labels.autoPrint)} onClick={() => setOpen('labels')} />
+          <SettingsRow tone="pumping" icon={<PumpIcon />} title="Pumps" value={pumpSummary} onClick={() => setOpen('pumps')} />
+          <SettingsRow tone="feed" icon={<BottleIcon />} title="Calories & fortifying" value={calorieSummary(calorieTracking(childSettings))} onClick={() => setOpen('calories')} />
         </SettingsGroup>
 
         <SettingsGroup label="Household" heading>
@@ -487,7 +489,7 @@ function SignOutIcon() {
     </Glyph>
   )
 }
-/** The adults who log, not the baby's face of the Child tab. */
+/** The adults who log, not the baby's face of the profile. */
 function PeopleIcon() {
   return (
     <Glyph>

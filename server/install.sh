@@ -20,6 +20,8 @@ install -m 0644 "$HERE/milk.py" "$ROOT/milk.py"
 install -m 0644 "$HERE/entries.py" "$ROOT/entries.py"
 # Bottles and diapers said to a speaker (voice.py).
 install -m 0644 "$HERE/voice.py" "$ROOT/voice.py"
+# The family calendar and its reminders (family_calendar.py).
+install -m 0644 "$HERE/family_calendar.py" "$ROOT/family_calendar.py"
 install -m 0644 "$HERE/niimbot_proto.py" "$ROOT/niimbot_proto.py"
 # Hatch Grow scale import: hatch_api.py holds Hatch's routes and field names, hatch.py the sync.
 install -m 0644 "$HERE/hatch.py" "$ROOT/hatch.py"

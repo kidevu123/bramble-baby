@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { ChartIcon, FaceIcon, MilkBagIcon, PlayBlocksIcon, PlusCircleIcon } from '../icons'
+import { CalendarIcon, ChartIcon, MilkBagIcon, PlayBlocksIcon, PlusCircleIcon } from '../icons'
 import { sheetJustClosed } from '../ui/sheet-state'
 import './nav.css'
 
@@ -9,13 +9,13 @@ const tabs = [
   { to: '/reports', label: 'History', icon: ChartIcon },
   { to: '/play', label: 'Play', icon: PlayBlocksIcon },
   { to: '/milk', label: 'Stash', icon: MilkBagIcon },
-  { to: '/child', label: 'Child', icon: FaceIcon },
+  { to: '/calendar', label: 'Calendar', icon: CalendarIcon },
 ]
 
-/** Pages that belong to one tab: the doctor report is part of History, the nap window and the guide open from the Child tab. */
-const OWNER: Record<string, string> = { '/report': '/reports', '/nap': '/child', '/guide': '/child' }
+/** Pages that belong to one tab: the doctor report is part of History. */
+const OWNER: Record<string, string> = { '/report': '/reports' }
 
-/** The tab the user was last on, so a page opened from the top bar (Settings, Insights) keeps it lit. */
+/** The tab the user was last on, so a page opened from the top bar (Settings and what it leads to, Insights) keeps it lit. */
 let lastTab: string | null = null
 
 /** Which tab is lit: the page's own tab, the tab a sub-page belongs to, or the tab it was opened from. */

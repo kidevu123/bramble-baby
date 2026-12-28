@@ -18,18 +18,20 @@ interface Props {
   rightSlot?: React.ReactNode
   onInbox?: () => void
   inboxCount?: number
-  /** Pages reached from the top bar or a band (not a tab) show Back instead of the child switcher. */
+  /** Pages reached from the top bar or a band (not a tab) show Back. */
   back?: boolean
+  /** With more than one child: whether the name switches between them. Not on a page with Back, but on the child's own; not on the calendar, which is the household's. */
+  switcher?: boolean
 }
 
 /** Where you are on the left (the page's name, large; on Home the child's name and age), the page's actions on the right. */
-export function TopBar({ title, right = 'settings', rightSlot, onInbox, inboxCount = 0, back = false }: Props) {
+export function TopBar({ title, right = 'settings', rightSlot, onInbox, inboxCount = 0, back = false, switcher = !back }: Props) {
   const { child, children, select } = useChildren()
   const navigate = useNavigate()
-  const several = children.length > 1
+  const several = switcher && children.length > 1
   // Home is named after the child. Elsewhere the child's name is worth its line only when there is more than one.
   const heading = title ?? child?.first_name ?? ''
-  const sub = !child || back ? null : title ? (several ? child.first_name : null) : isExpecting(child) ? describeDueDate(child) : `${formatAge(child.birth_date)} old`
+  const sub = !child || !switcher ? null : title ? (several ? child.first_name : null) : isExpecting(child) ? describeDueDate(child) : `${formatAge(child.birth_date)} old`
 
   const text = (
     <span className="topbar-text">
@@ -42,15 +44,13 @@ export function TopBar({ title, right = 'settings', rightSlot, onInbox, inboxCou
     <>
       <header className="topbar">
         <div className="topbar-left">
-          {back ? (
-            <>
-              <BackButton />
-              {text}
-            </>
+          {back ? <BackButton /> : null}
+          {back && !several ? (
+            text
           ) : child ? (
             several ? (
               <label className="child-switch">
-                <Avatar child={child} size={42} />
+                {back ? null : <Avatar child={child} size={42} />}
                 {text}
                 <ChevronDownIcon className="child-switch-chev" />
                 <select aria-label="Switch child" value={child.id} onChange={(e) => select(Number(e.target.value))}>
@@ -62,7 +62,7 @@ export function TopBar({ title, right = 'settings', rightSlot, onInbox, inboxCou
                 </select>
               </label>
             ) : (
-              // One child: nothing to switch to, so this is a label, not a second way into the Child tab.
+              // One child: nothing to switch to, so this is a label, not a second way to the child's page.
               <span className="child-switch static">
                 {title ? null : <Avatar child={child} size={42} />}
                 {text}

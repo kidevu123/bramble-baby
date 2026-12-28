@@ -77,6 +77,13 @@ It was built for one family's newborn and is used by them every day; everything 
 - **Did it** logs the idea as a Play activity, so it is on the timeline and on the week's shelf. Nothing is scored.
 - **Tummy time today** against what the AAP suggests for the age, for the first six months.
 
+### A family calendar you move with your fingers
+- **Drag a sticker** (Doctor, Visitors, Dinner…) onto a day or an hour; hold an event to move it, pull its edge to make it longer,
+  drop it in the bin. Undo is always there.
+- **A colour says who**: everyone, the baby, each parent. Chores get a box to tick; reminders go to whoever the event is for.
+- **On the wall**: open it on a tablet and it is the kitchen calendar, with a clock and how long since the last feed and diaper.
+- It is the household's own calendar: it does not read Google or Apple calendars.
+
 ### Why play comes first
 Earlier versions leaned on sleep everywhere: a nap prediction on top of Home, a Sleep Plans tab, nap alerts. Sleep
 matters, and all of that is still here. But a predicted nap window is a guess from averages, and a baby who is not sleepy

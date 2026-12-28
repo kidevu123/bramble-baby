@@ -383,3 +383,8 @@
 .calories-line {
   margin: 0;
 }
+
+/* The milk in the fridge has its formula already: said where a measure would have stood. */
+.is-mixed {
+  color: var(--orange-text);
+}

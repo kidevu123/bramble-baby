@@ -167,6 +167,16 @@ batch = (await stash()).find((b) => b.kind === 'batch')
 check('saved as a fortified bottle of 90 mL at 24 kcal/oz', fed.length === 1 && fed[0].amount === 90 && fed[0].type === 'fortified breast milk' && (fed[0].tags ?? []).includes('kcal:24'), JSON.stringify(fed.map((f) => [f.amount, f.type, f.tags])))
 check('the batch gave 90 mL and keeps the rest', Math.abs(batch.remaining_ml - 278.4) < 0.2 && batch.status === 'stored', String(batch.remaining_ml))
 
+// ---- fortified milk logged without saying it came from the batch: no measure that could go into mixed milk a second time
+await openBottle()
+await sheet().getByRole('radio', { name: 'Fortified', exact: true }).click()
+await amount().fill('90')
+await settle(300)
+check('with a mixed batch ready, no measure of formula is given', (await sheet().getByTestId('bottle-mix').count()) === 0 && /has formula in it already\. Add none/.test(squash(await sheet().getByTestId('bottle-mixed').innerText())))
+await shot('bottle-already-mixed', true)
+await page.keyboard.press('Escape')
+await settle(500)
+
 // ---- she left some in the bottle: it is thrown away, so it leaves the batch without counting as fed
 await openBottle()
 await pick().click()

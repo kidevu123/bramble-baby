@@ -128,7 +128,7 @@ await page.getByRole('button', { name: 'The science' }).click(); await settle(80
 await page.getByRole('button', { name: 'Miniplans' }).click(); await settle(); await shot('26-miniplans')
 
 // Child
-await page.getByRole('link', { name: 'Child' }).click(); await settle(1000); await page.getByRole('radio', { name: 'Boy' }).click(); await settle(600); await shot('27-child')
+await page.goto(BASE + '/child'); await settle(1000); await page.getByRole('radio', { name: 'Boy' }).click(); await settle(600); await shot('27-child')
 await page.getByRole('button', { name: /Schedule Creator/ }).click(); await settle(); await shot('29-schedule'); await inDialog().getByRole('button', { name: 'Done' }).click(); await settle()
 
 // Settings + dark

@@ -122,7 +122,7 @@ await openRow('Day and night')
 await dialog.getByLabel('Day start').fill(wasStart)
 await settle(600)
 
-// ---- Settings › Nap window: the Schedule Creator on the Child tab follows a "Naps per day" changed there
+// ---- Settings › Nap window: the Schedule Creator on the Profile page follows a "Naps per day" changed there
 await openRow('Nap window')
 await dialog.getByRole('radio', { name: '3', exact: true }).last().click()
 await settle(400)
@@ -130,7 +130,7 @@ await dialog.getByRole('button', { name: 'Done' }).click()
 await settle(500)
 await page.goto(BASE + '/child')
 await settle(1000)
-check('the Child tab keeps no settings', (await page.getByText(/Weight gain goal|Day and night|Nap window settings/).count()) === 0)
+check('the Profile page keeps no settings', (await page.getByText(/Weight gain goal|Day and night|Nap window settings/).count()) === 0)
 await shot('child-tab')
 await page.getByRole('button', { name: /Schedule Creator/ }).click()
 await settle(600)

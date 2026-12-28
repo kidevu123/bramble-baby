@@ -147,6 +147,14 @@ export const InfoIcon = (p: P) => (
     <circle cx="12" cy="7.75" r="1" fill="currentColor" stroke="none" />
   </svg>
 )
+/** The Calendar tab: a page with one day marked. */
+export const CalendarIcon = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="4" y="5" width="16" height="15" rx="3" />
+    <path d="M4 10h16M8.5 3v4M15.5 3v4" />
+    <rect x="12.5" y="13" width="4.5" height="4" rx="1" fill="currentColor" stroke="none" />
+  </svg>
+)
 /** Arrows out to the corners: zoom in, spread the data over the chart. */
 export const ExpandIcon = (p: P) => (
   <svg {...base(p)}>

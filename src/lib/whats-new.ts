@@ -14,6 +14,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.10.0',
+    date: 'Dec 28',
+    items: [
+      'A family calendar, in the tab where Child was. Drag a sticker onto a day or an hour. Hold an event to move it, pull its lower edge to make it longer, drop it in the bin. Undo is always there.',
+      'A colour says who it is for: everyone, {name}, or one of you. Things to do get a box to tick, and a reminder goes to whoever it is for.',
+      'On a tablet, the button at the top of the Calendar turns it into the calendar on your wall, with a clock and how long since {name} last ate and was changed.',
+      'The Child page is now Settings › Profile & growth.',
+      'A fortified bottle no longer shows how much formula to add while milk that is already mixed is waiting in the fridge, so formula is not added twice. Pick the batch or bottle it came from, or a plain bag to see the measure.',
+    ],
+  },
+  {
     version: '2.9.1',
     date: 'Dec 28',
     items: ['A log sheet no longer stays cut off, with Home showing under Save, after the keyboard has gone.'],

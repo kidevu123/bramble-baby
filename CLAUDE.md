@@ -39,6 +39,12 @@ installing and deploying; `README.md` is the public front page (screenshots from
 - **The Inbox says what is ahead, never a reminder's own words before it is sent** (`plannedRows` in `src/lib/inbox.ts`): a push's title is written
   for the moment it arrives ("Milk expired"), so a planned one is said as a deadline ("Use milk by 7:45 AM tomorrow"), one row a container. Only
   the next 24 hours are listed; milk that keeps longer is one line, since the Stash tab has every date.
+- **On the calendar a colour says who, never what** (`src/lib/calendar.ts` `membersOf`/`toneFor`, `src/features/calendar/`): the drawing on an event says what it is.
+  An event is the household's, with wall-clock times and no zone, and changes only through `useCalendar().change` → `PUT /calendar` (`server/family_calendar.py`): all or
+  nothing, by ids the phone makes up, refused when the other phone changed it first (`rev`). A repeat is one event; moving, stretching or deleting one of its days touches that
+  day alone (`detach`, `skips`). Which days a repeat falls on is worked out twice, in the app and on the server for the reminders: both are held to `server/testdata/calendar-days.json`.
+  What can be picked up and where it can go is said in the markup (`data-occ`, `data-grip`, `data-sticker`, `data-col`, `data-day`, `data-bin`), and everything a drag does can also be
+  done by a tap (the event's sheet). What was logged about the baby is History, not the calendar.
 - **Configuration lives in Settings.** Daily-use screens (log sheets, label sheet, Home) never carry their own
   settings panels or unit toggles. Settings is a list of rows that open focused sheets
   (`MorePage.tsx`), one card a subject (milk, the child, the household): a new row goes under its subject, says its state in a few words, and is
@@ -48,12 +54,12 @@ installing and deploying; `README.md` is the public front page (screenshots from
   deep-link with a query parameter (`?open=`), which strands the user on another page.
 - **One way in, and Back goes where you came from.** A destination has one entry point: a bottom tab is it
   (no Home card duplicating the Stash tab, no second way to the sleep plan beside its Settings row). Pages reached
-  from the top bar or a row (Settings, Insights, timers, Contractions; the guide and the nap window from the Child tab) show Back, which pops
+  from the top bar or a row (Settings, Insights, timers, Contractions; the child's Profile & growth from Settings, the guide and the nap window from there) show Back, which pops
   history (`useGoBack`: `navigate(-1)`, Home when there is no history). Sheets open in place, never by
   navigating to another page.
 - **Play first; the nap window is a household's choice, off by default** (`settings.napWindow.onHome`, Settings › Nap window). Off,
   Home starts with the tiles and no nap alert is planned; on, the band leads Home and its alerts follow their switch. The nap window page
-  is on the Child tab either way, and Home's band still shows what is not a prediction (the weeks of pregnancy; where a baby in the NICU or
+  is on the Profile page either way, and Home's band still shows what is not a prediction (the weeks of pregnancy; where a baby in the NICU or
   before the due date stands). Why: sleep is not unimportant, but the app leaned on it everywhere (a tab, the top of Home, two pushes); a
   nap window is a guess from averages, and a baby who is not sleepy will not nap for it, while giving parents ways to play is something
   they can act on. Do not add a sleep prompt to a daily screen or a default-on sleep push unasked; do not promise that play speeds
@@ -72,7 +78,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
   born early, the Fenton preterm chart by postmenstrual age until 50 weeks (where the copy has the chart's table), then the WHO standard by
   corrected age; born at term, the WHO standard from the birth. Every screen that shows a growth percentile goes through `percentileAt` /
   `growthPlaced`, never `percentile` or `fentonPercentile` directly (the chart components draw lines, which is different), so History, the
-  Child tab and the pediatrician report cannot disagree. The place on the preterm chart is stated without advice or a label ("small", "SGA").
+  Profile page and the pediatrician report cannot disagree. The place on the preterm chart is stated without advice or a label ("small", "SGA").
   The table (`src/lib/science/fenton-data.ts`) is optional: this public copy has none (`FENTON` is null, and everything reads against the
   WHO standard) because the chart's authors give the numbers out on request. Never commit a table here, and never trace one from the
   chart's picture or lift it from a calculator; tests that need a table use `runIf(FENTON !== null)`.
@@ -100,7 +106,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
   changed `text` keeps the old one in `aliases`, or entries already logged stop counting). An unmarked item is "not marked", never "missed"
   or "delayed": the app says to tell the doctor and does not diagnose.
 - `npm run check` (typecheck, lint, unit tests, build) must pass before any push. Server tests:
-  `python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py server/test_voice.py` (needs a venv with `pywebpush py-vapid cryptography Pillow`).
+  `python3 -m unittest server/test_server.py server/test_hatch.py server/test_people.py server/test_nudges.py server/test_entries.py server/test_voice.py server/test_family_calendar.py` (needs a venv with `pywebpush py-vapid cryptography Pillow`).
 - The mock backend in `e2e/mock-babybuddy.mjs` is not Baby Buddy; when in doubt about an API rule
   (required fields, unique periods, tag permissions), check Baby Buddy's source, not the mock.
 - Baby Buddy stores bare numbers. Which units they are in is recorded once per child in the shared child

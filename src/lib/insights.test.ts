@@ -27,7 +27,7 @@ describe('generateInsights', () => {
   })
   it('includes the age-appropriate developmental milestone', () => {
     const out = generateInsights({ ageMonths: 6, events: empty, now, expecting: false, childName: 'Oscar' })
-    // the guide's own period for the age (Child tab › What to expect), not a second set of texts
+    // the guide's own period for the age (What to expect), not a second set of texts
     expect(out.some((i) => i.badge === 'milestone' && i.title === '6 months old: what to expect' && /first foods/.test(i.body))).toBe(true)
     const toddler = generateInsights({ ageMonths: 22, events: empty, now, expecting: false, childName: 'Oscar' })
     expect(toddler.some((i) => i.title === '18 months old: what to expect')).toBe(true)

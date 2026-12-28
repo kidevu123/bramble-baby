@@ -52,7 +52,7 @@ const plays = async () => (await (await page.request.get(`${BASE}/bramble/activi
 
 // ---- the tab
 const tabs = (await page.locator('.tabbar .tab-label').allInnerTexts()).join('|')
-check('Play is the middle tab, where Sleep Plans was', tabs === 'Home|History|Play|Stash|Child', tabs)
+check('Play is the middle tab, where Sleep Plans was', tabs === 'Home|History|Play|Stash|Calendar', tabs)
 await page.getByRole('link', { name: 'Play', exact: true }).click()
 await settle(1200)
 const stageLine = (await page.getByTestId('play-stage').innerText()).trim()
@@ -168,10 +168,10 @@ check('at 320 wide nothing overflows and no title is cut', await page.evaluate((
 await shot('05-play-320', { fullPage: true })
 await page.setViewportSize({ width: 390, height: 664 })
 
-// ---- the sleep plan's way in: Settings, not a tab and not the Child tab
-await page.getByRole('link', { name: 'Child', exact: true }).click()
+// ---- the sleep plan's way in: Settings, not a tab and not the Profile page
+await page.goto(BASE + '/child')
 await settle(1000)
-check('the Child tab no longer carries the sleep plan', (await page.getByText('Sleep plan', { exact: true }).count()) === 0)
+check('the Profile page does not carry the sleep plan', (await page.getByText('Sleep plan', { exact: true }).count()) === 0)
 await page.getByRole('link', { name: 'Play', exact: true }).click()
 await settle(700)
 await page.getByRole('button', { name: 'Settings', exact: true }).click()

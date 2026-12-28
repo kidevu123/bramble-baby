@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Sheet } from '../../components/ui/Sheet'
-import { BellIcon, ChartIcon, FaceIcon, MilkBagIcon, MoonIcon, ScaleIcon, TrashIcon } from '../../components/icons'
+import { BellIcon, CalendarIcon, ChartIcon, FaceIcon, MilkBagIcon, MoonIcon, ScaleIcon, TrashIcon } from '../../components/icons'
 import { KIND_MARK } from '../../components/icons/kinds'
 import { ck, useInvalidateCompanion } from '../../hooks/useCompanionEvents'
 import { companion } from '../../lib/api/companion'
@@ -28,6 +28,7 @@ function mark(tag: string): { Icon: (typeof KIND_MARK)[EventKind]; tone: string 
   if (kind === 'summary') return { Icon: ChartIcon, tone: 'growth' }
   if (kind === 'morning') return { Icon: MoonIcon, tone: 'sleep' }
   if (kind === 'weight') return { Icon: ScaleIcon, tone: 'growth' }
+  if (tag.startsWith('calendar:')) return { Icon: CalendarIcon, tone: 'default' }
   if (kind === 'guide') return { Icon: FaceIcon, tone: 'milestones' }
   if (kind in KIND_MARK) return { Icon: KIND_MARK[kind as EventKind], tone: kind }
   return { Icon: BellIcon, tone: 'note' }

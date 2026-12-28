@@ -23,7 +23,7 @@ interface Props {
 const nb = (t: string) => t.replace(' ', '\u00a0')
 
 /**
- * The band: the nap window's prediction on the nap window page (Child tab › Nap window); on Home only what is not a
+ * The band: the nap window's prediction on the nap window page (Settings › Profile & growth › Nap window); on Home only what is not a
  * prediction, the weeks of pregnancy while expecting and where a baby in the NICU or before the due date stands.
  */
 export function NapBand({ child, sleeps, now, wakeWindowAdjustMinutes = 0, asleepSince = null, onSchedule }: Props) {

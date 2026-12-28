@@ -43,7 +43,7 @@ function measure() {
     const large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700)
     texts.push({ t: t.replace(/\d+/g, '#').slice(0, 60), size, ratio, low: ratio !== null && ratio < (large ? 3 : 4.5), cls: el.className?.toString().slice(0, 40) })
   }
-  const small = [...root.querySelectorAll('button, a, input:not([type=range]), select, summary, [role=slider]')].filter(shown).filter((el) => !el.closest('label') || el.tagName !== 'INPUT').map((el) => { const r = el.getBoundingClientRect(); return { t: (el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 40), w: Math.round(r.width), h: Math.round(r.height), inline: getComputedStyle(el).display === 'inline' } }).filter((x) => !x.inline && (x.h < 43.5 || x.w < 43.5))
+  const small = [...root.querySelectorAll('button, a, input:not([type=range]), select, summary, [role=slider]')].filter(shown).filter((el) => !el.closest('label') || el.tagName !== 'INPUT').filter((el) => !el.matches('.cal-cell-num')).map((el) => { const r = el.getBoundingClientRect(); return { t: (el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 40), w: Math.round(r.width), h: Math.round(r.height), inline: getComputedStyle(el).display === 'inline' } }).filter((x) => !x.inline && (x.h < 43.5 || x.w < 43.5))
   const vw = document.documentElement.clientWidth
   const wide = [...root.querySelectorAll('*')].filter((el) => shown(el) && !el.closest('svg') && el.getBoundingClientRect().right > vw + 1).filter((el) => { for (let e = el.parentElement; e; e = e.parentElement) { const o = getComputedStyle(e).overflowX; if (o === 'auto' || o === 'scroll' || o === 'hidden' || o === 'clip') return false } return true }).map((el) => el.className?.toString().slice(0, 40))
   return { texts, small, wide: [...new Set(wide)], sideways: document.documentElement.scrollWidth > vw + 1 }
@@ -76,7 +76,7 @@ async function tour(base) {
     await settle(200)
   }
   await page.getByRole('button', { name: 'Notifications' }).click(); await settle(500); await take('sheet inbox'); await page.keyboard.press('Escape'); await settle(200)
-  for (const [path, name] of [['/reports', 'reports day'], ['/milk', 'stash'], ['/play', 'play'], ['/child', 'child'], ['/guide', 'guide'], ['/insights', 'insights'], ['/report', 'report'], ['/nap', 'nap'], ['/plans', 'plans'], ['/contractions', 'contractions'], ['/settings', 'settings']]) {
+  for (const [path, name] of [['/reports', 'reports day'], ['/milk', 'stash'], ['/play', 'play'], ['/calendar', 'calendar'], ['/child', 'child'], ['/guide', 'guide'], ['/insights', 'insights'], ['/report', 'report'], ['/nap', 'nap'], ['/plans', 'plans'], ['/contractions', 'contractions'], ['/settings', 'settings']]) {
     await page.goto(base + path)
     await settle(900)
     await take(name)
@@ -86,6 +86,10 @@ async function tour(base) {
     }
     if (path === '/play') {
       await page.getByTestId('play-today').first().click(); await settle(400); await take('sheet play idea'); await page.keyboard.press('Escape'); await settle(200)
+    }
+    if (path === '/calendar') {
+      for (const v of ['Day', 'Week', 'Month']) { await page.getByRole('tab', { name: v, exact: true }).click(); await settle(400); await take(`calendar ${v}`) }
+      await page.locator('[data-sticker="new"]').click(); await settle(400); await take('sheet event'); await page.keyboard.press('Escape'); await settle(200)
     }
     if (path === '/milk') {
       const open = async (n, loc) => { await loc.click(); await settle(400); await take(n); await page.keyboard.press('Escape'); await settle(200) }

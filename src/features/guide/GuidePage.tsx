@@ -20,7 +20,7 @@ import './guide.css'
  * checklist ages. It opens on the period the child is in; the strip and the arrows browse the others. Each period
  * says what to look for and how to see it (something to try, from the same pages), what is normal even though it
  * worries parents, what is too early to expect, what feeding and sleep look like, what helps, the check-up due and when to call,
- * and carries CDC's checklist for that age, where what has been seen is marked. Reached from the Child tab.
+ * and carries CDC's checklist for that age, where what has been seen is marked. Reached from Settings › Profile & growth.
  */
 export function GuidePage() {
   const { child } = useChildren()

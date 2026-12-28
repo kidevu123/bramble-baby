@@ -3,6 +3,7 @@
  * It stores what Baby Buddy has no model for (contractions, activities, milestones, shared child
  * settings, reminders) and delivers Web Push notifications. Auth reuses the Baby Buddy API token.
  */
+import type { CalendarEvent } from '../calendar'
 import type { FortifySettings } from '../fortify'
 import type { NicuStay } from '../preterm'
 import type { PumpSpec } from '../pumps'
@@ -59,7 +60,7 @@ export interface Reminder {
 export interface NapSettings {
   /**
    * The nap window is on for this household: its band leads Home and its alerts go out. Off by default, so Home
-   * starts with the tiles; the nap window page stays on the Child tab either way. A family whose goal is sleep
+   * starts with the tiles; the nap window page stays on the child's page either way. A family whose goal is sleep
    * turns it on in Settings › Nap window.
    */
   onHome: boolean
@@ -504,6 +505,12 @@ export const companion = {
   milestones: {
     list: (child: Id) => api<Milestone[]>(`${COMPANION}/milestones`, { query: { child } }),
     ...ownEntries<Milestone>('milestones'),
+  },
+
+  /** The household's calendar (server/family_calendar.py): every change is whole or not at all, and names the copies it was made to. */
+  calendar: {
+    list: () => api<{ events: CalendarEvent[] }>(`${COMPANION}/calendar`),
+    change: (body: { child: Id | null; put: CalendarEvent[]; remove: { id: string; rev?: number }[] }) => api<{ events: CalendarEvent[] }>(`${COMPANION}/calendar`, { method: 'PUT', body: JSON.stringify(body) }),
   },
 
   reminders: {

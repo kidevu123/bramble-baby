@@ -21,6 +21,8 @@ import { ReportsPage } from './features/reports/ReportsPage'
 import { DoctorReportPage } from './features/reports/DoctorReportPage'
 import { NapPage } from './features/nap/NapPage'
 import { GuidePage } from './features/guide/GuidePage'
+import { CalendarPage } from './features/calendar/CalendarPage'
+import { WallPage } from './features/calendar/WallPage'
 import { ChildPage } from './features/child/ChildPage'
 import { MorePage } from './features/more/MorePage'
 import { MilkPage } from './features/milk/MilkPage'
@@ -126,13 +128,15 @@ export function App({ queryClient }: { queryClient: QueryClient }) {
               <Route path="/onboarding" element={<OnboardingPage />} />
               <Route path="/timer/:id" element={<TimerPage />} />
               <Route path="/contractions" element={<ContractionsPage />} />
+              {/* The calendar on a tablet on the wall: the whole screen, no tabs. */}
+              <Route path="/wall" element={<WallPage />} />
               <Route element={<Shell />}>
                 <Route index element={<HomePage />} />
                 <Route path="/reports" element={<ReportsPage />} />
                 <Route path="/report" element={<DoctorReportPage />} />
                 <Route path="/nap" element={<NapPage />} />
                 <Route path="/guide" element={<GuidePage />} />
-                {/* The page's address until 1.47: old bookmarks and Home Screen history land on the new one. */}
+                <Route path="/calendar" element={<CalendarPage />} />
                 <Route path="/child" element={<ChildPage />} />
                 <Route path="/play" element={<PlayPage />} />
                 <Route path="/plans" element={<SleepPlansPage />} />

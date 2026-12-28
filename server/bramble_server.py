@@ -23,6 +23,7 @@ import hashlib
 import secrets
 
 import entries as entries_mod
+import family_calendar as calendar_mod
 import milk as milk_mod
 import hatch as hatch_mod
 import nudges as nudges_mod
@@ -32,7 +33,7 @@ import zones as zones_mod
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 PREFIX = "/bramble"
 AUTH_CACHE_TTL = 600
 AUTH_NEGATIVE_TTL = 30
@@ -527,6 +528,8 @@ class Delivery:
         self.last_error_at: str | None = None
         # Set by App: rem -> (url the tap opens, user_id or None for every phone, skip). See nudges.Nudges.route.
         self.router = None
+        # Set by App: called with now before each look at what is due, so the calendar's reminders are written in time.
+        self.before = None
         self._pruned_at: datetime | None = None
 
     def start(self) -> None:
@@ -546,6 +549,11 @@ class Delivery:
         """Deliver due reminders. Returns number of reminders processed."""
         now = now or datetime.now(timezone.utc)
         self.prune(now)
+        if self.before:
+            try:
+                self.before(now)
+            except Exception:  # never let the calendar take the other reminders down
+                log.exception("planning the calendar's reminders failed")
         due = self.store.q("SELECT * FROM reminders WHERE sent=0 AND at <= ? ORDER BY at", (now.isoformat(timespec="seconds"),))
         claimed = 0
         # Milk reminders of one kind for one child that fall together go out as one (merge_milk): those due now, and
@@ -741,6 +749,9 @@ class App:
         self.hatch.on_weight = self.nudges.weight_imported
         # Bottles and diapers said to a speaker (voice.py): an assistant in the house calls it with the key in its address.
         self.voice = voice_mod.Voice(store, self.milk, self.entries, self.nudges, VERSION)
+        # The household's calendar (family_calendar.py), whose reminders the delivery loop keeps written.
+        self.calendar = calendar_mod.FamilyCalendar(store)
+        delivery.before = self.calendar.plan_if_due
 
     def _rename_stored(self) -> None:
         """Stored settings and reminders under today's names (RENAMED_SETTINGS, RENAMED_TAG). Runs on every start."""
@@ -959,6 +970,9 @@ class App:
 
         if head in TABLES:
             return self.crud(head, method, parts, query, data)
+
+        if head == "calendar":
+            return self.calendar.http(method, parts, data, user_id)
 
         if head == "reminders":
             return self.reminders(method, parts, query, data)

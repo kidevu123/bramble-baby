@@ -152,7 +152,7 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     await shot('home-empty')
     ok('Home is the index tab with the Track grid', (await page.locator('.tile-sleep').count()) === 1)
     const tabs = await page.locator('.tabbar .tab').allInnerTexts()
-    ok('five tabs: Home, History, Play, Stash, Child', tabs.join('|') === 'Home|History|Play|Stash|Child', tabs.join('|'))
+    ok('five tabs: Home, History, Play, Stash, Calendar', tabs.join('|') === 'Home|History|Play|Stash|Calendar', tabs.join('|'))
     ok('top bar has the lightbulb, inbox and gear', (await page.getByRole('button', { name: 'Insights' }).count()) === 1 && (await page.getByRole('button', { name: 'Notifications' }).count()) === 1 && (await page.getByRole('button', { name: 'Settings' }).count()) === 1)
 
     await page.getByRole('button', { name: 'Customize home' }).click()
@@ -517,22 +517,22 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
 
   // ---------------------------------------------------------------- nap window page
   await section('nap-window', async () => {
-    await page.getByRole('link', { name: 'Child', exact: true }).click(); await settle(800)
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(); await settle(800); await page.getByRole('button', { name: /Profile & growth/ }).click(); await settle(800)
     await page.getByTestId('nap-window-link').click(); await settle(1000)
     await shot('nap-window')
     ok('nap window page shows Back', (await page.getByRole('button', { name: 'Back' }).count()) === 1)
-    ok('the nap window page carries the prediction, with the Child tab lit', (await page.locator('.band-live .band-pred').count()) === 1 && /Child/.test(await page.locator('.tabbar .tab.active').innerText()))
+    ok('the nap window page carries the prediction', (await page.locator('.band-live .band-pred').count()) === 1)
     const sc = page.getByRole('button', { name: /Schedule/ })
     if (await sc.count()) { await sc.first().click(); await settle(); await shot('nap-window-schedule-creator'); ok('Schedule Creator opens in place on nap window', new URL(page.url()).pathname === '/nap'); await sheet().getByRole('button', { name: 'Done' }).click(); await settle() }
     await page.getByRole('button', { name: 'Back' }).click(); await settle(800)
-    ok('Back from nap window returns to the Child tab', new URL(page.url()).pathname === '/child')
+    ok('Back from nap window returns to the Profile page', new URL(page.url()).pathname === '/child')
   })
 
   // ---------------------------------------------------------------- Child page
   await section('child', async () => {
-    await page.getByRole('link', { name: 'Child' }).click(); await settle(1000)
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(); await settle(800); await page.getByRole('button', { name: /Profile & growth/ }).click(); await settle(1000)
     await shot('child')
-    ok('Child top bar has the lightbulb and gear', (await page.getByRole('button', { name: 'Insights' }).count()) === 1 && (await page.getByRole('button', { name: 'Settings', exact: true }).count()) === 1)
+    ok('the Profile page has Back, the lightbulb and gear', (await page.getByRole('button', { name: 'Insights' }).count()) === 1 && (await page.getByRole('button', { name: 'Settings', exact: true }).count()) === 1)
     await page.getByRole('radio', { name: 'Boy' }).click(); await settle(600)
     await page.getByRole('button', { name: 'Edit latest weight' }).click(); await settle()
     await shot('child-edit-weight')
@@ -549,7 +549,7 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     ok('Delete from the history row removes the entry', (await page.locator('.growth-row').count()) === 0)
     await shot('child-full', { fullPage: true })
 
-    ok('the Child tab holds no settings: the goal, day and night and the nap window are in Settings', (await page.getByText(/Weight gain goal|Day and night|Nap window settings/).count()) === 0)
+    ok('the Profile page holds no settings: the goal, day and night and the nap window are in Settings', (await page.getByText(/Weight gain goal|Day and night|Nap window settings/).count()) === 0)
     await page.getByRole('button', { name: /Schedule Creator/ }).click(); await settle(); await shot('child-schedule-creator'); await sheet().getByRole('button', { name: 'Done' }).click(); await settle()
     await page.getByRole('button', { name: 'Edit profile' }).click(); await settle(); await shot('child-edit-profile'); await closeSheet()
     await page.getByRole('button', { name: /Add another child/ }).click(); await settle(); await shot('child-add-child')
@@ -585,7 +585,7 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     const version = await page.getByTestId('version').innerText()
     ok('the version footer shows app, build and server versions', /App \d+\.\d+\.\d+ · build \w+ \(\d{4}-\d{2}-\d{2}\) · server \d+\.\d+\.\d+/.test(version), version)
     const groups = await page.locator('main .settings-group').evaluateAll((els) => els.map((g) => `${g.getAttribute('aria-label')}: ${[...g.querySelectorAll('.settings-row-title')].map((t) => t.textContent).join(', ')}`))
-    ok('Settings is sorted by subject, reminders and units first', groups.length === 4 && groups[0] === 'Reminders and units: Notifications, Units, Home Screen widget' && groups[1] === 'Milk: Milk labels & printer, Pumps, Calories & fortifying' && groups[2] === `${child.first_name}: Weight gain goal, Weighing, Day and night, Nap window, Sleep plan, Born early` && groups[3].startsWith('Household: People, Integrations, Export CSV'), groups)
+    ok('Settings is sorted by subject, reminders and units first', groups.length === 4 && groups[0] === 'Reminders and units: Notifications, Units, Home Screen widget' && groups[2] === 'Milk: Milk labels & printer, Pumps, Calories & fortifying' && groups[1] === `${child.first_name}: Profile & growth, Weight gain goal, Weighing, Day and night, Nap window, Sleep plan, Born early` && groups[3].startsWith('Household: People, Integrations, Export CSV'), groups)
     ok('Settings shows Back', (await page.getByRole('button', { name: 'Back' }).count()) === 1)
 
     await page.getByRole('button', { name: /^Units/ }).click(); await settle()

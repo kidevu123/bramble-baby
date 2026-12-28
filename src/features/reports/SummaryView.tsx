@@ -173,7 +173,7 @@ export function SummaryView({ events, child, now, span, onSpan, filters, cat, on
           />
           {/* The checklist and the guide have one home; this says where, without being a second way in. */}
           <p className="small muted" data-testid="milestones-pointer">
-            What to expect at each age, and the checklist to mark, are on the Child tab.
+            What to expect at each age, and the checklist to mark, are in Settings, Profile &amp; growth.
           </p>
         </>
       ) : null}
@@ -575,7 +575,7 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
   const formatY = (v: number) => (metric === 'weight' ? weightTick(v, unit) : `${Math.round(v * 10) / 10}`)
   const latest = points[points.length - 1]
   // Where a measurement sits on its own chart: the preterm chart until 50 weeks for a baby born early, else the WHO
-  // standard (growth-reference.ts), the same on the Child tab and the pediatrician report.
+  // standard (growth-reference.ts), the same on the child's page and the pediatrician report.
   const placedAt = (p: { x: Date; y: number }) => percentileAt(whoMetric, sex, age, p.x, toMetricUnit(p.y))
   // "below the 1st percentile · below the typical range; worth discussing…": the place in the header, the advice in the fold.
   const [pctShort, pctAdvice] = latest ? describePlaced(placedAt(latest)).split(' · ') : ['', undefined]
@@ -616,7 +616,7 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
     return { value: valueText(p.y), when, change: `${change} since ${since}`, check }
   }
   // A dot's place is read on its own chart (growth-reference.ts): one from before 50 weeks, also drawn on the WHO view
-  // of a baby born early, still says where it sits on the preterm chart, as the header and the Child tab do.
+  // of a baby born early, still says where it sits on the preterm chart, as the header and the child's page do.
   const describeAge = (i: number): PointText => {
     const p = points[i]
     return { value: valueText(p.y), when: `Age ${formatAge(normsFrom(age, p.x), p.x)}${corrected ? ' corrected' : ''} · ${format(p.x, 'MMM d')}`, change: describePlaced(placedAt(p)).split(' · ')[0] || null }
@@ -662,7 +662,7 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
           </>
         ) : (
           <p className="small muted" data-testid="fenton-chart-needs-sex">
-            Set boy or girl on the Child tab to see the growth chart: the curves differ for boys and girls.
+            Set boy or girl in Settings, Profile &amp; growth, to see the growth chart: the curves differ for boys and girls.
           </p>
         )
       ) : view === 'age' && points.length ? (
@@ -680,7 +680,7 @@ function GrowthSummary({ data, loading, child, sex, age }: { data: ReturnType<ty
           </>
         ) : (
           <p className="small muted" data-testid="age-chart-needs-sex">
-            Set boy or girl on the Child tab to see the growth chart: the WHO curves differ for boys and girls.
+            Set boy or girl in Settings, Profile &amp; growth, to see the growth chart: the WHO curves differ for boys and girls.
           </p>
         )
       ) : (

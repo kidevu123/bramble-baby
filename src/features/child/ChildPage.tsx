@@ -79,7 +79,7 @@ export function ChildPage() {
   return (
     <>
       {/* No "+" here: "Add another child" below is the one way in to that sheet. */}
-      <TopBar title="Child" />
+      <TopBar title="Profile" back switcher />
       <main className="page">
         {/* The 1.27 hero, sideways: the big avatar beside the name, the age and Edit profile, so growth starts higher. */}
         <section className="card child-hero">

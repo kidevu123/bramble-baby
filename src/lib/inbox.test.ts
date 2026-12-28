@@ -113,4 +113,9 @@ describe('what is planned is said as what is ahead, never as if it had happened'
     expect(clearQuestion(soon)).toBe('Take these 4 off the list? Their notifications will not be sent. The Stash tab still shows when milk runs out. New ones are planned as usual.')
     expect(clearQuestion([soon[0]])).toBe('Take this one off the list? Its notification will not be sent. New ones are planned as usual.')
   })
+
+  it('a reminder of the calendar keeps the event and its hour, and says when it goes out', () => {
+    const [row] = plannedRows([rem('Doctor · 2:30 PM', new Date(2026, 11, 28, 13, 30).toISOString(), 'calendar:e1')], new Date(2026, 11, 28, 9, 0))
+    expect([row.title, row.when]).toEqual(['Doctor · 2:30 PM', 'Reminder 1:30 PM today'])
+  })
 })

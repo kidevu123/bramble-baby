@@ -83,6 +83,9 @@ function potWords(names: string[]): string {
   return words[0].toUpperCase() + words.slice(1)
 }
 
+/** "1:30 PM today", "1:30 PM tomorrow". */
+const reminderWhen = (at: Date, now: Date) => `${formatTime(at)} ${dayWords(at.getTime(), now)}`
+
 /** Notes worded for the moment they arrive ("No wet diaper in 6 h"), said as what is planned while they wait. */
 function plannedWords(r: Reminder): { title: string; detail: string | null } | null {
   if (r.tag === 'nudge:diaper') return { title: 'Wet diaper check', detail: 'Only sent if none is logged by then' }
@@ -107,6 +110,11 @@ export function plannedRows(reminders: Reminder[], now: Date): InboxRow[] {
   for (const r of sorted) {
     const m = r.tag.startsWith('milk:') ? MILK_TITLE.exec(r.title) : null
     if (!m) {
+      if (r.tag.startsWith('calendar:')) {
+        // The title is the event and its own hour; what is listed is when its reminder goes out.
+        rows.push({ first: r, all: [r], title: r.title, detail: null, count: 1, when: `Reminder ${reminderWhen(new Date(r.at), now)}` })
+        continue
+      }
       const said = plannedWords(r)
       rows.push(said ? { first: r, all: [r], ...said, count: 1, when: formatWhen(new Date(r.at), now) } : { first: r, all: [r], title: r.title, detail: null, count: 1 })
       continue
