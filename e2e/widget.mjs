@@ -33,7 +33,7 @@ const page = await (await browser.newContext({ viewport: { width: 390, height: 8
 await page.route(`${HOST}/**`, async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(HOST, BASE) }) }))
 
 // ---- a stand-in for Scriptable: only what the script uses, with the names of @types/scriptable-ios
-const phone = { keychain: new Map(), files: new Map(), requests: [], offline: false, width: 390, script: '', iCloud: false, serves: null }
+const phone = { keychain: new Map(), files: new Map(), requests: [], offline: false, stumbles: null, width: 390, script: '', iCloud: false, serves: null }
 class Color { constructor(hex, alpha = 1) { this.hex = hex; this.alpha = alpha } static dynamic(l, d) { return SCHEME === 'dark' ? d : l } }
 const Size = class { constructor(width, height) { Object.assign(this, { width, height }) } }
 const Point = class { constructor(x, y) { Object.assign(this, { x, y }) } }
@@ -82,6 +82,9 @@ class Request {
   async load() { const text = await this.loadString(); return { toRawString: () => text } }
   async loadString() {
     phone.requests.push({ url: this.url, method: this.method, auth: this.headers?.Authorization, stopsRedirects: this.onRedirect?.({}) === null })
+    const stumble = phone.stumbles?.(this.url)
+    if (stumble === 'lost') throw new Error('The network connection was lost.')
+    if (stumble) { this.response = { statusCode: stumble }; return '<html>nginx</html>' }
     if (phone.offline) throw new Error('The Internet connection appears to be offline.')
     if (!this.url.startsWith(`${HOST}/`)) throw new Error(`a request left for ${this.url}`)
     if (phone.serves && this.url === `${HOST}/widget.js`) { this.response = { statusCode: phone.serves.status ?? 200 }; return phone.serves.text }
@@ -110,6 +113,7 @@ const files = (iCloud) => {
 const run = async ({ family = null, answers = [], source = SOURCE, param = null }) => {
   phone.script = source
   phone.alerts = []
+  phone.pauses = []
   phone.shown = null
   phone.widget = null
   class Alert {
@@ -134,6 +138,7 @@ const run = async ({ family = null, answers = [], source = SOURCE, param = null 
     FileManager: { local: () => files(false), iCloud: () => files(true) },
     module: { filename: FILE },
     args: { widgetParameter: param },
+    Timer: { schedule: (ms, repeats, fire) => { phone.pauses.push(ms); const t = setTimeout(fire, ms / 100); return { invalidate: () => clearTimeout(t) } } },
     SFSymbol: { named: (name) => { const s = { applyFont(f) { s.image.size = new Size(f.size, f.size) }, image: { symbol: name, svg: SYMBOL_ART[name] ?? '', size: new Size(24, 24) } }; return s } },
     DateFormatter: class { useNoDateStyle() {} useShortTimeStyle() {} string(d) { return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) } },
     Device: { screenSize: () => new Size(phone.width, 844) },
@@ -343,10 +348,15 @@ check('the line above the clock: the feed at its time', /^Bottle \d+:\d\d [AP]M$
 check('every clock, in every size, changes on the whole second', [medium, small, lock, round].flatMap((w) => all(w, (n) => n.type === 'date')).every((n) => n.date.getTime() % 1000 === 0))
 
 
+const aged = (name, min) => {
+  const file = `/lib/${name}.json`
+  phone.files.set(file, JSON.stringify({ ...JSON.parse(phone.files.get(file)), at: back(min) }))
+}
+
 // ---- the picture follows the time since the last feed: asleep and content, awake, mouth open
 const moodAt = async (min) => {
   const file = JSON.parse(phone.files.get('/lib/bramble-widget.json'))
-  phone.files.set('/lib/bramble-widget.json', JSON.stringify({ ...file, usual: 180, feed: { ...file.feed, at: back(min) } }))
+  phone.files.set('/lib/bramble-widget.json', JSON.stringify({ ...file, at: back(20), usual: 180, feed: { ...file.feed, at: back(min) } }))
   phone.offline = true
   const w = await run({ family: 'medium' })
   phone.offline = false
@@ -474,6 +484,7 @@ for (const [family, size] of [['accessoryRectangular', [157, 70]], ['accessoryCi
   const wrong = await drawLock(`calendar-${family}`, w, size)
   check(`calendar on the Lock Screen, ${family}`, wrong.length === 0 && (family === 'accessoryCircular' || new RegExp(`Walk Until ${hm(soonEnd)} ${tomorrow} 7:00 AM Bins`).test(words(w))), wrong.join(' | ') + words(w))
 }
+aged('bramble-widget-calendar', 20)
 phone.offline = true
 check('out of reach: the last plans, and it says so', /Not reached/.test(words(await cal('medium'))) && /Dr\. Lee/.test(words(phone.widget)))
 phone.offline = false
@@ -482,7 +493,25 @@ await run({ answers: ['Preview calendar'] })
 check('it can be looked at in Scriptable first', phone.shown?.[0] === 'medium' && /Dr\. Lee/.test(words(phone.shown[1])))
 
 // ---- when it cannot read
+// One lost answer of five used to put "Not reached" over answers seconds old, until iOS next refreshed (Mom's phone, 2026-12-29).
+const CACHE_FILE = '/lib/bramble-widget.json'
+const once = (path, how) => { let left = 1; return (url) => (url.includes(path) && left-- > 0 ? how : null) }
+for (const [path, how, name] of [['/api/changes/', 'lost', 'one answer lost on the way'], ['/bramble/milk', 502, 'the server stumbling once']]) {
+  phone.files.delete(CACHE_FILE)
+  phone.stumbles = once(path, how)
+  const w = await run({ family: 'medium' })
+  check(`${name}: asked again, and nothing is wrong`, /As of/.test(words(w)) && !/Not reached/.test(words(w)) && phone.pauses.join() === '1000', words(w) + phone.pauses)
+}
+phone.stumbles = (url) => (url.includes('/bramble/milk') ? 404 : null)
+aged('bramble-widget', 20)
+check('a no is not asked again', /Not reached/.test(words(await run({ family: 'medium' }))) && phone.pauses.length === 0)
+phone.stumbles = null
+await run({ family: 'medium' })
 phone.offline = true
+const soon = await run({ family: 'medium' })
+check('a failed look minutes after a good one says when it read, not that something is wrong', /As of \d/.test(words(soon)) && !/Not reached/.test(words(soon)) && /Nursing/.test(words(soon)), words(soon))
+check('and it gives up after two more tries', phone.pauses.filter((ms) => ms === 1000).length === 5 && phone.pauses.filter((ms) => ms === 3000).length === 5 && phone.pauses.length === 10, phone.pauses.join())
+aged('bramble-widget', 20)
 const off = await run({ family: 'medium' })
 check('out of reach: the last answers, and it says so', /Not reached · as of/.test(words(off)) && /Nursing/.test(words(off)), words(off))
 await draw('offline', off, 'medium')

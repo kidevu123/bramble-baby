@@ -46,7 +46,8 @@ Run the script again to preview it, change the child or units, or remove the sig
   The clocks count by themselves, but a feed the other parent just logged shows only after the next refresh, so the widget
   always says "As of 2:14 PM". Look in Bramble before feeding on the strength of it. To hear about it
   at once, turn on Settings › Notifications › When the other person logs.
-- **It needs the same connection as Bramble.** Where Bramble does not open, it shows the last answers and "Not reached".
+- **It needs the same connection as Bramble.** Where Bramble does not open, it shows the last answers and "Not reached", once they are more than
+  15 minutes old. A question that fails is asked twice more first.
 - **A tap opens Safari**, not the Home Screen app: iOS gives a widget no way to open that one. Sign in there once.
 - **It only reads**, and never asks for a password: the copied code is traded once for your sign-in, which is kept in the iPhone's Keychain, where every script in
   Scriptable can read it: run only scripts you trust there.

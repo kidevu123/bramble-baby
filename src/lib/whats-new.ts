@@ -14,6 +14,11 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.11.1',
+    date: 'Dec 29',
+    items: ['The Home Screen widget no longer says “Not reached” over one lost answer. It asks again, and warns only when what it shows is more than 15 minutes old.'],
+  },
+  {
     version: '2.11.0',
     date: 'Dec 28',
     items: [

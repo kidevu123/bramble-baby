@@ -25,6 +25,9 @@ const START = '/*\n * Bramble on the iPhone'
 const END = 'Script.complete()'
 const DAYS = 3 // how far back "the last one" is looked for
 const REFRESH_MIN = 10 // asked for; iOS decides, and is slower at night or on low battery
+const PAUSES = [1000, 3000] // before a question that failed is asked again: a phone just woken may not be on its Wi-Fi yet
+const PATIENCE = 10000 // but not once this long has gone: iOS gives a widget little time
+const FRESH_MIN = 15 // answers younger than this are as good as any a widget shows, so a failed look is no news
 const ML_PER_OZ = 29.5735
 
 // Glass. With the Home Screen's Clear look (iOS 26) iOS takes the ground away, puts its Liquid Glass there, and turns all the rest
@@ -85,7 +88,7 @@ function forget() {
 
 // ---- reading Bramble
 
-async function get(setup, path, query) {
+async function ask(setup, path, query) {
   const params = Object.keys(query || {}).map((k) => `${k}=${encodeURIComponent(query[k])}`)
   const req = new Request(`${setup.base}${path}${params.length ? `?${params.join('&')}` : ''}`)
   req.headers = { Authorization: `Token ${setup.token}`, Accept: 'application/json' }
@@ -96,6 +99,27 @@ async function get(setup, path, query) {
   if (status === 401 || status === 403) throw new Error('signed-out')
   if (status !== 200) throw new Error(`HTTP ${status}`)
   return JSON.parse(text)
+}
+
+const pause = (ms) =>
+  new Promise((done) => {
+    const timer = Timer.schedule(ms, false, () => {
+      timer.invalidate()
+      done()
+    })
+  })
+
+/** `ask`, and again when the network or the server stumbled: one lost answer of five must not cost the whole look. A no is a no. */
+async function get(setup, path, query) {
+  const began = Date.now()
+  for (let tries = 0; ; tries++) {
+    try {
+      return await ask(setup, path, query)
+    } catch (e) {
+      if (tries >= PAUSES.length || Date.now() - began > PATIENCE || /^(signed-out|HTTP [34])/.test(e.message)) throw e
+      await pause(PAUSES[tries])
+    }
+  }
 }
 
 /**
@@ -162,18 +186,30 @@ async function loadPlans(setup) {
   }
 }
 
-/** {data, problem}: fresh, or the last answers with the reason they are not. `plans`: the calendar's, else the baby's. */
+/**
+ * {data, problem}: fresh, or the last answers with the reason they are not; no reason is given while those are minutes old, since the
+ * widget says when it read either way. `plans`: the calendar's, else the baby's.
+ */
 async function answers(setup, plans) {
   const file = plans ? PLANS : CACHE
-  const old = readCache(file)
-  if (!setup) return { data: old, problem: old ? 'locked' : 'setup' }
-  const mine = old && old.child === setup.child.id && old.base === setup.base ? old : null
+  if (!setup) {
+    const old = readCache(file)
+    return { data: old, problem: old ? 'locked' : 'setup' }
+  }
   try {
     const data = Object.assign(await (plans ? loadPlans : load)(setup), { child: setup.child.id, base: setup.base, name: setup.child.name, unit: setup.unit })
-    FileManager.local().writeString(cachePath(file), JSON.stringify(data))
+    try {
+      FileManager.local().writeString(cachePath(file), JSON.stringify(data))
+    } catch {
+      // It was read all the same: only the copy for a day with no connection is missing.
+    }
     return { data, problem: null }
   } catch (e) {
-    return { data: mine, problem: e.message === 'signed-out' ? 'signed-out' : 'unreachable' }
+    // Read now, not before: iOS may run the widget twice at once, and the other run may have got through.
+    const old = readCache(file)
+    const data = old && old.child === setup.child.id && old.base === setup.base ? old : null
+    if (e.message === 'signed-out') return { data, problem: 'signed-out' }
+    return { data, problem: data && Date.now() - new Date(data.at).getTime() < FRESH_MIN * 60000 ? null : 'unreachable' }
   }
 }
 
