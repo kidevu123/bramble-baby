@@ -52,7 +52,7 @@ function PumpsEditor({ saved, savedGoal, onSave }: { saved: PumpSpec[]; savedGoa
   return (
     <div className="stack">
       <p className="muted small" style={{ margin: 0 }}>
-        Each pump with its usual session length. The pumping sheet and the timer offer them in one tap and set the length; History compares them.
+        Each pump with its usual session length. Tapping one when you log a session sets that length; the timer counts its own. History compares them.
       </p>
       <ul className="pump-list" aria-label="Pumps">
         {draft.map((p, i) => (

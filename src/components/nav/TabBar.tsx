@@ -15,17 +15,9 @@ const tabs = [
 /** Pages that belong to one tab: the doctor report is part of History. */
 const OWNER: Record<string, string> = { '/report': '/reports' }
 
-/** The tab the user was last on, so a page opened from the top bar (Settings and what it leads to, Insights) keeps it lit. */
-let lastTab: string | null = null
-
-/** Which tab is lit: the page's own tab, the tab a sub-page belongs to, or the tab it was opened from. */
+/** Which tab is lit: the page's own, or the one it is part of. Settings, Insights and what they lead to are no tab's page: none. */
 function activeTab(pathname: string): string | null {
-  const own = tabs.find((t) => t.to === pathname)?.to
-  if (own) {
-    lastTab = own
-    return own
-  }
-  return OWNER[pathname] ?? lastTab
+  return tabs.find((t) => t.to === pathname)?.to ?? OWNER[pathname] ?? null
 }
 
 export function TabBar() {

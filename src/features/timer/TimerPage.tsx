@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { FieldGroup, PillChoice } from '../../components/ui/Field'
 import { NoteField, ValueField } from '../log/LogFields'
 import { Splash } from '../../components/ui/Splash'
-import { PauseIcon, PlayIcon, StopIcon } from '../../components/icons'
+import { CheckIcon, PauseIcon, PlayIcon, StopIcon } from '../../components/icons'
 import { useChildren } from '../../hooks/useChildren'
 import { useInvalidateChild, useLastPumping, useTimers } from '../../hooks/useEvents'
 import { DEFAULT_PUMPS, withPumpTag } from '../../lib/pumps'
@@ -27,6 +27,7 @@ import type { MilkLocation } from '../../lib/api/companion'
 import { PLACE_OPTIONS, placeNote } from '../../lib/milk'
 import { useInvalidateMilk, useMilkWindows } from '../../hooks/useMilk'
 import { useAutoPrint } from '../../hooks/useAutoPrint'
+import { pumpingStoppedAt, pumpingTimerName } from './pumping-stop'
 import { timerKind } from './useTimerActions'
 import { shiftNursingStart } from './nursing-start'
 import '../log/log.css'
@@ -56,11 +57,12 @@ export function TimerPage() {
   useEffect(() => {
     // The timer disappeared under us (stopped from another device, or a stale deep link): leave the way
     // the user would. Only while still on the timer route and not already leaving.
-    if (timers.isSuccess && !timer && !leaving.current && location.pathname.startsWith('/timer/')) {
+    // The list kept from the last visit may be older than this timer: wait for the one being read.
+    if (timers.isSuccess && !timers.isFetching && !timer && !leaving.current && location.pathname.startsWith('/timer/')) {
       leaving.current = true
       goBack()
     }
-  }, [timers.isSuccess, timer, goBack, location.pathname])
+  }, [timers.isSuccess, timers.isFetching, timer, goBack, location.pathname])
 
   if (!timer) return <Splash message="Finding your timer…" />
   return (
@@ -114,6 +116,11 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
   const nursing = local && local.base === timer.name ? local.state : decodeNursing(timer.name)
   const setNursing = (state: NursingState) => setLocal({ base: timer.name, state })
 
+  // A pumping timer stops at the tap and is saved once the volume is typed: the finish, kept in the timer's name.
+  const [localStop, setLocalStop] = useState<{ base: string | null; at: Date | null } | null>(null)
+  const stopped = kind !== 'pumping' ? null : localStop && localStop.base === timer.name ? localStop.at : pumpingStoppedAt(timer.name)
+  const volumeRef = useRef<HTMLDivElement>(null)
+
   const start = parseDate(timer.start)
   // The timer opens at its clock and Stop button, never where the page it was started from was scrolled to.
   useEffect(() => {
@@ -121,7 +128,7 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
     return () => cancelAnimationFrame(raf)
   }, [])
   const needsVolume = kind === 'pumping' && amount.trim() === ''
-  const elapsed = nursing ? nursingTotals(nursing, now).total : (now.getTime() - start.getTime()) / 1000
+  const elapsed = nursing ? nursingTotals(nursing, now).total : ((stopped ?? now).getTime() - start.getTime()) / 1000
 
   async function guarded(fn: () => Promise<unknown>) {
     // A ref, not the busy state: two taps in one frame both read the state as free.
@@ -140,7 +147,7 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
   }
 
   async function changeStart(d: Date) {
-    if (d.getTime() > Date.now()) return
+    if (d.getTime() > Date.now() || (stopped && d >= stopped)) return
     // A nursing timer moved back ("forgot to start it") gives the gap to a side, so the note matches the duration.
     const moved = nursing ? shiftNursingStart(nursing, (start.getTime() - d.getTime()) / 1000) : null
     if (moved) setNursing(moved)
@@ -172,8 +179,28 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
     })
   }
 
+  /** The finish on its own, without saving: set, corrected, or taken back (null: still pumping). */
+  async function changeStop(at: Date | null) {
+    if (at && (at.getTime() > Date.now() || at <= start)) return
+    setLocalStop({ base: timer.name, at })
+    await guarded(async () => {
+      try {
+        await ep.timers.update(timer.id, { name: pumpingTimerName(at) })
+      } catch (err) {
+        // The clock on this phone stays as it was left, and Save uses it: a finish is never lost to a dropped connection.
+        throw err instanceof ApiError ? err : new Error(`No connection: ${at ? 'stopped' : 'going again'} on this phone only. Stay on this page until the session is saved.`)
+      }
+      await qc.invalidateQueries({ queryKey: qk.timers })
+    })
+  }
+
   async function stop() {
     if (!child) return
+    if (needsVolume && !stopped) {
+      // The keyboard comes up only for a field focused in the tap itself.
+      volumeRef.current?.querySelector('input')?.focus({ preventScroll: true })
+      return changeStop(new Date(Math.max(Date.now(), start.getTime() + 1000)))
+    }
     await guarded(async () => {
       if (kind === 'other' || (kind === 'nursing' && !nursing)) {
         if (!window.confirm('This timer was not started by Bramble, so there is nothing to save. Delete it?')) return
@@ -197,10 +224,10 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
 
   /** Saves what the timer timed. Answers where to go next: Home only when it is the page that opens the milk label. */
   async function save(child: Child): Promise<'back' | 'home'> {
-    const times = { child: child.id, start: toIso(start), end: toIso(new Date(Math.max(Date.now(), start.getTime() + 1000))) }
+    const times = { child: child.id, start: toIso(start), end: toIso(new Date(Math.max((stopped ?? new Date()).getTime(), start.getTime() + 1000))) }
     const ends = { timer: timer.id }
     if (kind === 'pumping') {
-      // Baby Buddy requires an amount on pumping entries; the Stop button stays disabled until one is typed.
+      // Baby Buddy requires an amount on pumping entries; Save waits until one is typed (Stop does not).
       const volume = Number(amount) > 0 ? Number(amount) : 0
       const draft = await autoPrint.bagFor(child, { start, notes }, volume, place)
       const { entry, bag, waiting } = await ep.pumping.save(units.toStorage('pumping', { ...times, amount: volume, notes, tags: withPumpTag([], pump) }), { ...ends, bag: draft })
@@ -252,7 +279,10 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
           {formatClock(elapsed)}
         </div>
         {/* The start is said once, here, and a tap on it fixes it ("forgot to start it"). */}
-        <StartedLine start={start} onChange={changeStart} />
+        <div className="timer-times">
+          <TimeLine label="Started" at={start} onChange={changeStart} before={stopped} />
+          {stopped ? <TimeLine label="Finished" at={stopped} onChange={changeStop} after={start} /> : null}
+        </div>
       </section>
 
       {nursing ? (
@@ -270,20 +300,25 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
           })}
         </div>
       ) : (
-        <button type="button" className="stop-btn" onClick={stop} disabled={busy || !child || needsVolume || (kind === 'pumping' && !units.ready)} aria-label="Stop and save">
-          <StopIcon />
-          <span>Stop</span>
-          {/* Why it does not stop yet: Baby Buddy needs a volume on every pumping entry. */}
-          {needsVolume ? <span className="stop-why">Volume first</span> : null}
+        <button type="button" className="stop-btn" onClick={stop} disabled={busy || !child || (stopped ? needsVolume || !units.ready : kind === 'pumping' && !needsVolume && !units.ready)} aria-label={stopped ? 'Save the session' : needsVolume ? 'Stop the clock' : 'Stop and save'}>
+          {stopped ? <CheckIcon /> : <StopIcon />}
+          <span>{stopped ? 'Save' : 'Stop'}</span>
+          {/* Why it does not save yet: Baby Buddy needs a volume on every pumping entry. */}
+          {stopped && needsVolume ? <span className="stop-why">Volume first</span> : null}
         </button>
       )}
 
       <section className="timer-details card card-pad stack">
         {/* Pumping: what is typed or picked every time first (volume, pump, where the milk goes). */}
         {kind === 'pumping' ? (
-          <div className="timer-volume">
+          <div className="timer-volume" ref={volumeRef}>
             <ValueField label="Volume" unit={volumeLabel(prefs.units.volume)} name={`Volume in ${volumeLabel(prefs.units.volume)}`} type="number" inputMode="decimal" step="0.25" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
-            <p className="field-group-hint">0 if none came out · {autoPrint.enabled ? 'the sticker prints' : 'the label opens'} on Stop</p>
+            <p className="field-group-hint">0 if none came out · {autoPrint.enabled ? 'the sticker prints' : 'the label opens'} when it is saved</p>
+            {stopped ? (
+              <button type="button" className="link-btn" onClick={() => changeStop(null)} disabled={busy}>
+                Still pumping? Keep going
+              </button>
+            ) : null}
           </div>
         ) : null}
         {kind === 'pumping' && pumpOptions.length ? (
@@ -314,38 +349,39 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
   )
 }
 
-/** "Started 3:36 PM" under the clock; the time is the tap target of a date-and-time picker. */
-function StartedLine({ start, onChange }: { start: Date; onChange: (d: Date) => void }) {
-  const [future, setFuture] = useState(false)
+/** "Started 3:36 PM" (and "Finished 3:38 PM") under the clock; the time is the tap target of a date-and-time picker. */
+function TimeLine({ label, at, onChange, before, after }: { label: 'Started' | 'Finished'; at: Date; onChange: (d: Date) => void; /** The start stays before this. */ before?: Date | null; /** The finish stays after this. */ after?: Date }) {
+  const [refused, setRefused] = useState<string | null>(null)
   const now = new Date()
-  const when = start.toDateString() === now.toDateString() ? formatTime(start) : formatWhen(start, now)
+  const when = at.toDateString() === now.toDateString() ? formatTime(at) : formatWhen(at, now)
   return (
-    <>
+    <div>
       <label className="timer-sub timer-started">
-        <span>Started</span>
+        <span>{label}</span>
         <span className="timer-started-time">
           {when}
           <input
             type="datetime-local"
-            value={toLocalInput(start)}
+            value={toLocalInput(at)}
             max={toLocalInput(now)}
-            aria-label="Started"
+            aria-label={label}
             onChange={(e) => {
               if (!e.target.value) return
               const d = fromLocalInput(e.target.value)
-              const late = d.getTime() > Date.now() + 60_000
-              setFuture(late)
-              if (!late) onChange(d)
+              const stays = `the ${label === 'Started' ? 'start' : 'finish'} stays as it was`
+              const why = d.getTime() > Date.now() + 60_000 ? `That was in the future · ${stays}` : before && d >= before ? `That is after the finish · ${stays}` : after && d <= after ? `That is not after the start · ${stays}` : null
+              setRefused(why)
+              if (!why) onChange(d)
             }}
           />
         </span>
       </label>
-      {future ? (
+      {refused ? (
         <p className="small muted timer-started-note" role="status">
-          That was in the future · the start stays as it was
+          {refused}
         </p>
       ) : null}
-    </>
+    </div>
   )
 }
 

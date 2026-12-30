@@ -246,11 +246,11 @@ async function run(scheme, viewport, reducedMotion = 'no-preference') {
     await tile('pumping').click(); await settle()
     await sheet().getByRole('button', { name: /Start pumping timer/ }).click()
     await page.waitForURL(/\/timer\//, { timeout: 15000 }); await settle(1200)
-    ok('pumping timer cannot stop without a volume', await page.getByRole('button', { name: 'Stop and save' }).isDisabled())
+    ok('the pumping clock can be stopped before a volume is typed', !(await page.getByRole('button', { name: 'Stop the clock' }).isDisabled()))
     await shot('timer-pumping-no-volume')
     await page.getByLabel(/Volume in/).fill('70')
     await shot('timer-pumping-volume')
-    ok('the timer says the sticker prints by itself on stop', /the sticker prints on Stop/.test(await page.locator('main').innerText()))
+    ok('the timer says the sticker prints by itself on stop', /the sticker prints when it is saved/.test(await page.locator('main').innerText()))
     const labelsBefore = LABEL_DIR ? readdirSync(LABEL_DIR).length : null
     await page.getByRole('button', { name: 'Stop and save' }).click()
     // Row 49: with a server printer and the phone's auto-print switch on (the default), Stop registers the bag

@@ -150,6 +150,13 @@
 }
 /* The started time under the clock is the picker: the time reads as a link (teal ink, underlined like every
    time field) and the whole line is a 44 px target. */
+/* The start, and once a pumping clock is stopped its finish, side by side under it. */
+.timer-times {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: var(--space-4);
+}
 .timer-started {
   display: inline-flex;
   align-items: center;

@@ -9,6 +9,7 @@ export type TimerKind = 'sleep' | 'pumping' | 'tummy' | 'nursing' | 'other'
 export function timerKind(name: string | null | undefined): TimerKind {
   if (!name) return 'other'
   if (name === 'sleep' || name === 'pumping' || name === 'tummy') return name
+  if (name.startsWith('pumping:')) return 'pumping' // stopped, waiting for its volume (pumping-stop.ts)
   if (name.startsWith('nursing:')) return 'nursing'
   return 'other'
 }

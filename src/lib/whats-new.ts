@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.13.1',
+    date: 'Dec 30',
+    items: [
+      'The pumping timer stops when you tap Stop. It used to wait for the volume, so the minutes spent pouring and measuring counted as pumping: 2 minutes could be saved as 30.',
+      'Type the volume afterwards and tap Save. The finish time can be corrected with a tap, and “Keep going” takes a stop back.',
+      'Sessions saved too long before this can be put right: tap the session in History and change Finished.',
+      'No tab is lit while you are in Settings: it used to keep the last one you were on.',
+    ],
+  },
+  {
     version: '2.13.0',
     date: 'Dec 30',
     items: [

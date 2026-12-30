@@ -137,7 +137,7 @@ await settle(800)
   await settle(400)
   const parts = {
     clock: page.locator('.timer-clock'),
-    Stop: page.getByRole('button', { name: 'Stop and save' }),
+    Stop: page.locator('.stop-btn'),
     volume: page.getByLabel('Volume in mL'),
     'pump pills': page.getByRole('radiogroup', { name: 'Pump' }),
     'place pills': page.getByRole('radiogroup', { name: 'Milk goes in' }),
@@ -149,7 +149,7 @@ await settle(800)
   }
   const scrolled = await page.evaluate(() => window.scrollY)
   ok('timer at 390 × 764: clock, Stop, volume, pump and place all on screen unscrolled', off.length === 0 && scrolled === 0, off.join(', '))
-  ok('Stop says it waits for the volume', /Volume first/.test(await parts.Stop.innerText()) && (await parts.Stop.isDisabled()))
+  ok('Stop is ready before any volume is typed', (await parts.Stop.innerText()).trim() === 'Stop' && !(await parts.Stop.isDisabled()))
   await shot('timer-390x764')
   await page.setViewportSize(before)
   await settle(300)
