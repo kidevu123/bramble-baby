@@ -91,7 +91,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS milk_uses_feeding ON milk_uses (bag, feeding_i
 # Columns added after the table first shipped. A database that already has bags in it gets them in place
 # (ALTER TABLE ... ADD COLUMN keeps every row; the new column is NULL on old bags).
 # `out_at`: when a bag moved out onto the counter (a bag pumped straight onto it has none: its time out starts at the pump).
-ADDED_COLUMNS = (("thawed_at", "TEXT"), ("client_key", "TEXT"), ("remaining_ml", "REAL"), ("kind", "TEXT"), ("spot", "INTEGER"), ("out_at", "TEXT"), ("kcal_per_oz", "REAL"), ("mixed_at", "TEXT"))
+ADDED_COLUMNS = (("thawed_at", "TEXT"), ("client_key", "TEXT"), ("remaining_ml", "REAL"), ("kind", "TEXT"), ("spot", "INTEGER"), ("out_at", "TEXT"), ("kcal_per_oz", "REAL"), ("mixed_at", "TEXT"), ("formula", "INTEGER"))
 # The same for milk_uses: `into_bag` is the premade bottle a `combined` use poured the milk into.
 USE_ADDED_COLUMNS = (("into_bag", "INTEGER"),)
 # Indexes over added columns run after the columns exist: on an old table they would fail inside SCHEMA.
@@ -105,7 +105,7 @@ BACKFILL_REMAINING = "UPDATE milk_bags SET remaining_ml = CASE WHEN status='used
 
 LOCATIONS = ("room", "fridge", "freezer")
 STATUSES = ("stored", "used", "discarded")
-COLUMNS = ["id", "child", "code", "pumped_at", "volume_ml", "remaining_ml", "location", "thawed", "expires_at", "status", "pumping_id", "feeding_id", "notes", "created", "created_by", "used_at", "used_by", "thawed_at", "kind", "spot", "out_at", "kcal_per_oz", "mixed_at"]
+COLUMNS = ["id", "child", "code", "pumped_at", "volume_ml", "remaining_ml", "location", "thawed", "expires_at", "status", "pumping_id", "feeding_id", "notes", "created", "created_by", "used_at", "used_by", "thawed_at", "kind", "spot", "out_at", "kcal_per_oz", "mixed_at", "formula"]
 USE_COLUMNS = ["id", "bag", "feeding_id", "amount_ml", "kind", "at", "by_user", "into_bag"]
 # What a use row records: a bottle made from the bag, milk used without a bottle (the rest of the bag), a hand
 # correction of the balance (a spill, a syringe, a misread), whose amount is negative when milk came back, or
@@ -135,6 +135,10 @@ THAWED_WINDOW = {"room": timedelta(hours=2), "fridge": timedelta(hours=24)}
 # frozen. A premade bottle mixed to a strength carries `kcal_per_oz` and `mixed_at`.
 FORTIFIED_WINDOW = timedelta(hours=24)
 FORTIFIED_KCAL = (21.0, 30.0)
+# Formula mixed ahead with water (`formula` 1): a premade bottle or a batch with no breast milk in it. Prepared formula
+# keeps 24 hours in the fridge from mixing (CDC, "Infant Formula Preparation and Storage", read 2026-12-30), the same
+# day as fortified milk; `pumped_at` is the moment it was mixed, `kcal_per_oz` only when it is stronger than the can's 20.
+# It never shares a container with breast milk: a feed is logged as one or the other.
 # How far ahead the "expiring" reminder fires, by location.
 LEAD = {"room": timedelta(hours=1), "fridge": timedelta(hours=12), "freezer": timedelta(days=7)}
 
@@ -278,6 +282,7 @@ class MilkStore:
         out = {k: r.get(k) for k in COLUMNS}
         out["thawed"] = bool(out["thawed"])
         out["kind"] = out["kind"] or "bag"
+        out["formula"] = bool(out["formula"])
         if out["remaining_ml"] is None:  # a row written before the backfill ran (never after a start)
             out["remaining_ml"] = 0 if out["status"] == "used" else out["volume_ml"]
         out["uses"] = uses if uses is not None else self._uses(out["id"])
@@ -515,6 +520,8 @@ class MilkStore:
             # Thawed milk never becomes fresh again: un-thawing it would re-date it (24 h → 4 days) and let it
             # back into the freezer.
             raise MilkError("Thawed milk stays thawed: it keeps 24 hours in the fridge and is never refrozen.")
+        if bag["formula"] and (location != bag["location"] or thawed or data.get("pumped_at")):
+            raise MilkError("Formula mixed ahead stays in the fridge, is never frozen, and is used within 24 hours of mixing.")
         moved = location != bag["location"] or thawed != bag["thawed"] or "pumped_at" in updates
         # When the bag really changed place: now, or a moment the caregiver gives ("it went in the fridge at 7:05").
         moved_at = None
@@ -587,10 +594,15 @@ class MilkStore:
             if moved or bag["location"] != "fridge" or bag["status"] != "stored":
                 raise MilkError("The mixing time is corrected while it is in the fridge.")
             mixed = self.parse_iso(str(data["mixed_at"]))
-            if mixed > datetime.now(timezone.utc) + CLOCK_SKEW or mixed < self.parse_iso(bag["pumped_at"]) - CLOCK_SKEW:
+            if bag["formula"]:
+                if mixed > datetime.now(timezone.utc) + CLOCK_SKEW:
+                    raise MilkError("The time it was mixed cannot be in the future.")
+            elif mixed > datetime.now(timezone.utc) + CLOCK_SKEW or mixed < self.parse_iso(bag["pumped_at"]) - CLOCK_SKEW:
                 raise MilkError("The time it was mixed has to be after its milk was pumped and not in the future.")
             if abs((mixed - self.parse_iso(bag["mixed_at"])).total_seconds()) >= 60:
-                keeps = self._milk_keeps(bag, windows)
+                if bag["formula"]:
+                    updates["pumped_at"] = _iso(mixed)  # it has no pump: the mixing is where its time starts
+                keeps = self._milk_keeps({**bag, "pumped_at": updates.get("pumped_at", bag["pumped_at"])}, windows)
                 updates["mixed_at"] = _iso(mixed)
                 updates["expires_at"] = _iso(min(keeps, mixed + FORTIFIED_WINDOW))
                 said = f"Mixed {mixed.astimezone(self.zone()).strftime('%a %-I:%M %p')} (time set by hand)"
@@ -700,6 +712,9 @@ class MilkStore:
                 bottle = self.get(row["id"])
                 times = self.store.q("SELECT s.mixed_at FROM milk_uses u JOIN milk_bags s ON s.id=u.bag WHERE u.into_bag=? AND u.kind='combined' AND s.kind='batch' AND s.mixed_at IS NOT NULL", (row["id"],))
                 mixed = min(self.parse_iso(t["mixed_at"]) for t in times)
+                if bottle["formula"]:  # type: ignore[index]
+                    bottle["pumped_at"] = _iso(mixed)  # type: ignore[index]
+                    self.store.x("UPDATE milk_bags SET pumped_at=? WHERE id=?", (_iso(mixed), row["id"]))
                 until = min(self._milk_keeps(bottle, windows), mixed + FORTIFIED_WINDOW)  # type: ignore[arg-type]
                 self.store.x("UPDATE milk_bags SET mixed_at=?, expires_at=? WHERE id=?", (_iso(mixed), _iso(until), row["id"]))
                 self.sync_reminders(self.get(row["id"]))  # type: ignore[arg-type]
@@ -942,7 +957,8 @@ class MilkStore:
     def make_bottles(self, child: int, bottles: list, user_id: int | None, windows: dict | None = None) -> list[dict]:
         """Premade bottles poured ahead of time from stash bags, each into a numbered fridge spot (1 to SPOTS).
 
-        `bottles` is [{"spot", "takes": [{"bag", "amount_ml"}], "client_key"}]. The milk leaves the
+        `bottles` is [{"spot", "takes": [{"bag", "amount_ml"}], "client_key"}], or {"spot", "formula_ml", "client_key"}
+        for a bottle of formula mixed now (`_mix_formula`: nothing leaves the stash). The milk leaves the
         bags now (a `combined` use on each, `into_bag` the bottle), and the bottle is a stash item of its own,
         dated from its oldest milk (and its earliest thaw), the way a combined container is labelled. A feed
         from it later is an ordinary take. Everything is checked before anything is written, so a refusal
@@ -951,7 +967,7 @@ class MilkStore:
             raise ValueError("missing: bottles")
         if len(bottles) > SPOTS:
             raise MilkError(f"There are {SPOTS} spots, so at most {SPOTS} bottles at a time.")
-        plan: list[tuple[int, list[tuple[int, float]], str | None, str, float | None, float]] = []
+        plan: list[tuple] = []
         spots: set[int] = set()
         for b in bottles:
             if not isinstance(b, dict):
@@ -965,7 +981,8 @@ class MilkStore:
             if spot in spots:
                 raise MilkError(f"Two bottles cannot go in spot {spot}.")
             spots.add(spot)
-            takes = b.get("takes")
+            formula = _formula_ml(b)
+            takes = [] if formula else b.get("takes")
             if not isinstance(takes, list):
                 raise ValueError("missing: takes")
             parsed: list[tuple[int, float]] = []
@@ -983,7 +1000,7 @@ class MilkStore:
                 amount = _clean_take(t.get("amount_ml", 0))
                 if amount > 0:
                     parsed.append((bag_id, amount))
-            if not parsed:
+            if not parsed and not formula:
                 raise MilkError(f"The bottle for spot {spot} has no milk in it.")
             # The spots are in the fridge. (Out on the counter, a bottle of older fridge milk would be past its
             # room window from the start: the room clock counts from the oldest milk's pumping.)
@@ -992,29 +1009,29 @@ class MilkStore:
             kcal = _clean_kcal(b.get("kcal_per_oz"))
             # What the fortifier adds to the bottle (concentrate, or the room powder takes up): in the bottle, not from a bag.
             added = 0.0
-            if kcal is not None and b.get("added_ml") not in (None, ""):
+            if kcal is not None and not formula and b.get("added_ml") not in (None, ""):
                 added = round(_number(b.get("added_ml")), 2)
                 if not 0 <= added <= sum(ml for _, ml in parsed) * 0.5:
                     raise ValueError("bad added_ml")
             key = _clean_client_key(b.get("client_key"))
             if key and any(key == other[2] for other in plan):
                 raise ValueError("a client_key is listed twice")
-            plan.append((spot, parsed, key, "fridge", kcal, added))
+            plan.append((spot, parsed, key, formula, kcal, added, _mix_note(b)))
         now = datetime.now(timezone.utc)
         with self.store.atomic():
             made: list[dict] = []
             todo = []
-            for spot, parsed, key, location, kcal, added in plan:
+            for spot, parsed, key, formula, kcal, added, note in plan:
                 existing = self.by_client_key(child, key) if key else None
                 if existing:
                     made.append(existing)  # sent again: the milk already moved
                 else:
-                    todo.append((spot, parsed, key, location, kcal, added))
+                    todo.append((spot, parsed, key, formula, kcal, added, note))
             if not todo:
                 return made
             taken = {r["spot"]: r for r in self.store.q("SELECT spot, remaining_ml FROM milk_bags WHERE child=? AND kind='bottle' AND status='stored' AND spot IS NOT NULL", (child,))}
             need: dict[int, float] = {}
-            for spot, parsed, _, _, _, _ in todo:
+            for spot, parsed, *_ in todo:
                 if spot in taken:
                     raise MilkError(f"Spot {spot} already has a bottle ({describe_ml(taken[spot]['remaining_ml'])}). Feed it or discard it first.")
                 for bag_id, amount in parsed:
@@ -1024,15 +1041,20 @@ class MilkStore:
             # no bag goes in with it (plain milk would thin it). Several batches may fill one bottle when they are the
             # same strength (the last of one topped up from the next): the bottle then goes by the older one's clock.
             poured: list[list[dict]] = []
-            for spot, parsed, _, _, _, _ in todo:
+            for spot, parsed, *_ in todo:
                 batches = [b for b in (self.get(bag_id) for bag_id, _ in parsed) if b and b.get("kind") == "batch"]
                 if batches and len(batches) != len(parsed):
                     raise MilkError(f"The bottle for spot {spot} is poured from a batch, so it takes from batches only: a bag of plain milk would thin what is already mixed.")
+                if len({b["formula"] for b in batches}) > 1:
+                    raise MilkError(f"The bottle for spot {spot} would mix formula with breast milk. Pour each into its own bottles.")
                 if len({b.get("kcal_per_oz") for b in batches}) > 1:
                     names = " and ".join(f"{b['code']} ({_kcal_text(b['kcal_per_oz']) + ' kcal/oz' if b.get('kcal_per_oz') else 'plain milk'})" for b in batches)
                     raise MilkError(f"The bottle for spot {spot} would mix batches of different strengths: {names}. Pour each into its own bottles.")
                 poured.append(batches)
-            for (spot, parsed, key, location, kcal, added), batches in zip(todo, poured):
+            for (spot, parsed, key, formula, kcal, added, note), batches in zip(todo, poured):
+                if formula:
+                    made.append(self._mix_formula(child, formula, key, kcal, note, user_id, now, "bottle", spot))
+                    continue
                 if batches:
                     # The batches' strength and mixing time go with the milk: pouring does not start a new day.
                     kcal, added = batches[0].get("kcal_per_oz"), 0.0
@@ -1085,21 +1107,22 @@ class MilkStore:
             for bag, _ in pours
         )
         mixed_at = None
-        if kcal is not None:
-            # Fortified: a day from mixing, never longer than its milk keeps. Poured from a batch, it was mixed when
+        formula = any(bag["formula"] for bag, _ in pours)  # only ever poured from formula batches (make_bottles)
+        if kcal is not None or formula:
+            # Fortified (or formula): a day from mixing, never longer than its milk keeps. Poured from a batch, it was mixed when
             # the batch was.
             mixed_times = [self.parse_iso(b["mixed_at"]) for b in (mixed_from or []) if b.get("mixed_at")]
             mixed_at = min(mixed_times) if mixed_times else now
             expires = min(expires, mixed_at + FORTIFIED_WINDOW)
         code = self._fresh_code()
         notes = "From " + ", ".join(f"{describe_ml(ml)} of {item_name(bag, capital=False)}" for bag, ml in pours)
-        if kcal is not None:
+        if kcal is not None and not formula:
             notes += f"\nFortified to {_kcal_text(kcal)} kcal/oz"
         stamp = self.now_iso()
         cur = self.store.x(
-            "INSERT INTO milk_bags (child, code, pumped_at, volume_ml, remaining_ml, location, thawed, thawed_at, expires_at, status, client_key, notes, created, created_by, kind, spot, kcal_per_oz, mixed_at)"
-            " VALUES (?,?,?,?,?,'fridge',?,?,?,'stored',?,?,?,?,?,?,?,?)",
-            (child, code, _iso(pumped), volume, volume, 1 if thawed else 0, _iso(thawed_at) if thawed_at else None, _iso(expires), key, notes, stamp, user_id, kind, spot, kcal, _iso(mixed_at) if mixed_at else None),
+            "INSERT INTO milk_bags (child, code, pumped_at, volume_ml, remaining_ml, location, thawed, thawed_at, expires_at, status, client_key, notes, created, created_by, kind, spot, kcal_per_oz, mixed_at, formula)"
+            " VALUES (?,?,?,?,?,'fridge',?,?,?,'stored',?,?,?,?,?,?,?,?,?)",
+            (child, code, _iso(pumped), volume, volume, 1 if thawed else 0, _iso(thawed_at) if thawed_at else None, _iso(expires), key, notes, stamp, user_id, kind, spot, kcal, _iso(mixed_at) if mixed_at else None, 1 if formula else None),
         )
         made_id = cur.lastrowid
         for bag, ml in pours:
@@ -1115,11 +1138,31 @@ class MilkStore:
         self.sync_reminders(item)  # type: ignore[arg-type]
         return item  # type: ignore[return-value]
 
+    def _mix_formula(self, child: int, ml: float, key: str | None, kcal: float | None, note: str, user_id: int | None, now: datetime, kind: str, spot: int | None) -> dict:
+        """Formula mixed with water just now, inside the caller's transaction: a premade bottle or a batch of its own.
+        Nothing is poured from the stash, so nothing goes back when it is undone."""
+        stamp = self.now_iso()
+        cur = self.store.x(
+            "INSERT INTO milk_bags (child, code, pumped_at, volume_ml, remaining_ml, location, thawed, expires_at, status, client_key, notes, created, created_by, kind, spot, kcal_per_oz, mixed_at, formula)"
+            " VALUES (?,?,?,?,?,'fridge',0,?,'stored',?,?,?,?,?,?,?,?,1)",
+            (child, self._fresh_code(), _iso(now), ml, ml, _iso(now + FORTIFIED_WINDOW), key, note, stamp, user_id, kind, spot, kcal, _iso(now)),
+        )
+        item = self.get(cur.lastrowid)  # type: ignore[arg-type]
+        self.sync_reminders(item)  # type: ignore[arg-type]
+        return item  # type: ignore[return-value]
+
     def make_batch(self, child: int, data: dict, user_id: int | None, windows: dict | None = None) -> dict:
         """A batch mixed ahead in one container: {"takes": [{"bag", "amount_ml"}], "kcal_per_oz", "added_ml",
         "client_key"}. The milk leaves the bags now, like a premade bottle's; the batch is a stash item of its own
         (`kind` 'batch', in the fridge, no spot) that each feed pours from, the rest staying in it. Fortified, it
-        keeps a day from now and is never frozen. Checked as a whole; a retry with the same key returns the batch."""
+        keeps a day from now and is never frozen. Checked as a whole; a retry with the same key returns the batch.
+        {"formula_ml", "kcal_per_oz", "client_key"} instead of takes is a batch of formula mixed with water."""
+        formula = _formula_ml(data)
+        if formula:
+            key, kcal = _clean_client_key(data.get("client_key")), _clean_kcal(data.get("kcal_per_oz"))
+            with self.store.atomic():
+                existing = self.by_client_key(child, key) if key else None
+                return existing or self._mix_formula(child, formula, key, kcal, _mix_note(data), user_id, datetime.now(timezone.utc), "batch", None)
         takes = data.get("takes")
         if not isinstance(takes, list) or not takes:
             raise ValueError("missing: takes")
@@ -1198,11 +1241,11 @@ class MilkStore:
                 raise MilkError("Only a premade bottle or a batch can be undone this way.")
             name = item_name(bottle) if bottle.get("kind") == "batch" or bottle.get("spot") else "This bottle"
             if bottle["status"] != "stored":
-                raise MilkError(f"{name} is already {'fed' if bottle['status'] == 'used' else 'discarded'}, so its milk cannot go back in the bags.")
+                raise MilkError(f"{name} is already {'fed' if bottle['status'] == 'used' else 'discarded'}, so {'it cannot be undone' if bottle['formula'] else 'its milk cannot go back in the bags'}.")
             if self.store.q("SELECT 1 FROM milk_uses WHERE bag=? LIMIT 1", (bottle_id,)):
                 if self.store.q("SELECT 1 FROM milk_uses WHERE bag=? AND kind='combined' LIMIT 1", (bottle_id,)):
                     raise MilkError(f"Premade bottles were poured from {item_name(bottle, capital=False)}. Undo those bottles first (their milk goes back in it), or feed or discard it.")
-                raise MilkError(f"{name} was already fed from, so its milk cannot go back in the bags. Feed or discard it instead.")
+                raise MilkError(f"{name} was already fed from, so {'it cannot be undone' if bottle['formula'] else 'its milk cannot go back in the bags'}. Feed or discard it instead.")
             what = "batch" if bottle.get("kind") == "batch" else "bottle"
             # Past its time, it is not put back: its milk would be on the bags (or a newer batch) as good milk again,
             # formula and all. What can be true of it is a feed never logged, a wrong mixing time, or the sink.
@@ -1256,6 +1299,8 @@ class MilkStore:
         until = expires.astimezone(self.zone()).strftime("%-I:%M %p")
         # A premade bottle is found by its spot, not its code.
         name = f"premade bottle {bag['spot']}" if bag.get("kind") == "bottle" and bag.get("spot") else f"batch {bag['code']}" if bag.get("kind") == "batch" else bag["code"]
+        # Formula has no pump, and a title that says "milk" would send the family looking for a bag.
+        what, came = ("Formula", "Mixed") if bag["formula"] else ("Milk", "Pumped")
         rows = []
         if bag["location"] == "room" and not bag["thawed"]:
             # Fresh milk kept out on purpose (a bottle due soon needs no warming): the useful push is the fridge
@@ -1273,9 +1318,9 @@ class MilkStore:
                 rows.append((expires, f"Milk out too long · {volume} ({name})", f"At room temperature {since_text}, past {out}. Discard it in Bramble."))
         else:
             if soon_at > now:
-                rows.append((soon_at, f"Milk expiring soon · {volume} ({name})", f"Pumped {pumped}, {where}. Good until {expires.astimezone(self.zone()).strftime('%a %-I:%M %p')}. Use it first."))
+                rows.append((soon_at, f"{what} expiring soon · {volume} ({name})", f"{came} {pumped}, {where}. Good until {expires.astimezone(self.zone()).strftime('%a %-I:%M %p')}. Use it first."))
             if expires > now:
-                rows.append((expires, f"Milk expired · {volume} ({name})", f"Pumped {pumped}, {where}. Past its storage window: discard it in Bramble."))
+                rows.append((expires, f"{what} expired · {volume} ({name})", f"{came} {pumped}, {where}. Past its storage window: discard it in Bramble."))
         for at, title, body in rows:
             # One removed from the Inbox stays removed while the bag's deadline is the same (a pour from the bag
             # rewrites its reminders); a move to another place gives a new deadline and new reminders.
@@ -1287,6 +1332,20 @@ class MilkStore:
                 "INSERT INTO reminders (child, at, title, body, tag, source, sent, created) VALUES (?,?,?,?,?,'milk',0,?)",
                 (bag["child"], _iso(at), title, body, tag, self.now_iso()),
             )
+
+
+def _formula_ml(data: dict) -> float | None:
+    """How much formula was mixed with water for this bottle or batch, or None when it is poured from the stash."""
+    if data.get("formula_ml") in (None, ""):
+        return None
+    if data.get("takes"):
+        raise MilkError("A container is formula or breast milk, not both. Fortified milk is made from the stash.")
+    return _clean_ml(data["formula_ml"])
+
+
+def _mix_note(data: dict) -> str:
+    """What went into it, as the phone wrote it ("4 scoops of Bobbie in 240 mL of water")."""
+    return " ".join(str(data.get("mix") or "").split())[:160]
 
 
 def item_name(bag: dict, capital: bool = True) -> str:

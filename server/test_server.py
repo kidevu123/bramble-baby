@@ -2547,6 +2547,56 @@ class ServerTest(unittest.TestCase):
         back = self.call("GET", f"/milk/{batch['id']}")[1]
         self.assertEqual((back["status"], back["remaining_ml"]), ("stored", 75))
 
+    # ---- formula made ahead (no breast milk in it)
+    def test_formula_bottles_are_made_with_nothing_from_the_stash_and_keep_a_day(self):
+        now = datetime.now(timezone.utc)
+        body = {"child": 1, "bottles": [{"spot": s, "formula_ml": 133.4, "mix": "2 scoops of Bobbie in 120 mL of water", "client_key": f"formula-000000{s}"} for s in (1, 2)]}
+        status, made = self.call("POST", "/milk/bottles", body)
+        self.assertEqual(status, 201)
+        one = made[0]
+        self.assertEqual((one["kind"], one["spot"], one["formula"], one["volume_ml"], one["remaining_ml"], one["kcal_per_oz"], one["location"]), ("bottle", 1, True, 133.4, 133.4, None, "fridge"))
+        self.assertEqual(one["notes"], "2 scoops of Bobbie in 120 mL of water")
+        self.assertAlmostEqual((datetime.fromisoformat(one["expires_at"]) - now).total_seconds(), 24 * 3600, delta=10)
+        self.assertEqual([b["id"] for b in self.call("POST", "/milk/bottles", body)[1]], [b["id"] for b in made])  # sent again
+        titles = [r["title"] for r in self.app.store.q("SELECT title FROM reminders WHERE tag=? ORDER BY at", (f"milk:{one['id']}",))]
+        self.assertEqual([t.split(" · ")[0] for t in titles], ["Formula expiring soon", "Formula expired"])
+        for change in ({"location": "freezer"}, {"location": "room"}, {"pumped_at": now.isoformat()}):
+            self.assertEqual(self.call("PATCH", f"/milk/{one['id']}", change)[0], 400, change)
+        # Fed whole, given back when the feed is deleted, like any premade bottle.
+        self.assertEqual(self.call("PUT", "/milk/feeding/71", {"takes": [{"bag": one["id"], "amount_ml": 133.4}]})[0], 200)
+        self.assertEqual(self.call("GET", f"/milk/{one['id']}")[1]["status"], "used")
+        self.call("PUT", "/milk/feeding/71", {"takes": []})
+        # Undone: nothing goes back anywhere, and its spot is free.
+        self.assertEqual(self.call("POST", f"/milk/{one['id']}/unmake", {}), (200, []))
+        self.assertEqual(self.call("GET", f"/milk/{one['id']}")[0], 404)
+        bag = self._bag(100)
+        self.assertEqual(self.call("GET", f"/milk/{bag['id']}")[1]["formula"], False)
+        both = {"child": 1, "bottles": [{"spot": 1, "formula_ml": 100, "takes": [{"bag": bag["id"], "amount_ml": 50}]}]}
+        self.assertEqual(self.call("POST", "/milk/bottles", both)[0], 400)
+        self.assertEqual(self.call("GET", f"/milk/{bag['id']}")[1]["remaining_ml"], 100)
+
+    def test_a_formula_batch_pours_formula_bottles_and_never_shares_one_with_breast_milk(self):
+        now = datetime.now(timezone.utc)
+        status, batch = self.call("POST", "/milk/batch", {"child": 1, "formula_ml": 480, "kcal_per_oz": 22, "client_key": "formula-batch-01"})
+        self.assertEqual((status, batch["kind"], batch["formula"], batch["kcal_per_oz"]), (201, "batch", True, 22))
+        milk = self.call("POST", "/milk/batch", {"child": 1, "takes": [{"bag": self._bag(200)["id"], "amount_ml": 200}], "kcal_per_oz": 22, "added_ml": 3})[1]
+        status, said = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 1, "takes": [{"bag": batch["id"], "amount_ml": 40}, {"bag": milk["id"], "amount_ml": 40}]}]})
+        self.assertEqual(status, 400)
+        self.assertIn("formula with breast milk", said["detail"])
+        bottle = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 1, "takes": [{"bag": batch["id"], "amount_ml": 120}]}]})[1][0]
+        self.assertEqual((bottle["formula"], bottle["kcal_per_oz"], bottle["mixed_at"], bottle["expires_at"]), (True, 22, batch["mixed_at"], batch["expires_at"]))
+        self.assertNotIn("Fortified", bottle["notes"])
+        # It was mixed five hours before it was put in the app: it and its bottle keep a day from then.
+        mixed = (now - timedelta(hours=5)).replace(microsecond=0)
+        self.assertEqual(self.call("PATCH", f"/milk/{batch['id']}", {"mixed_at": (now + timedelta(hours=1)).isoformat()})[0], 400)
+        self.assertEqual(self.call("PATCH", f"/milk/{batch['id']}", {"mixed_at": mixed.isoformat()})[0], 200)
+        for i in (batch["id"], bottle["id"]):
+            fresh = self.call("GET", f"/milk/{i}")[1]
+            self.assertEqual(datetime.fromisoformat(fresh["expires_at"]), mixed + timedelta(hours=24))
+            self.assertEqual(datetime.fromisoformat(fresh["pumped_at"]), mixed)
+        self.assertEqual(self.call("POST", f"/milk/{bottle['id']}/unmake", {})[0], 200)
+        self.assertEqual(self.call("GET", f"/milk/{batch['id']}")[1]["remaining_ml"], 480)
+
     def test_a_premade_bottle_already_fed_from_cannot_be_undone(self):
         bag = self._bag(100)
         bottle = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 3, "takes": [{"bag": bag["id"], "amount_ml": 90}], "client_key": "undo-bottle-0003"}]})[1][0]

@@ -14,6 +14,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.12.0',
+    date: 'Dec 30',
+    items: [
+      'Formula can be made ahead too. Stash › Make bottles or Make a batch: say how many, and Bramble says how much water and how many scoops, for all of them at once.',
+      'Pick your formula once in Settings › Formula. Any can works: type how much water one scoop takes.',
+      'The bottles stand in their numbered spots and are good for 24 hours from mixing. A tap in the bottle sheet logs one as formula, and it never shares a bottle with breast milk.',
+    ],
+  },
+  {
     version: '2.11.1',
     date: 'Dec 29',
     items: ['The Home Screen widget no longer says “Not reached” over one lost answer. It asks again, and warns only when what it shows is more than 15 minutes old.'],

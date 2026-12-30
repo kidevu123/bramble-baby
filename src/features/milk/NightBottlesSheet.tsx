@@ -10,13 +10,13 @@ import { useInvalidateMilk, useMilkWindows } from '../../hooks/useMilk'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag } from '../../lib/api/companion'
 import type { Id } from '../../lib/api/types'
-import { bagStamp, batchAfter, batchesToStartOn, batchStrength, evenSplit, expectedExpiry, formatMl, freeSpots, liveBatches, newClientKey, NIGHT_SPOTS, nightBottleSources, planNightBottles, sameStrength, tapBatch, toMl } from '../../lib/milk'
+import { bagStamp, batchAfter, batchesToStartOn, batchStrength, evenSplit, expectedExpiry, formatMl, freeSpots, isFormula, liveBatches, newClientKey, NIGHT_SPOTS, nightBottleSources, planNightBottles, sameStrength, tapBatch, toMl } from '../../lib/milk'
 import { parseDate } from '../../lib/time'
 import { convertVolume, volumeLabel, type VolumeUnit } from '../../lib/units'
 import { RecipeFold } from './Recipe'
 import { batchFor, FORTIFIED_KEEP_HOURS, gramsText, levelScoops, powderOf, recipeFor, recipeText, scoopFit, strengthText, type Batch, type FortifySettings } from '../../lib/fortify'
-import { bottleLevel } from './bottle-level'
-import { AmountStepper, BagPic, JugPic, PickRow, StepPic, Tag } from './MilkKit'
+import { useFormulaMake, type FormulaKitchen } from './FormulaMake'
+import { AmountStepper, BagPic, JugPic, MakingShelf, PickRow, StepPic, Tag } from './MilkKit'
 import './milk.css'
 
 /**
@@ -31,7 +31,7 @@ import './milk.css'
  * strength can be poured from together (the last of one tops up a bottle of the next): their pills are picked
  * together by a tap, the older one goes first, and a bottle with milk from both keeps only as long as the older.
  */
-export function NightBottlesSheet({ open, child, bags, unit, now, typical, fortify = null, fromBatch = null, onClose }: { open: boolean; child: Id; bags: MilkBag[]; unit: VolumeUnit; now: Date; /** A usual bottle in the phone unit (recent breast-milk bottles), for the size field. */ typical: number | null; /** The household's fortification (Settings › Calories & fortifying): offered, and on by default. */ fortify?: FortifySettings | null; /** Opened from a batch's own sheet: that batch is what the bottles are poured from. */ fromBatch?: Id | null; onClose: () => void }) {
+export function NightBottlesSheet({ open, child, bags, unit, now, typical, fortify = null, formula, fromBatch = null, onClose }: { open: boolean; child: Id; bags: MilkBag[]; unit: VolumeUnit; now: Date; /** A usual bottle in the phone unit (recent breast-milk bottles), for the size field. */ typical: number | null; /** The household's fortification (Settings › Calories & fortifying): offered, and on by default. */ fortify?: FortifySettings | null; /** Formula made with water instead, for a household that feeds it. */ formula: FormulaKitchen; /** Opened from a batch's own sheet: that batch is what the bottles are poured from. */ fromBatch?: Id | null; onClose: () => void }) {
   const invalidate = useInvalidateMilk()
   const windows = useMilkWindows()
   const spots = useMemo(() => freeSpots(bags), [bags])
@@ -41,6 +41,11 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
   // batches of one strength are in together), or the bags when none is. A batch there is the likelier one (it was
   // mixed to be poured), so the sheet opens on the batches.
   const [picked, setPicked] = useState<Id[]>([])
+  // Poured from what is in the stash, or formula mixed now. Asked only when both are possible.
+  const [what, setWhat] = useState<'stash' | 'formula'>('stash')
+  const stashAble = all.length > 0 || batches.length > 0
+  const mixing = formula.offered && (what === 'formula' || !stashAble)
+  const formulaMake = useFormulaMake({ kind: 'bottles', open: open && mixing, child, unit, now, spots, kitchen: formula, onClose })
   const frozen = bags.some((b) => b.status === 'stored' && b.location === 'freezer')
   const [sizeText, setSizeText] = useState('')
   const [count, setCount] = useState(1)
@@ -64,6 +69,7 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
     setLeft(new Set())
     setFortified(fortify ? 'fortified' : 'plain')
     setHow('together')
+    setWhat('stash')
     keys.current = new Map()
     // Opening the sheet sets it up once; the stash ticking under it must not reset what was typed.
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,7 +99,9 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
         : batchSource && batches.some((b) => b.id !== batchSource.id && sameStrength(b, batchSource))
           ? 'Tap another batch to pour from both.'
           : batches.some((b) => !sameStrength(b, batches[0]))
-            ? 'Batches of different strengths are not poured into one bottle.'
+            ? batches.some((b) => isFormula(b) !== isFormula(batches[0]))
+              ? 'Formula and breast milk are not poured into one bottle.'
+              : 'Batches of different strengths are not poured into one bottle.'
             : undefined
   const plan = sizeMl > 0 ? planNightBottles(sources, sizeMl, count, spots) : []
   const holds = sources.reduce((s, b) => s + b.remaining_ml, 0)
@@ -151,9 +159,19 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
   /** Every bottle keeps until the same moment, and there is nothing to say about each: the picture and one deadline do. */
   const deadlines = new Set(plan.map((p) => goodUntil(p.takes).getTime()))
   const alike = plan.length > 0 && deadlines.size === 1 && !several && (batchSource !== null || batch !== null)
+  const whatChoice = (
+    <Segmented
+      label="What goes in"
+      options={[
+        { value: 'stash', label: 'From the stash' },
+        { value: 'formula', label: 'New formula' },
+      ]}
+      value={what}
+      onChange={setWhat}
+    />
+  )
   /** What each bottle is filled to (its share of the mixed batch, once the powder is in). */
   const fills = plan.map((p, i) => (batch ? batch.pours[i] : p.ml))
-  const fullest = Math.max(sizeMl, ...fills)
 
   return (
     <Sheet
@@ -161,7 +179,7 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
       open={open}
       title="Make premade bottles"
       onClose={onClose}
-      footer={
+      footer={mixing ? (spots.length ? formulaMake.footer : undefined) : (
         <div className="night-foot">
           {batchSource && after ? (
             <div className="batch-live" role="status" data-testid="batch-live">
@@ -191,54 +209,32 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
             {plan.length ? `Make ${plan.length} bottle${plan.length === 1 ? '' : 's'}` : 'Make bottles'}
           </Button>
         </div>
-      }
+      )}
     >
       {spots.length === 0 ? (
         <p className="small muted">All {NIGHT_SPOTS} spots have a bottle. Feed or discard one to free its spot.</p>
-      ) : all.length === 0 && batches.length === 0 ? (
+      ) : mixing ? (
+        <>
+          {stashAble ? whatChoice : null}
+          {formulaMake.body}
+        </>
+      ) : !stashAble ? (
         <p className="small muted">No milk in the fridge to pour from. {frozen ? 'Thaw a bag in the fridge first; frozen milk is not used.' : 'Add milk to the stash first.'}</p>
       ) : (
         <>
+          {formula.offered && !fromBatch ? whatChoice : null}
           {/* What is being made, as it will stand in the fridge: tap a bottle to fill up to it, and set how much goes in each. */}
           <section className="make-card" aria-label="The bottles">
-            <div className="spot-grid shelf is-making" role="radiogroup" aria-label="How many">
-              {Array.from({ length: NIGHT_SPOTS }, (_, i) => i + 1).map((spot) => {
-                const at = spots.indexOf(spot)
-                if (at < 0)
-                  return (
-                    <span key={spot} className="spot is-taken" aria-hidden>
-                      <span className="spot-num">{spot}</span>
-                      <span className="spot-vol">in use</span>
-                    </span>
-                  )
-                const n = at + 1
-                const ml = fills[at]
-                return (
-                  <button
-                    key={spot}
-                    type="button"
-                    role="radio"
-                    aria-checked={count === n}
-                    aria-label={`${n} bottle${n === 1 ? '' : 's'}`}
-                    className={ml === undefined ? 'spot is-empty is-open' : 'spot is-filled'}
-                    style={ml === undefined ? undefined : bottleLevel(ml, fullest)}
-                    onClick={() => setCount(n)}
-                  >
-                    <span className="spot-num">{spot}</span>
-                    <span className="spot-vol">{ml === undefined ? 'tap' : formatMl(ml, unit)}</span>
-                  </button>
-                )
-              })}
-            </div>
+            <MakingShelf spots={spots} count={count} fills={fills} full={sizeMl} unit={unit} onCount={setCount} />
             <AmountStepper label="Each bottle" unit={unit} step={unit === 'oz' ? 0.5 : 5} value={sizeText} onChange={setSizeText} />
-            {alike || batchSource?.kcal_per_oz ? (
+            {alike || batchSource?.mixed_at ? (
               <div className="milk-tags">
                 {alike ? (
                   <Tag clock testId="night-until">
                     Good until {bagStamp(goodUntil(plan[0].takes), now, { today: '' })}
                   </Tag>
                 ) : null}
-                {batchSource?.kcal_per_oz ? <Tag>{batchStrength(batchSource)}</Tag> : null}
+                {batchSource?.mixed_at ? <Tag>{batchStrength(batchSource)}</Tag> : null}
               </div>
             ) : null}
           </section>
@@ -256,13 +252,13 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
             <FieldGroup title="Pour from" hint={fromHint}>
               <div className={`pour-tiles of-${Math.min(3, batches.length + (all.length ? 1 : 0))}`} role="group" aria-label="Pour from">
                 {batches.map((b) => (
-                  <PourTile key={b.id} on={fromBatches.some((x) => x.id === b.id)} name={`${batches.length === 1 ? 'The batch' : `Batch ${b.code}`} · ${formatMl(b.remaining_ml, unit)}`} pic={<JugPic ml={b.remaining_ml} fullMl={b.volume_ml} />} amount={formatMl(b.remaining_ml, unit)} what={batches.length === 1 ? 'The batch' : b.code} until={bagStamp(parseDate(b.expires_at), now, { today: '' })} onTap={() => pickFrom(String(b.id))} />
+                  <PourTile key={b.id} on={fromBatches.some((x) => x.id === b.id)} name={`${batches.length === 1 ? 'The batch' : `Batch ${b.code}`} · ${formatMl(b.remaining_ml, unit)}`} pic={<JugPic ml={b.remaining_ml} fullMl={b.volume_ml} />} amount={formatMl(b.remaining_ml, unit)} what={batches.length === 1 ? 'The batch' : `${b.code}${isFormula(b) ? ' · formula' : ''}`} until={bagStamp(parseDate(b.expires_at), now, { today: '' })} onTap={() => pickFrom(String(b.id))} />
                 ))}
                 {all.length ? <PourTile on={!batchSources} name="Bags" pic={<BagPic ml={2} fullMl={3} />} amount={formatMl(all.reduce((sum, b) => sum + b.remaining_ml, 0), unit)} what={`${all.length} bag${all.length === 1 ? '' : 's'}`} onTap={() => pickFrom('bags')} /> : null}
               </div>
               {batchSource ? (
                 <p className="small muted" data-testid="from-batch-note">
-                  {batchSource.kcal_per_oz ? 'Already mixed, so nothing is added.' : 'Already pooled, so nothing is added.'}
+                  {batchSource.mixed_at ? 'Already mixed, so nothing is added.' : 'Already pooled, so nothing is added.'}
                   {several ? ` ${batchSource.code} goes first: it runs out ${bagStamp(parseDate(batchSource.expires_at), now, { today: '' })}, and so does any bottle with its milk in it.` : ''}
                 </p>
               ) : null}
@@ -332,7 +328,7 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
             <About label="About premade bottles">
               <p>
                 {batchSource
-                  ? `What is poured comes out of the ${several ? 'batches, the older one first' : 'batch'}. ${batchSource.kcal_per_oz ? 'Each bottle keeps as long as the batch it came from: pouring does not start a new day.' : "Each bottle keeps as long as the batch it came from."}`
+                  ? `What is poured comes out of the ${several ? 'batches, the older one first' : 'batch'}. ${batchSource.mixed_at ? 'Each bottle keeps as long as the batch it came from: pouring does not start a new day.' : "Each bottle keeps as long as the batch it came from."}`
                   : mix
                     ? `Fortified bottles keep ${FORTIFIED_KEEP_HOURS} hours from now in the fridge (sooner if their milk runs out first) and are never frozen.`
                     : "Each bottle is good until its oldest milk's fridge time ends."}

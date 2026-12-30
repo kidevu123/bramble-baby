@@ -9,7 +9,7 @@
 import { addDays, differenceInCalendarDays, format, isSameDay, startOfDay } from 'date-fns'
 import type { MilkBag } from './api/companion'
 import type { Feeding, Pumping } from './api/types'
-import { bagState } from './milk'
+import { bagState, isFormula } from './milk'
 import { parseDate } from './time'
 import { convertVolume, formatVolume, type VolumeUnit } from './units'
 
@@ -17,7 +17,7 @@ const WEEK = 7
 const BREAST_MILK = new Set(['breast milk', 'fortified breast milk'])
 
 export interface StashRunway {
-  /** Millilitres in the stash that are not expired. */
+  /** Millilitres of breast milk in the stash that are not expired (formula made ahead is not banked milk). */
   usableMl: number
   /** Breast-milk bottle intake, mL a day, over the days of the last week that had any; null when none. */
   intakeMlPerDay: number | null
@@ -46,7 +46,7 @@ const avgPerLoggedDay = (totals: number[]): { avg: number | null; days: number }
 
 /** Amounts on feedings and pumping are in the phone's unit (the hooks convert); bags are millilitres. */
 export function stashRunway(bags: MilkBag[], feedings: Feeding[], pumping: Pumping[], unit: VolumeUnit, goalDays: number | null | undefined, now: Date = new Date()): StashRunway {
-  const usableMl = bags.filter((b) => b.status === 'stored' && bagState(b, now) !== 'expired').reduce((s, b) => s + b.remaining_ml, 0)
+  const usableMl = bags.filter((b) => !isFormula(b) && b.status === 'stored' && bagState(b, now) !== 'expired').reduce((s, b) => s + b.remaining_ml, 0)
   const today = startOfDay(now)
   const days = Array.from({ length: WEEK }, (_, i) => addDays(today, -(i + 1)))
   const ml = (amount: number | null | undefined) => (amount ? convertVolume(amount, unit, 'ml') : 0)

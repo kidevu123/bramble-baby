@@ -13,6 +13,7 @@ import { batchFor, FORTIFIED_KEEP_HOURS, type FortifySettings } from '../../lib/
 import { bagStamp, expectedExpiry, formatMl, newClientKey, nightBottleSources, planBatch, toMl } from '../../lib/milk'
 import { parseDate } from '../../lib/time'
 import { convertVolume, volumeLabel, type VolumeUnit } from '../../lib/units'
+import { useFormulaMake, type FormulaKitchen } from './FormulaMake'
 import { AmountStepper, JugPic, Tag } from './MilkKit'
 import { BatchSteps, SourceList } from './NightBottlesSheet'
 import { RecipeFold } from './Recipe'
@@ -27,10 +28,14 @@ import './milk.css'
  * is made. Fortified, it keeps 24 hours from now; what is left after that is thrown away, so the sheet starts on about
  * a day of bottles and says so when the batch is bigger than that.
  */
-export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify = null, onClose }: { open: boolean; child: Id; /** The child's first name, for the day's-worth line. */ name: string; bags: MilkBag[]; unit: VolumeUnit; now: Date; /** What she takes by bottle in a day, mL (the stash runway's figure); null when not known. */ dayMl: number | null; /** The household's fortification (Settings › Calories & fortifying): offered, and on by default. */ fortify?: FortifySettings | null; onClose: () => void }) {
+export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify = null, formula, onClose }: { open: boolean; child: Id; /** The child's first name, for the day's-worth line. */ name: string; bags: MilkBag[]; unit: VolumeUnit; now: Date; /** What she takes by bottle in a day, mL (the stash runway's figure); null when not known. */ dayMl: number | null; /** The household's fortification (Settings › Calories & fortifying): offered, and on by default. */ fortify?: FortifySettings | null; /** Formula made with water instead, for a household that feeds it. */ formula: FormulaKitchen; onClose: () => void }) {
   const invalidate = useInvalidateMilk()
   const windows = useMilkWindows()
   const all = useMemo(() => nightBottleSources(bags, now), [bags, now])
+  const [what, setWhat] = useState<'milk' | 'formula'>('milk')
+  const milkAble = all.length > 0 || Boolean(fortify)
+  const mixing = formula.offered && (what === 'formula' || !milkAble)
+  const formulaMake = useFormulaMake({ kind: 'batch', open: open && mixing, child, unit, now, spots: [], kitchen: formula, onClose })
   const frozen = bags.some((b) => b.status === 'stored' && b.location === 'freezer')
   const [milkText, setMilkText] = useState('')
   const [left, setLeft] = useState<Set<Id>>(() => new Set())
@@ -46,6 +51,7 @@ export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify 
     // With no fridge milk in the stash the sheet is the recipe alone: a day of bottles, or nothing typed yet.
     setMilkText(holds >= 1 ? shown(dayMl && dayMl > 0 ? Math.min(holds, dayMl) : holds) : dayMl && dayMl > 0 ? shown(dayMl) : '')
     setLeft(new Set())
+    setWhat('milk')
     setFortified(fortify ? 'fortified' : 'plain')
     key.current = null
     // Opening the sheet sets it up once; the stash ticking under it must not reset what was typed.
@@ -101,13 +107,26 @@ export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify 
       open={open}
       title="Make a batch"
       onClose={onClose}
-      footer={
+      footer={mixing ? formulaMake.footer : (
         <Button size="lg" block onClick={() => make.mutate()} loading={make.isPending} disabled={!covered || tooSmall}>
           {covered ? `Make the batch · ${formatMl(batch ? batch.ml : plan.ml, unit)}` : 'Make the batch'}
         </Button>
-      }
+      )}
     >
-      {all.length === 0 && !fortify ? (
+      {formula.offered && milkAble ? (
+        <Segmented
+          label="What goes in"
+          options={[
+            { value: 'milk', label: 'Breast milk' },
+            { value: 'formula', label: 'Formula' },
+          ]}
+          value={what}
+          onChange={setWhat}
+        />
+      ) : null}
+      {mixing ? (
+        formulaMake.body
+      ) : !milkAble ? (
         <p className="small muted">No milk in the fridge to pour from. {frozen ? 'Thaw a bag in the fridge first; frozen milk is not used.' : 'Add milk to the stash first.'}</p>
       ) : (
         <>

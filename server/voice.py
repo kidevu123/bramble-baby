@@ -117,6 +117,11 @@ def _spoken_list(names: list[str], word: str = "or") -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {word} {names[-1]}"
 
 
+def _made_of(item: dict) -> str:
+    """What a bottle from something made ahead is logged as."""
+    return "formula" if item["formula"] else "fortified breast milk" if item.get("kcal_per_oz") else "breast milk"
+
+
 class Voice:
     def __init__(self, store, milk, entries, nudges, version: str, data_dir: str | None = None):
         self.store, self.milk, self.entries, self.nudges, self.version = store, milk, entries, nudges, version
@@ -304,9 +309,13 @@ class Voice:
         batches = [b for b in stored if b["kind"] == "batch"]
         bags = [b for b in stored if b["kind"] == "bag" and b["location"] != "freezer"]
         source, spot = args.get("from"), args.get("bottle_number")
+        if milk:
+            # Formula made ahead and breast milk are never the same bottle: what was said rules the other out.
+            premade, batches = ([b for b in made if b["formula"] == (milk == "formula")] for made in (premade, batches))
+            bags = [] if milk == "formula" else bags
         if spot is not None and source in (None, "premade_bottle"):
             source = "premade_bottle"
-        elif milk == "formula":
+        elif milk == "formula" and not premade + batches:
             source = "not_from_stash"
         elif source is None and len(premade) + len(batches) == 1:
             only = (premade + batches)[0]  # the one thing made ahead is what bottles come from
@@ -331,7 +340,7 @@ class Voice:
             takes = [{"bag": bottle["id"], "amount_ml": holds}]  # it leaves its spot whole: what is left is thrown away
             finished = holds - drank < WHOLE_ML
             notes = f"Premade bottle {number} · {'finished' if finished else f'not finished, {say(holds - drank)} left'}"
-            kcal, milk = bottle.get("kcal_per_oz"), "fortified breast milk" if bottle.get("kcal_per_oz") else "breast milk"
+            kcal, milk = bottle.get("kcal_per_oz"), _made_of(bottle)
             where = f" from bottle {number}"
             after = "" if finished else " Pour out what is left."
         elif source in ("batch", "bag"):
@@ -341,9 +350,12 @@ class Voice:
             name = "batch" if source == "batch" else "milk bags"
             if not pool:
                 raise No(f"There is no {'batch' if source == 'batch' else 'milk bag in the fridge'} on Bramble's list that was still good at that time.")
+            if len({b["formula"] for b in pool}) > 1:
+                raise Ask("Was it breast milk or formula?")
             strength = pool[0].get("kcal_per_oz")
+            pool = [b for b in pool if b.get("kcal_per_oz") == strength and b["formula"] == pool[0]["formula"]]
             need = drank + left  # what stays in the bottle was poured too
-            for b in [b for b in pool if b.get("kcal_per_oz") == strength]:
+            for b in pool:
                 part = min(need, b["remaining_ml"])
                 if part >= 0.5:
                     takes.append({"bag": b["id"], "amount_ml": round(part, 2)})
@@ -351,8 +363,8 @@ class Voice:
             if need > WHOLE_ML:
                 raise No(f"The {name} {'holds' if source == 'batch' else 'hold'} only {say(drank + left - need)}.")
             if source == "batch":
-                kcal, milk = strength, "fortified breast milk" if strength else "breast milk"
-                rest = sum(b["remaining_ml"] for b in pool if b.get("kcal_per_oz") == strength) - drank - left
+                kcal, milk = strength, _made_of(pool[0])
+                rest = sum(b["remaining_ml"] for b in pool) - drank - left
                 after = f" {say(rest)} left in the batch." if rest >= 1 else " The batch is empty."
             else:
                 milk = milk or "breast milk"
@@ -380,7 +392,7 @@ class Voice:
             doubts += self._already(recent, at, now, BOTTLE_TWIN, "start", lambda f: f"A bottle of {say(nudges_mod.to_ml(float(f.get('amount') or 0), unit))}")
             if doubts:
                 raise Ask(" ".join(doubts), yes=True)
-        if kcal is None:
+        if kcal is None and not (milk == "formula" and takes):  # formula made ahead says its own strength; none is the can's 20
             kcal = self._strength(settings, milk)
         amount = drank / nudges_mod.ML_PER_OZ if unit == "oz" else drank
         tags = [f"caregiver:{SPEAKER}"] + ([f"kcal:{round(kcal, 1):g}"] if kcal else [])
@@ -388,7 +400,7 @@ class Voice:
         what = f"{say(drank)} of {milk}{where}, {self._when(at, now)}"
         body = {"child": cid, "start": iso, "end": iso, "type": milk, "method": "bottle", "amount": round(amount, 4), "notes": notes, "tags": tags}
         self._save("feedings", body, token, user_id, what, now, **({"takes": takes, "at": iso} if takes else {}))
-        if not takes and bags + premade + batches and milk != "formula":
+        if not takes and bags + premade + batches:
             after = " Nothing came off the milk stash."
         return f"Saved: {what}.{after}"
 

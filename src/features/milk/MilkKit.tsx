@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { CalendarClockIcon, CheckIcon, ChevronRightIcon } from '../../components/icons'
+import { formatMl, NIGHT_SPOTS } from '../../lib/milk'
 import { volumeLabel, type VolumeUnit } from '../../lib/units'
+import { bottleLevel } from './bottle-level'
 import './milk.css'
 
 /**
@@ -49,6 +51,42 @@ export function BottlePic({ spot, level, state = 'ok' }: { spot: number | null; 
     <span className={`spot is-filled is-pic state-${state}`} style={level} aria-hidden>
       {spot ? <span className="spot-num">{spot}</span> : null}
     </span>
+  )
+}
+
+/** The fridge shelf while bottles are being made: tap the bottles for how many, and they stand filled to what each will hold. */
+export function MakingShelf({ spots, count, fills, full = 0, unit, onCount }: { /** The free spots, in order. */ spots: number[]; count: number; /** What each bottle will hold, mL, in the order of the spots. */ fills: number[]; /** What a full one holds, when the last is short. */ full?: number; unit: VolumeUnit; onCount: (n: number) => void }) {
+  const fullest = Math.max(full, ...fills)
+  return (
+    <div className="spot-grid shelf is-making" role="radiogroup" aria-label="How many">
+      {Array.from({ length: NIGHT_SPOTS }, (_, i) => i + 1).map((spot) => {
+        const at = spots.indexOf(spot)
+        if (at < 0)
+          return (
+            <span key={spot} className="spot is-taken" aria-hidden>
+              <span className="spot-num">{spot}</span>
+              <span className="spot-vol">in use</span>
+            </span>
+          )
+        const n = at + 1
+        const ml = fills[at]
+        return (
+          <button
+            key={spot}
+            type="button"
+            role="radio"
+            aria-checked={count === n}
+            aria-label={`${n} bottle${n === 1 ? '' : 's'}`}
+            className={ml === undefined ? 'spot is-empty is-open' : 'spot is-filled'}
+            style={ml === undefined ? undefined : bottleLevel(ml, fullest)}
+            onClick={() => onCount(n)}
+          >
+            <span className="spot-num">{spot}</span>
+            <span className="spot-vol">{ml === undefined ? 'tap' : formatMl(ml, unit)}</span>
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

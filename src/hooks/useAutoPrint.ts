@@ -3,7 +3,7 @@ import { describeApiError } from '../lib/api/client'
 import { companion, type MilkBag, type MilkLocation } from '../lib/api/companion'
 import type { Child, Id, Pumping } from '../lib/api/types'
 import { autoPrintWanted, blobToBase64, labelInputFor, labelInputForBag, renderLabelBlob, reprintOnMoveWanted, stashOnSaveWanted } from '../lib/auto-print'
-import { bagVolume, toMl } from '../lib/milk'
+import { bagVolume, isFormula, toMl } from '../lib/milk'
 import type { BagDraft } from '../lib/outbox'
 import { beginPrintNotice, updatePrintNotice } from '../lib/print-notice'
 import { toIso } from '../lib/time'
@@ -30,7 +30,8 @@ export function useAutoPrint(childId: Id | null = null) {
   /** Saving prints the sticker (and so puts the milk in the stash). */
   const enabled = prefs.labels.autoPrint && printerConfigured
   const stashSetting = settings.stashOnSave
-  const stashInUse = (stash.data?.length ?? 0) > 0
+  // Formula made ahead is not a stash of breast milk: a household that only makes that is not asked to keep one.
+  const stashInUse = (stash.data ?? []).some((b) => !isFormula(b))
   /** The stash listing has answered: only then does "nothing in it" mean the household keeps no stash. */
   const stashKnown = stash.data !== undefined
   /** Saving puts the milk in the stash, sticker or not. */
@@ -47,7 +48,7 @@ export function useAutoPrint(childId: Id | null = null) {
           // The listing has not answered yet (the sheet was open for seconds, or it failed): ask now rather than take
           // silence for "this household keeps no stash" and leave the milk out of it without a word.
           try {
-            inUse = (await companion.milk.list(child.id)).length > 0
+            inUse = (await companion.milk.list(child.id)).some((b) => !isFormula(b))
           } catch {
             return undefined // never read on this phone: the Stash tab offers the session as "not in the stash"
           }

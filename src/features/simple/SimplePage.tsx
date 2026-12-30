@@ -16,7 +16,7 @@ import { ApiError, describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag, type SimpleAction } from '../../lib/api/companion'
 import { changes as changesApi, feedings as feedingsApi } from '../../lib/api/endpoints'
 import { kcalTag } from '../../lib/calories'
-import { formatMl, summarizeStash } from '../../lib/milk'
+import { feedTypeOf, formatMl, summarizeStash } from '../../lib/milk'
 import { bottleNote, drankMl, type BottleLeft } from '../../lib/bottle-finish'
 import { agoText, diaperBody, lastBottle, lastDiaper, whenText, type DiaperKind } from '../../lib/simple-screen'
 import { toIso } from '../../lib/time'
@@ -101,9 +101,9 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
       const drank = drankMl(bottle.remaining_ml, left)
       const amount = Math.round(convertVolume(drank, 'ml', unit) * (unit === 'oz' ? 10 : 1)) / (unit === 'oz' ? 10 : 1)
       const at = new Date()
-      // A bottle mixed to a strength is fortified milk and keeps that strength on the feeding (calories in History).
-      const fortified = bottle.kcal_per_oz ? { type: 'fortified breast milk', tags: [kcalTag(bottle.kcal_per_oz)] } : { type: 'breast milk' }
-      const body = { child: child.id, start: toIso(at), end: toIso(at), method: 'bottle', amount, notes: bottleNote(bottle.spot, left), ...fortified }
+      // Formula made ahead is formula; a bottle mixed to a strength keeps that strength on the feeding (calories in History).
+      const what = { type: feedTypeOf(bottle), ...(bottle.kcal_per_oz ? { tags: [kcalTag(bottle.kcal_per_oz)] } : {}) }
+      const body = { child: child.id, start: toIso(at), end: toIso(at), method: 'bottle', amount, notes: bottleNote(bottle.spot, left), ...what }
       let saved: Awaited<ReturnType<typeof feedingsApi.save>>
       try {
         // The feed and the bottle leaving its spot are one step. It leaves whole: what she does not finish is thrown away.

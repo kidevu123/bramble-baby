@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { useBagForFeeding, useInvalidateMilk, useMilkStash } from '../../hooks/useMilk'
 import { useNow } from '../../hooks/useNow'
 import { companion, type MilkBag } from '../../lib/api/companion'
-import { bagStamp, bagState, batchStrength, bottleName, formatMl, giveBackCopy, isBatch, isNightBottle, lateFeedNote, LOCATION_LABEL, pastTheirTime, planTakes, roundMl, stashHint, summarizeStash, takesCopy, toMl } from '../../lib/milk'
+import { bagStamp, bagState, batchStrength, bottleName, feedTypeOf, formatMl, giveBackCopy, isBatch, isFormula, isNightBottle, lateFeedNote, LOCATION_LABEL, pastTheirTime, planTakes, roundMl, stashHint, summarizeStash, takesCopy, toMl } from '../../lib/milk'
 import { StashPicker } from '../milk/StashPicker'
 import { bottleLevel } from '../milk/bottle-level'
 import { Segmented } from '../../components/ui/Segmented'
@@ -70,9 +70,9 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   const [tossedText, setTossedText] = useState<string | null>(null)
   const [tossedOpen, setTossedOpen] = useState(false)
   const [picking, setPicking] = useState(false)
-  // The sheet set Fortified itself because fortified milk made ahead was picked (not the person): taking that milk
+  // The sheet set the kind itself because fortified milk or formula made ahead was picked (not the person): taking it
   // out again puts the bottle back to plain breast milk, instead of saving a plain bag's milk at the batch's calories.
-  const [autoFortified, setAutoFortified] = useState(() => !editing && Boolean(initialBag?.kcal_per_oz))
+  const [autoFortified, setAutoFortified] = useState(() => !editing && initialBag !== null && feedTypeOf(initialBag) !== 'breast milk')
   /** Opened on a bag or bottle that has run out: a feed from it happened earlier, and its time is asked first. */
   const [timeFirst] = useState(() => Boolean(initialBag && bagState(initialBag) === 'expired'))
   const invalidateMilk = useInvalidateMilk()
@@ -119,7 +119,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   })
   // A premade bottle mixed to a strength is fortified milk, also when the sheet opens on it from the Stash tab
   // (until 1.74 that path logged it as plain breast milk, so its calories were counted at 20 kcal/oz with no tag).
-  const [milk, setMilk] = useState<FeedingType>(() => (editing && editing.type !== 'solid food' ? editing.type : initialBag?.kcal_per_oz ? 'fortified breast milk' : (prefill?.kind === 'bottle' && prefill.milk) || 'breast milk'))
+  const [milk, setMilk] = useState<FeedingType>(() => (editing && editing.type !== 'solid food' ? editing.type : initialBag && feedTypeOf(initialBag) !== 'breast milk' ? feedTypeOf(initialBag) : (prefill?.kind === 'bottle' && prefill.milk) || 'breast milk'))
   const [initialAmount] = useState<string>(() => (editing?.amount ? String(editing.amount) : ''))
   const [amount, setAmount] = useState<string>(() => (initialBag ? (isBatch(initialBag) ? '' : String(fillAmount(initialBag.remaining_ml, prefs.units.volume))) : prefill?.kind === 'bottle' && prefill.amount !== undefined ? String(prefill.amount) : initialAmount))
   const nursingMinutes = (Number(leftMin) || 0) + (Number(rightMin) || 0)
@@ -161,21 +161,23 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   /** Add a bag to the bottle (or take it out again); an untyped amount follows what the picked bags hold. */
   const toggleBag = (b: MilkBag) => {
     const adding = !bags.some((x) => x.id === b.id)
-    const picked = adding ? [...bags, b] : bags.filter((x) => x.id !== b.id)
+    // A feed is formula or breast milk, never both: picking one lets go of the other.
+    const picked = adding ? [...bags.filter((x) => isFormula(x) === isFormula(b)), b] : bags.filter((x) => x.id !== b.id)
     // A batch is the one thing poured to measure, so it goes last whatever the order of the taps: a premade bottle
     // (fed whole) and a bag (emptied first) give what they hold, and the batch gives the rest. Picked after a batch,
     // a premade bottle used to be shown as leaving the stash while the batch alone covered the feed.
     const next = [...picked.filter((x) => !isBatch(x)), ...picked.filter(isBatch)]
     setChoice(next)
     setMode('bottle')
-    // Milk made ahead to a strength is fortified milk, whatever the sheet said before.
-    if (adding && b.kcal_per_oz) {
-      if (milk !== 'fortified breast milk') setAutoFortified(true)
-      setMilk('fortified breast milk')
-    } else if (autoFortified && !next.some((x) => x.kcal_per_oz)) {
+    // Milk made ahead to a strength is fortified milk, and formula made ahead is formula, whatever the sheet said before.
+    const kind = feedTypeOf(b)
+    if (adding && kind !== 'breast milk') {
+      if (milk !== kind) setAutoFortified(true)
+      setMilk(kind)
+    } else if (autoFortified && !next.some((x) => feedTypeOf(x) !== 'breast milk')) {
       setMilk('breast milk')
       setAutoFortified(false)
-    } else if (milk === 'formula') setMilk('breast milk')
+    } else if (adding && milk === 'formula') setMilk('breast milk')
     // A batch is poured from, not emptied: the amount is what she drank, typed. The field takes the cursor at once.
     if (next.some(isBatch)) {
       if (amountAuto) {
@@ -194,7 +196,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
     setAmount(v)
     setAmountAuto(false)
   }
-  // Nursing and formula are not from the stash: the picked bags go (an edited stash bottle gives its milk back on save).
+  // Nursing is not from the stash, and formula only from formula made ahead: the other picked bags go (an edited stash bottle gives its milk back on save).
   const changeMode = (m: Mode) => {
     setMode(m)
     if (m === 'nursing') setChoice([])
@@ -202,7 +204,8 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   const changeMilk = (t: FeedingType) => {
     setMilk(t)
     setAutoFortified(false) // chosen by hand: it stays whatever is picked next
-    if (t === 'formula') setChoice([])
+    const keep = bags.filter((b) => isFormula(b) === (t === 'formula'))
+    if (keep.length !== bags.length || (t === 'formula' && !bags.length && editing?.type !== 'formula')) setChoice(keep)
   }
   const removeAll = () => {
     setChoice([])
@@ -227,7 +230,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
     }
     const entry = await feedingsApi.update(editing.id, units.toStorage('feeding', body))
     // An edited stash bottle that became nursing or formula gives everything back, even if its bags had not loaded.
-    const leftStash = !fromStash && editing.method === 'bottle' && editing.type !== 'formula' && (linkedTakes.length > 0 || linked.data === undefined)
+    const leftStash = !fromStash && editing.method === 'bottle' && (linkedTakes.length > 0 || (linked.data === undefined && (editing.type !== 'formula' || mode === 'nursing')))
     if ((plan && takeChanged) || (!bags.length && leaving.length) || leftStash) {
       try {
         await (leftStash || !takes.length ? companion.milk.setTakes(entry.id, []) : companion.milk.setTakes(entry.id, takes, start.toISOString()))
@@ -245,7 +248,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
       await feedingsApi.remove(entry.id)
       deleted.current = true
     }
-    if (entry.method === 'bottle' && (entry.type !== 'formula' || linkedTakes.length)) {
+    if (entry.method === 'bottle' && (entry.type !== 'formula' || linkedTakes.length || linked.data === undefined)) {
       try {
         await companion.milk.setTakes(entry.id, [])
       } catch (err) {
@@ -282,11 +285,16 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
 
   /** What this bottle was mixed to: its premade bottle's strength, else what it was saved at, else the household's. */
   const pickedKcal = bags.find((b) => b.kcal_per_oz)?.kcal_per_oz ?? null
-  const strength = mode === 'bottle' && milk !== 'solid food' ? strengthToSave(milk, { tracking, picked: pickedKcal, edited: editing && editing.method === 'bottle' ? editing : null }) : null
+  const strength = mode === 'bottle' && milk !== 'solid food' ? strengthToSave(milk, { tracking, picked: pickedKcal, madeFormula: bags.some(isFormula), edited: editing && editing.method === 'bottle' ? editing : null }) : null
   const body = bodyFor()
-  /** Breast milk (or fortified) by bottle: the only feeding that draws on the stash. */
-  const fromStash = mode === 'bottle' && milk !== 'formula'
-  const bottleFromStash = fromStash
+  /** Breast milk (or fortified) by bottle draws on the stash, and formula does when it was made ahead. */
+  const bottleFromStash = mode === 'bottle' && milk !== 'formula'
+  const fromStash = bottleFromStash || (mode === 'bottle' && bags.some(isFormula))
+  /** What is made ahead and can be this bottle: any of it until Formula is chosen by hand, then only the formula. */
+  const readyBatches = milk === 'formula' ? summary.batches.filter(isFormula) : summary.batches
+  const readyBottles = milk === 'formula' ? summary.bottles.filter(isFormula) : summary.bottles
+  /** Formula and breast milk are both waiting, so the spots say which is which. */
+  const twoKinds = new Set([...readyBatches, ...readyBottles].map(isFormula)).size > 1
   const nursingEnd = new Date(start.getTime() + nursingMinutes * 60_000)
   /** A feed that would end in the future (a start set by hand close to now): refused here, not by Baby Buddy later. */
   const endsInFuture = mode === 'nursing' && nursingEnd.getTime() > Date.now() + 60_000
@@ -309,9 +317,11 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   const tossedMl = !fromBatch ? 0 : tossedText === null ? (linkedTossedMl >= 0.5 ? linkedTossedMl : 0) : Number(tossedText) > 0 ? toMl(Number(tossedText), unit) : 0
   const plan = fromStash && bags.length ? planTakes(bags, toMl(Number(amount) || 0, unit) + tossedMl, 'ml', available) : null
   /** An edited bottle whose bags are not known (the stash has not answered, or could not be read). */
-  const takesUnknown = Boolean(editing) && editing!.method === 'bottle' && editing!.type !== 'formula' && linked.data === undefined
-  /** ...and a new amount would then be saved without the bags it came from following it. */
-  const blindAmount = takesUnknown && fromStash && choice === undefined && amount !== initialAmount
+  const takesUnknown = Boolean(editing) && editing!.method === 'bottle' && linked.data === undefined
+  /** ...and a new amount (or formula turned into breast milk) would then be saved without what it came from following it. */
+  const wasFormula = editing?.type === 'formula'
+  const kindChanged = wasFormula !== (milk === 'formula')
+  const blindAmount = takesUnknown && mode === 'bottle' && choice === undefined && (kindChanged ? wasFormula : amount !== initialAmount)
   const amountChanged = !editing || amount !== initialAmount || tossed !== linkedTossed
   /** Saving changes what the stash holds: a new bottle, a new amount, or other bags. */
   const takeChanged = plan !== null && (!sameBagsAsLinked || amountChanged)
@@ -422,7 +432,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
                             </button>
                           </span>
                           <span className="xs muted">
-                            {take && take.takeMl <= 0 && plan && plan.wantedMl > 0 ? 'Not taken: the bags above it cover this feed' : 'The whole bottle leaves the stash'} · oldest milk pumped {format(parseDate(b.pumped_at), 'EEE MMM d, h:mm a')}
+                            {take && take.takeMl <= 0 && plan && plan.wantedMl > 0 ? 'Not taken: the bags above it cover this feed' : 'The whole bottle leaves the stash'} · {isFormula(b) ? 'formula mixed' : 'oldest milk pumped'} {format(parseDate(b.pumped_at), 'EEE MMM d, h:mm a')}
                           </span>
                         </span>
                       </li>
@@ -495,13 +505,13 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
                 </button>
               </span>
             </div>
-          ) : bottleFromStash && (summary.bottles.length || summary.batches.length) ? (
+          ) : readyBottles.length || readyBatches.length ? (
             /* Milk made ahead: one tap on the batch (then set what she drank), or on the spot a premade bottle sits in. */
-            <section className="night-pick" aria-label={summary.batches.length ? 'Made ahead' : 'Premade bottles'} data-testid="night-pick">
-              {summary.batches.length ? (
+            <section className="night-pick" aria-label={readyBatches.length ? 'Made ahead' : 'Premade bottles'} data-testid="night-pick">
+              {readyBatches.length ? (
                 <>
-                  <span className="night-pick-title">{summary.batches.length === 1 ? 'From the batch' : 'From a batch'}</span>
-                  {summary.batches.map((b) => (
+                  <span className="night-pick-title">{readyBatches.length === 1 ? 'From the batch' : 'From a batch'}</span>
+                  {readyBatches.map((b) => (
                     <button key={b.id} type="button" className="batch-pick" data-testid="batch-pick" onClick={() => toggleBag(b)} aria-label={`Pour from the batch, ${formatMl(b.remaining_ml, unit)} left, ${batchStrength(b)}`}>
                       <span className="icon-circle tone-feeding" aria-hidden>
                         <JugIcon />
@@ -519,17 +529,20 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
               ) : null}
               {/* The other way in shares the bottles' line, so the amount and the time stay above the fold. */}
               <span className="night-pick-head">
-                {summary.bottles.length ? <span className="night-pick-title">Premade bottles</span> : null}
-                <button type="button" className="link-btn night-pick-other" onClick={() => setPicking(true)} aria-label="Or pick a bag from the stash">
-                  Or pick a bag
-                </button>
+                {readyBottles.length ? <span className="night-pick-title">Premade bottles</span> : null}
+                {milk === 'formula' ? null : (
+                  <button type="button" className="link-btn night-pick-other" onClick={() => setPicking(true)} aria-label="Or pick a bag from the stash">
+                    Or pick a bag
+                  </button>
+                )}
               </span>
-              {summary.bottles.length ? (
+              {readyBottles.length ? (
                 <span className="night-pick-row shelf">
-                  {summary.bottles.map((b) => (
-                    <button key={b.id} type="button" className="night-pill spot is-filled" style={bottleLevel(b.remaining_ml, Math.max(...summary.bottles.map((x) => x.remaining_ml)))} onClick={() => toggleBag(b)} aria-label={`Premade bottle ${b.spot}, ${formatMl(b.remaining_ml, unit)}`}>
+                  {readyBottles.map((b) => (
+                    <button key={b.id} type="button" className="night-pill spot is-filled" style={bottleLevel(b.remaining_ml, Math.max(...readyBottles.map((x) => x.remaining_ml)))} onClick={() => toggleBag(b)} aria-label={`Premade bottle ${b.spot}, ${formatMl(b.remaining_ml, unit)}${isFormula(b) ? ', formula' : ''}`}>
                       <span className="spot-num">{b.spot}</span>
                       <span className="spot-vol">{formatMl(b.remaining_ml, unit)}</span>
+                      {twoKinds && isFormula(b) ? <span className="spot-kcal">formula</span> : null}
                     </button>
                   ))}
                 </span>
@@ -596,7 +609,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
               </button>
             )
           ) : null}
-          {tracking ? <CaloriesLine milk={milk} amount={Number(amount) || 0} unit={unit} strength={strength} mix={!editing && !pickedKcal ? tracking.fortify : null} ready={bags.length ? [] : [...summary.batches, ...summary.bottles].filter((b) => b.kcal_per_oz)} /> : null}
+          {tracking ? <CaloriesLine milk={milk} amount={Number(amount) || 0} unit={unit} strength={strength} mix={!editing && !pickedKcal ? tracking.fortify : null} ready={bags.length ? [] : [...summary.batches, ...summary.bottles].filter((b) => b.kcal_per_oz && !isFormula(b))} /> : null}
           {timeFirst ? null : timeField}
         </>
       ) : null}

@@ -3,7 +3,7 @@ import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BellIcon, BottleIcon, ChartIcon, FaceIcon, HeartIcon, Logo, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SleepZIcon, SlidersIcon, SunIcon, TagIcon, WidgetIcon } from '../../components/icons'
+import { BellIcon, BottleIcon, ChartIcon, FaceIcon, HeartIcon, JugIcon, Logo, MoonIcon, PlugIcon, PumpIcon, ScaleIcon, SleepZIcon, SlidersIcon, SunIcon, TagIcon, WidgetIcon } from '../../components/icons'
 import { Button } from '../../components/ui/Button'
 import { Segmented } from '../../components/ui/Segmented'
 import { Sheet } from '../../components/ui/Sheet'
@@ -49,7 +49,9 @@ import { DayNightSheet } from './DayNightSheet'
 import { NapSettingsSheet } from './NapSettingsSheet'
 import { diaperText } from '../../lib/growth-note'
 import { CaloriesSheet } from './CaloriesSheet'
-import { powderOf } from '../../lib/fortify'
+import { FormulaSheet } from './FormulaSheet'
+import { formulaSummary } from '../../lib/formula'
+import { FORMULA_KCAL_PER_OZ, powderOf } from '../../lib/fortify'
 import { calorieTracking, type CalorieTracking } from '../../lib/calories'
 import { PumpsSheet } from './PumpsSheet'
 import { useChildSettings } from '../../hooks/useChildSettings'
@@ -57,7 +59,7 @@ import { ageBasis, pretermState } from '../../lib/preterm'
 import { DEFAULT_PUMPS } from '../../lib/pumps'
 import './more.css'
 
-type Section = 'units' | 'notifications' | 'labels' | 'integrations' | 'people' | 'export' | 'pumps' | 'preterm' | 'calories' | 'weighing' | 'goal' | 'daynight' | 'nap' | 'widget'
+type Section = 'units' | 'notifications' | 'labels' | 'integrations' | 'people' | 'export' | 'pumps' | 'preterm' | 'calories' | 'formula' | 'weighing' | 'goal' | 'daynight' | 'nap' | 'widget'
 
 /**
  * Settings: every configuration the app has, grouped, each row opening a focused sheet. A daily-use
@@ -227,6 +229,7 @@ export function MorePage() {
           <SettingsRow tone="pumping" icon={<TagIcon />} title="Milk labels & printer" value={labelSummary(labelSize(prefs.labels.size).label, printer.data, prefs.labels.autoPrint)} onClick={() => setOpen('labels')} />
           <SettingsRow tone="pumping" icon={<PumpIcon />} title="Pumps" value={pumpSummary} onClick={() => setOpen('pumps')} />
           <SettingsRow tone="feed" icon={<BottleIcon />} title="Calories & fortifying" value={calorieSummary(calorieTracking(childSettings))} onClick={() => setOpen('calories')} />
+          <SettingsRow tone="feed" icon={<JugIcon />} title="Formula" value={formulaSummary(childSettings.formula, calorieTracking(childSettings)?.formulaKcal ?? FORMULA_KCAL_PER_OZ, prefs.units.volume)} onClick={() => setOpen('formula')} />
         </SettingsGroup>
 
         <SettingsGroup label="Household" heading>
@@ -313,6 +316,7 @@ export function MorePage() {
       <WeighingSheet open={open === 'weighing'} onClose={close} />
       <WidgetSheet open={open === 'widget'} onClose={close} />
       <CaloriesSheet open={open === 'calories'} onClose={close} />
+      <FormulaSheet open={open === 'formula'} onClose={close} />
       {child ? (
         <>
           <WeightGoalSheet open={open === 'goal'} child={child} onClose={close} />

@@ -60,6 +60,7 @@ It was built for one family's newborn and is used by them every day; everything 
 - The **Stash** tab lists every bag by place, soonest deadline first. Scan a bag's QR when you make a bottle; a bottle
   takes only what was poured, and one bottle can come from several bags. You're warned before milk expires, and
   milk left out on the counter gets a "fridge it by" reminder.
+- **Formula made ahead**: how much water and how many scoops for any number of bottles or one batch, and 24 hours of keeping count
 - **Premade bottles** for the night (numbered fridge spots 1–5), **travel stickers** printed ahead for pumping away
   from home, and milk you already have (from the hospital) added with its real pumped time.
 - **Which pump does best**, pumping this week against last week, and a nudge when supply drops three days in a row.

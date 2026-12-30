@@ -169,6 +169,9 @@ installing and deploying; `README.md` is the public front page (screenshots from
   are read from the maker's own sheets, named in a comment beside them, with a test that reproduces a row of the maker's table. A maker's
   limit on strength is `maxKcalPerOz`: refused above it in Settings, and a spoon never rounds past it. Every recipe line writes the grams and the spoons as two measures ("⅜ teaspoon, or 0.9 g on a
   scale"), spoons to the nearest ⅛ teaspoon, never as if one were the other.
+- **Formula made ahead is the can's own measure** (`src/lib/formula.ts`, `milk_bags.formula`): water first, then whole level scoops, never part of one; a formula is listed by name only when its
+  maker's own sheet was read, any other can is typed in, and nothing is assumed for it. It keeps 24 hours from mixing, never shares a container or a feed with breast milk (refused by the server), is logged as
+  formula (`feedTypeOf`), and is never counted as breast milk (the runway, pump nudges, "keeps a stash").
 - **A new entry goes out only through the outbox** (`submitEntry` in `src/lib/outbox.ts`, `PUT /entries/<key>` in `server/entries.py`; the `create`/`save` of
   `endpoints.ts` already do): it is kept on the phone first, carries its milk (`takes`), its bag and its timer in the same step, and is sent under one key until the
   server has it. Never post a new entry to Baby Buddy directly, never follow it with a second call it depends on (a stash step, a timer delete), and never

@@ -33,7 +33,7 @@ import zones as zones_mod
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-VERSION = "1.10.0"
+VERSION = "1.11.0"
 PREFIX = "/bramble"
 AUTH_CACHE_TTL = 600
 AUTH_NEGATIVE_TTL = 30

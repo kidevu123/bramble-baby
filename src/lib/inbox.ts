@@ -56,8 +56,8 @@ export function groupReminders(reminders: Reminder[]): InboxRow[] {
   })
 }
 
-/** The heads of a container's last reminder: the moment it runs out ("Milk expired", or fresh milk left on the counter). */
-const RUNS_OUT = /^Milk (expired|out too long)$/
+/** The heads of a container's last reminder: the moment it runs out ("Milk expired", "Formula expired", or fresh milk left on the counter). */
+const RUNS_OUT = /^(?:Milk|Formula) (expired|out too long)$/
 
 /** "today", "tomorrow", "on Apr 1, 2027": the day in the middle of a sentence. */
 function dayWords(at: number, now: Date): string {

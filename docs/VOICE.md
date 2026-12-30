@@ -23,7 +23,7 @@ Another assistant that speaks MCP over HTTP ("Streamable HTTP") takes the same a
 
 ## What it does with a sentence
 
-- Milk: one batch or one premade bottle ready is what a bottle comes from. With more than one, it asks which. Formula never touches the stash.
+- Milk: one batch or one premade bottle ready is what a bottle comes from. With more than one, it asks which. Formula comes only from formula made ahead, never from breast milk.
 - "Log bottle two" takes that premade bottle whole; "she drank 50 of it" records 50.
 - An amount under half or over twice the usual bottle ("fifteen" for "fifty") is asked about, and so is a bottle within 15 minutes of another.
 - The timeline says **Voice**, because a speaker does not know who was talking.

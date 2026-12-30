@@ -748,7 +748,7 @@ class Nudges:
         last_t, last = rows[-1]
         amount = last.get("amount")
         vol = f", {format_volume(to_ml(amount, ctx['storage']['volume']), ctx['display']['volume'])}" if isinstance(amount, (int, float)) else ""
-        stash = self.store.q("SELECT COUNT(*) AS n, COALESCE(SUM(remaining_ml),0) AS ml FROM milk_bags WHERE child=? AND status='stored' AND remaining_ml>=1 AND expires_at>?", (ctx["cid"], _utc_text(ctx["now"])))[0]
+        stash = self.store.q("SELECT COUNT(*) AS n, COALESCE(SUM(remaining_ml),0) AS ml FROM milk_bags WHERE child=? AND status='stored' AND remaining_ml>=1 AND COALESCE(formula, 0)=0 AND expires_at>?", (ctx["cid"], _utc_text(ctx["now"])))[0]
         stash_text = f" Stash: {stash['n']} bag{'s' if stash['n'] != 1 else ''}, {format_volume(stash['ml'], ctx['display']['volume'])}." if stash["n"] else ""
         body = f"Last session {stamp(last_t, now, self.tz)}{vol}.{stash_text}"
         user_id, who = self._pumper(rows)
@@ -949,7 +949,7 @@ class Nudges:
             lines.append(f"Sleep: {duration(slept)}")
         if pumps:
             lines.append(f"Pumping: {len(pumps)} session{'s' if len(pumps) != 1 else ''}" + (f", {format_volume(pumped, vol)}" if pumped else ""))
-        stash = self.store.q("SELECT COUNT(*) AS n, COALESCE(SUM(remaining_ml),0) AS ml FROM milk_bags WHERE child=? AND status='stored' AND remaining_ml>=1 AND expires_at>?", (ctx["cid"], _utc_text(ctx["now"])))[0]
+        stash = self.store.q("SELECT COUNT(*) AS n, COALESCE(SUM(remaining_ml),0) AS ml FROM milk_bags WHERE child=? AND status='stored' AND remaining_ml>=1 AND COALESCE(formula, 0)=0 AND expires_at>?", (ctx["cid"], _utc_text(ctx["now"])))[0]
         if stash["n"]:
             lines.append(f"Stash: {stash['n']} bag{'s' if stash['n'] != 1 else ''}, {format_volume(stash['ml'], vol)}")
         title = f"{ctx['name']}'s day"

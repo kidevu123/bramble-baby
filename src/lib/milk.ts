@@ -317,6 +317,12 @@ export const isBatch = (bag: Pick<MilkBag, 'kind'>): boolean => bag.kind === 'ba
 /** Made ahead from bags (a premade bottle or a batch), not a pumped bag: no label of its own, never a source for another. */
 export const isMadeAhead = (bag: Pick<MilkBag, 'kind'>): boolean => isNightBottle(bag) || isBatch(bag)
 
+/** Formula mixed ahead with water, no breast milk in it. It never shares a bottle with breast milk: a feed is one or the other. */
+export const isFormula = (bag: Pick<MilkBag, 'formula'>): boolean => Boolean(bag.formula)
+
+/** What a bottle from this container is logged as. */
+export const feedTypeOf = (bag: Pick<MilkBag, 'formula' | 'kcal_per_oz'>): 'formula' | 'fortified breast milk' | 'breast milk' => (isFormula(bag) ? 'formula' : bag.kcal_per_oz ? 'fortified breast milk' : 'breast milk')
+
 /** "Premade bottle 3" for a bottle, "Batch K7M2QP" for a batch, "Bag K7M2QP" for a bag: how a stash item is named in titles and lists. */
 export const stashItemName = (bag: Pick<MilkBag, 'kind' | 'spot' | 'code'>): string => (isNightBottle(bag) ? bottleName(bag) : isBatch(bag) ? `Batch ${bag.code}` : `Bag ${bag.code}`)
 
@@ -331,8 +337,8 @@ export function countText(bags: Pick<MilkBag, 'kind'>[]): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** What a batch is in one line, for its row and the bottle sheet: "24 kcal/oz" or "plain milk". */
-export const batchStrength = (bag: Pick<MilkBag, 'kcal_per_oz'>): string => (bag.kcal_per_oz ? `${bag.kcal_per_oz} kcal/oz` : 'plain milk')
+/** What a batch is in one line, for its row and the bottle sheet: "24 kcal/oz", "plain milk", "formula", "formula · 22 kcal/oz". */
+export const batchStrength = (bag: Pick<MilkBag, 'kcal_per_oz' | 'formula'>): string => (isFormula(bag) ? `formula${bag.kcal_per_oz ? ` · ${bag.kcal_per_oz} kcal/oz` : ''}` : bag.kcal_per_oz ? `${bag.kcal_per_oz} kcal/oz` : 'plain milk')
 
 /**
  * One batch poured from `sources` in order (soonest deadline first), `milkMl` of milk in all: each bag gives all it can
@@ -397,10 +403,10 @@ export function liveBatches(bags: MilkBag[], now: Date = new Date()): MilkBag[] 
 /**
  * Whether two batches can be poured into one bottle: only when they are one strength (both fortified to the same
  * calories, or both plain), as the last of yesterday's tops up a bottle of today's. Batches of different strengths
- * never share a bottle: the calories logged for it would be a guess.
+ * never share a bottle: the calories logged for it would be a guess. Nor do formula and breast milk.
  */
 export function sameStrength(a: MilkBag, b: MilkBag): boolean {
-  return (a.kcal_per_oz ?? null) === (b.kcal_per_oz ?? null)
+  return isFormula(a) === isFormula(b) && (a.kcal_per_oz ?? null) === (b.kcal_per_oz ?? null)
 }
 
 /**

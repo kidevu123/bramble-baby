@@ -135,10 +135,11 @@ export function calorieTracking(s: { caloriesOn?: boolean; calorieGoal?: number 
  * bottle was saved with (an untagged formula bottle was 20); a premade bottle brings its own; otherwise the household's
  * fortification for fortified milk, its formula strength for formula when stronger than 20. Plain breast milk is never tagged.
  */
-export function strengthToSave(milk: 'breast milk' | 'formula' | 'fortified breast milk', opts: { tracking: CalorieTracking | null; picked: number | null; edited: { type: string; tags: string[] } | null }): number | null {
+export function strengthToSave(milk: 'breast milk' | 'formula' | 'fortified breast milk', opts: { tracking: CalorieTracking | null; picked: number | null; /** Poured from formula made ahead: it says its own strength (none is the can's 20), whatever the household mixes now. */ madeFormula?: boolean; edited: { type: string; tags: string[] } | null }): number | null {
   const kept = opts.edited && opts.edited.type === milk ? kcalOf(opts.edited.tags) : undefined
   if (milk === 'fortified breast milk') return opts.picked ?? kept ?? opts.tracking?.fortify?.kcalPerOz ?? null
   if (milk === 'formula') {
+    if (opts.madeFormula) return opts.picked
     if (kept !== undefined) return kept
     const f = opts.tracking?.formulaKcal ?? FORMULA_KCAL_PER_OZ
     return f !== FORMULA_KCAL_PER_OZ ? f : null

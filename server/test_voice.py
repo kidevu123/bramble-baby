@@ -180,6 +180,20 @@ class VoiceTest(base.EntriesTest):
         self.assertIn("from the batch", self.say("log_bottle", amount=90, minutes_ago=60))
 
     # ---- misheard, or said twice
+    def test_formula_made_ahead_is_logged_as_formula(self):
+        self.app.milk.make_bottles(3, [{"spot": 1, "formula_ml": 120}], 1)
+        self.app.milk.make_batch(3, {"formula_ml": 400, "kcal_per_oz": 22}, 1)
+        self.assertIn("Saved: 120 mL of formula from bottle 1", self.say("log_bottle", bottle_number=1))
+        self.assertEqual((self.feeds()[0]["type"], self.feeds()[0]["tags"]), ("formula", ["caregiver:voice"]))
+        self.assertIn("already logged", self.say("log_bottle", amount=80, unit="ml", milk="formula"))  # asked first: close to the other
+        self.assertIn("80 mL of formula from the batch", self.say("log_bottle", amount=80, unit="ml", milk="formula", confirmed=True))
+        self.assertEqual((self.feeds()[1]["type"], sorted(self.feeds()[1]["tags"])), ("formula", ["caregiver:voice", "kcal:22"]))
+        # Breast milk said out loud is never taken from the formula.
+        self.batch(ml=200)
+        self.assertIn("Was it breast milk or formula?", self.say("log_bottle", amount=60, unit="ml", **{"from": "batch"}))
+        self.say("log_bottle", amount=60, unit="ml", milk="breast_milk")
+        self.assertIn("60 mL of breast milk from the batch", self.say("log_bottle", amount=60, unit="ml", milk="breast_milk", confirmed=True))
+
     def test_an_odd_amount_or_a_second_bottle_is_asked_about(self):
         for h in range(3, 23, 3):
             BabyBuddy.rows.setdefault("feedings", {})[100 + h] = {"id": 100 + h, "child": 3, "start": iso(hours=h), "end": iso(hours=h), "type": "formula", "method": "bottle", "amount": 90, "tags": []}

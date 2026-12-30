@@ -4,6 +4,7 @@
  * settings, reminders) and delivers Web Push notifications. Auth reuses the Baby Buddy API token.
  */
 import type { CalendarEvent, LinkedEvent } from '../calendar'
+import type { FormulaSettings } from '../formula'
 import type { FortifySettings } from '../fortify'
 import type { NicuStay } from '../preterm'
 import type { PumpSpec } from '../pumps'
@@ -100,6 +101,8 @@ export interface ChildSettings {
   caloriesOn?: boolean
   /** What the household's formula bottles are mixed to (kcal/oz); 20 is the can's own recipe. A stronger one tags each bottle. */
   formulaKcalPerOz?: number | null
+  /** The formula bottles are made with, and its scoop (Settings › Formula, `src/lib/formula.ts`): the measure for formula made ahead. */
+  formula?: FormulaSettings | null
   /** The calories a day per kilogram the pediatrician asked for (Settings › Calories & fortifying); History › Trends › Feeding
    *  measures the bottles against it. */
   calorieGoal?: number | null
@@ -267,6 +270,19 @@ export interface MilkBag {
   /** A premade bottle mixed with formula to this strength (kcal per ounce); it keeps 24 hours from `mixed_at`. */
   kcal_per_oz?: number | null
   mixed_at?: string | null
+  /** Formula mixed ahead with water (a premade bottle or a batch): no breast milk in it. `pumped_at` is then when it was mixed. */
+  formula?: boolean
+}
+
+/** What goes into something made ahead: milk from the stash (`added_ml` is the room a fortifier takes)... */
+export interface MadeFromStash {
+  takes: { bag: Id; amount_ml: number }[]
+  added_ml?: number
+}
+/** ...or formula mixed with water just now: how much it comes to, and what went in, in words. Nothing leaves the stash. */
+export interface MadeFromFormula {
+  formula_ml: number
+  mix?: string
 }
 
 /** This Bramble's own setup. `source`: set in the app ('settings'), on the host's environment ('server'), or not at all. */
@@ -622,9 +638,9 @@ export const companion = {
      * (`kind: 'batch'`) that each bottle pours from. `added_ml` is the room the formula takes. Checked as a whole; sent
      * again with its `client_key` it is returned, not made twice. Undone with `unmakeBottle` while nothing was poured.
      */
-    makeBatch: (body: { child: Id; takes: { bag: Id; amount_ml: number }[]; client_key: string; kcal_per_oz?: number; added_ml?: number; windows?: MilkWindows }) =>
+    makeBatch: (body: { child: Id; client_key: string; kcal_per_oz?: number; windows?: MilkWindows } & (MadeFromStash | MadeFromFormula)) =>
       api<MilkBag>(`${COMPANION}/milk/batch`, { method: 'POST', body: JSON.stringify(body) }),
-    makeBottles: (body: { child: Id; bottles: { spot: number; takes: { bag: Id; amount_ml: number }[]; client_key: string; kcal_per_oz?: number }[]; windows?: MilkWindows }) =>
+    makeBottles: (body: { child: Id; bottles: ({ spot: number; client_key: string; kcal_per_oz?: number } & (MadeFromStash | MadeFromFormula))[]; windows?: MilkWindows }) =>
       api<MilkBag[]>(`${COMPANION}/milk/bottles`, { method: 'POST', body: JSON.stringify(body) }),
   },
 

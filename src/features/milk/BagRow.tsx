@@ -3,7 +3,7 @@ import { BottleIcon, DayIcon, FridgeIcon, JugIcon, NightIcon, SnowflakeIcon, The
 import { usePrefs } from '../../hooks/usePrefs'
 import type { MilkBag, MilkLocation } from '../../lib/api/companion'
 import { milkDaypart } from '../../lib/labels'
-import { bagLeft, bagStamp, bagState, batchStrength, bottleName, formatMl, isBatch, isNightBottle, isPartlyUsed, LOCATION_LABEL } from '../../lib/milk'
+import { bagLeft, bagStamp, bagState, batchStrength, bottleName, formatMl, isBatch, isFormula, isNightBottle, isPartlyUsed, LOCATION_LABEL } from '../../lib/milk'
 import { STASH_KEY_LABEL, type StashKeyItem } from '../../lib/stash-key'
 import { formatAgo, parseDate } from '../../lib/time'
 import type { VolumeUnit } from '../../lib/units'
@@ -53,7 +53,7 @@ export function BagRow({ bag, unit, now, at, onOpen, disabledWhenExpired = false
         <span className="grow bag-main" aria-hidden>
           {bottle ? (
             <span className="bag-vol">
-              {formatMl(bag.remaining_ml, unit)} <span className="xs muted">· {bottleName(bag).replace(/^P/, 'p')}</span>
+              {formatMl(bag.remaining_ml, unit)} <span className="xs muted">· {bottleName(bag).replace(/^P/, 'p')}{isFormula(bag) ? ' · formula' : ''}</span>
             </span>
           ) : batch ? (
             <span className="bag-vol">
@@ -69,7 +69,7 @@ export function BagRow({ bag, unit, now, at, onOpen, disabledWhenExpired = false
           <span className="xs muted bag-pumped">
             {part ? <span className={`bag-part is-${part}`}>{part === 'night' ? <NightIcon /> : <DayIcon />}</span> : null}
             <span>
-              {batch && bag.mixed_at ? `Mixed ${bagStamp(parseDate(bag.mixed_at), now, { today: '' })}` : `${bottle || batch ? 'Oldest milk' : 'Pumped'} ${bagStamp(pumped, now, { today: '' })}`}
+              {(batch || isFormula(bag)) && bag.mixed_at ? `Mixed ${bagStamp(parseDate(bag.mixed_at), now, { today: '' })}` : `${bottle || batch ? 'Oldest milk' : 'Pumped'} ${bagStamp(pumped, now, { today: '' })}`}
               {place ? ` · ${LOCATION_LABEL[bag.location]}` : ''}
               {bag.thawed ? ' · thawed' : ''}
             </span>

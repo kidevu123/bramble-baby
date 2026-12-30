@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { format } from 'date-fns'
+import { addMonths, format } from 'date-fns'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { TopBar } from '../../components/nav/TopBar'
 import { Button } from '../../components/ui/Button'
@@ -17,6 +17,7 @@ import { BatchSheet } from './BatchSheet'
 import { MissingPumpsSheet } from './MissingPumpsSheet'
 import { NightBottlesSheet } from './NightBottlesSheet'
 import { calorieTracking } from '../../lib/calories'
+import { FORMULA_KCAL_PER_OZ } from '../../lib/fortify'
 import { stashCounts } from './stash-counts'
 import { findBag } from './find-bag'
 import { useAutoPrint } from '../../hooks/useAutoPrint'
@@ -30,7 +31,7 @@ import { usePrefs } from '../../hooks/usePrefs'
 import { stashKeyItems } from '../../lib/stash-key'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag, type MilkLocation } from '../../lib/api/companion'
-import { bagAmountIn, bagLeft, bagStamp, bagState, bagVolume, batchStrength, bottleName, countText, describeUse, liveBatches, formatMl, freeSpots, isBatch, isMadeAhead, isNightBottle, isPartlyUsed, pumpsNotInStash, LOCATION_LABEL, NIGHT_SPOTS, nightBottleSources, parseQrPayload, sectionPreview, stashItemName, stashSections, summarizeStash, toMl, type StashSectionKey } from '../../lib/milk'
+import { bagAmountIn, bagLeft, bagStamp, bagState, bagVolume, batchStrength, bottleName, countText, describeUse, liveBatches, formatMl, freeSpots, isBatch, isFormula, isMadeAhead, isNightBottle, isPartlyUsed, pumpsNotInStash, LOCATION_LABEL, NIGHT_SPOTS, nightBottleSources, parseQrPayload, sectionPreview, stashItemName, stashSections, summarizeStash, toMl, type StashSectionKey } from '../../lib/milk'
 import { goalLine, runwayHeadline, runwayLine, stashRunway } from '../../lib/stash-runway'
 import { ageBasis, inNicuOn } from '../../lib/preterm'
 import { isColostrum, nicuCandidates, nicuTrips } from '../../lib/nicu-stash'
@@ -44,6 +45,7 @@ const toggled = <T,>(set: Set<T>, key: T): Set<T> => {
   else next.add(key)
   return next
 }
+import type { FormulaKitchen } from './FormulaMake'
 import { LogSheet, type LogRequest } from '../log/LogSheet'
 import { MilkLabelSheet } from '../log/MilkLabelSheet'
 import './milk.css'
@@ -119,10 +121,31 @@ export function MilkPage() {
   const [batching, setBatching] = useState(false)
   // Pumping sessions whose milk never went into the stash (saved away from the printer, backfilled, an older phone):
   // offered to a household that keeps a stash, so the milk can be brought in without retyping it.
-  const keepsStash = settings.stashOnSave ?? bags.length > 0
+  const keepsStash = settings.stashOnSave ?? bags.some((b) => !isFormula(b))
   const missing = useMemo(() => (stash.data && keepsStash ? pumpsNotInStash(events.pumping, bags, now, windows) : []), [stash.data, keepsStash, events.pumping, bags, now, windows])
   const [backfilling, setBackfilling] = useState(false)
-  const canMake = canPour && freeSpots(bags).length > 0
+  // Formula made ahead is offered to a household that feeds it: set up in Settings, or a formula bottle logged lately.
+  const kitchen = useMemo<FormulaKitchen>(() => {
+    const bottles = events.feedings.filter((f) => f.method === 'bottle' && f.type === 'formula')
+    const amounts = bottles.filter((f) => (f.amount ?? 0) > 0).sort((a, b) => b.start.localeCompare(a.start)).slice(0, 10).map((f) => toMl(f.amount as number, unit)).sort((a, b) => a - b)
+    const days = new Map<string, number>()
+    for (const f of bottles) {
+      const day = parseDate(f.start).toDateString()
+      if (day !== now.toDateString()) days.set(day, (days.get(day) ?? 0) + toMl(f.amount ?? 0, unit))
+    }
+    return {
+      offered: Boolean(settings.formula) || bottles.length > 0,
+      settings: settings.formula ?? null,
+      kcal: tracking?.formulaKcal ?? FORMULA_KCAL_PER_OZ,
+      careful: Boolean(settings.bornAtDays) || (birth !== null && addMonths(parseDate(birth), 2).getTime() > now.getTime()),
+      typicalMl: amounts.length ? amounts[Math.floor(amounts.length / 2)] : null,
+      dayMl: days.size ? [...days.values()].reduce((sum, ml) => sum + ml, 0) / days.size : null,
+    }
+  }, [events.feedings, settings.formula, settings.bornAtDays, tracking?.formulaKcal, birth, unit, now])
+  /** Formula is all this household feeds (no breast milk in the stash, pumped or fed): the breast-milk figures would all be zero. */
+  const formulaOnly = kitchen.offered && !bags.some((b) => !isFormula(b)) && !events.pumping.length && !events.feedings.some((f) => f.type !== 'formula' && f.type !== 'solid food')
+  const canMakeAhead = canPour || Boolean(tracking?.fortify) || kitchen.offered
+  const canMake = (canPour || kitchen.offered) && freeSpots(bags).length > 0
   // A usual bottle for the size field: the middle of the last ten breast-milk bottles (phone unit).
   const typical = useMemo(() => {
     const amounts = events.feedings
@@ -247,7 +270,7 @@ export function MilkPage() {
       ) : null}
 
       {/* A household that fortifies gets Make a batch even with no fridge milk in the stash: the recipe for any amount. */}
-      {!stash.isLoading && (spotBottles.size || ((canPour || Boolean(tracking?.fortify)) && !nicu)) ? (
+      {!stash.isLoading && (spotBottles.size || (canMakeAhead && !nicu)) ? (
         <section className="night-bottles" aria-label="Premade bottles" data-testid="night-bottles">
           <header className="stash-section-head">
             <h3>Premade bottles</h3>
@@ -302,11 +325,11 @@ export function MilkPage() {
                     className={`spot is-filled state-${state}${rearranging ? ' is-rearranging' : ''}${moving?.id === b.id ? ' is-moving' : ''}`}
                     onClick={() => tapSpot(spot, b)}
                     aria-pressed={rearranging ? moving?.id === b.id : undefined}
-                    aria-label={rearranging && moving && moving.id !== b.id ? `Swap bottle ${moving.spot} with bottle ${spot}` : `Premade bottle ${spot}, ${formatMl(b.remaining_ml, unit)}${b.kcal_per_oz ? `, fortified to ${b.kcal_per_oz} kcal/oz` : ''}${state === 'expired' ? ', expired' : ''}`}
+                    aria-label={rearranging && moving && moving.id !== b.id ? `Swap bottle ${moving.spot} with bottle ${spot}` : `Premade bottle ${spot}, ${formatMl(b.remaining_ml, unit)}${isFormula(b) ? `, ${batchStrength(b)}` : b.kcal_per_oz ? `, fortified to ${b.kcal_per_oz} kcal/oz` : ''}${state === 'expired' ? ', expired' : ''}`}
                   >
                     <span className="spot-num">{spot}</span>
                     <span className="spot-vol">{state === 'expired' ? 'expired' : formatMl(b.remaining_ml, unit)}</span>
-                    {b.kcal_per_oz && state !== 'expired' ? <span className="spot-kcal">{b.kcal_per_oz} kcal</span> : null}
+                    {state === 'expired' ? null : isFormula(b) && !formulaOnly ? <span className="spot-kcal">formula</span> : b.kcal_per_oz ? <span className="spot-kcal">{b.kcal_per_oz} kcal</span> : null}
                   </button>
                 </li>
               )
@@ -325,7 +348,7 @@ export function MilkPage() {
             </ul>
           ) : null}
           {/* Two ways to make milk ahead: bottles in the numbered spots, or one container to pour from. */}
-          {(canPour || Boolean(tracking?.fortify)) && !rearranging ? (
+          {canMakeAhead && !rearranging ? (
             <div className="made-ahead-actions">
               {canMake ? (
                 <button
@@ -368,7 +391,7 @@ export function MilkPage() {
 
         {/* What the next feed comes from leads the page: the batch, then the bottles in their spots. With nothing made
             ahead the block is only a way to make some, and waits under the summary. */}
-        {madeAhead ? ahead : null}
+        {madeAhead || formulaOnly ? ahead : null}
         {/* The two ways in, side by side. */}
         <div className="stash-actions">
           <button type="button" className="way-tile" onClick={() => { setScanError(null); setScanning(true) }}>
@@ -395,6 +418,7 @@ export function MilkPage() {
           </section>
         ) : null}
         {/* What there is, in one card: how long it lasts, then where it is. */}
+        {formulaOnly ? null : (
         <div className="card card-pad stash-overview">
           {!stash.isLoading && !nicu ? (
             <section className="runway" data-testid="stash-runway" aria-label="How long the stash lasts">
@@ -436,6 +460,7 @@ export function MilkPage() {
             </div>
           </section>
         </div>
+        )}
         {!stash.isLoading && nicu ? (
           <section className="card card-pad runway" data-testid="nicu-stash" aria-label="Taken to the NICU">
             <span className="runway-head">{trips.weekBags ? `${trips.weekBags} ${trips.weekBags === 1 ? 'bag' : 'bags'} · ${formatMl(trips.weekMl, unit)}` : 'Nothing taken in yet'}</span>
@@ -454,10 +479,10 @@ export function MilkPage() {
           </section>
         ) : null}
 
-        {madeAhead ? null : ahead}
+        {madeAhead || formulaOnly ? null : ahead}
         {stash.isLoading ? <p className="small muted">Loading…</p> : null}
         {!stash.isLoading && sections.length === 0 && !spotBottles.size && !batches.length ? (
-          <p className="small muted">Nothing in the stash. Print a milk label from a pumping session, or add milk you already have, and each bag shows up here with a QR code.</p>
+          <p className="small muted">{formulaOnly ? 'Nothing made ahead yet. Make bottles for the numbered spots, or one batch to pour from; each keeps 24 hours in the fridge.' : 'Nothing in the stash. Print a milk label from a pumping session, or add milk you already have, and each bag shows up here with a QR code.'}</p>
         ) : null}
         <StashKey items={keyItems} />
         {sections.map((section) => {
@@ -505,7 +530,7 @@ export function MilkPage() {
                   <li key={bag.id} className="bag-row static">
                     <span className="bag-vol">{bagLeft(bag, unit)}</span>
                     <span className="grow small muted">
-                      {historyLine(bag, unit)} {bag.used_at ? formatAgo(bag.used_at, now) : ''} · pumped {format(parseDate(bag.pumped_at), 'MMM d h:mm a')} · {isNightBottle(bag) ? bottleName(bag).replace(/^P/, 'p') : isBatch(bag) ? `batch ${bag.code}` : bag.code}
+                      {historyLine(bag, unit)} {bag.used_at ? formatAgo(bag.used_at, now) : ''} · {isFormula(bag) ? 'mixed' : 'pumped'} {format(parseDate(bag.pumped_at), 'MMM d h:mm a')} · {isNightBottle(bag) ? bottleName(bag).replace(/^P/, 'p') : isBatch(bag) ? `batch ${bag.code}` : bag.code}
                     </span>
                     <button type="button" className="link-btn xs" onClick={() => patch.mutate({ id: bag.id, body: { status: 'stored' } })}>
                       Undo
@@ -598,9 +623,9 @@ export function MilkPage() {
         ) : null}
       </Sheet>
       <NicuTripSheet open={trip} child={child.id} candidates={toTake} birth={child.birth_date} unit={unit} now={now} onClose={() => setTrip(false)} />
-      <NightBottlesSheet open={making} child={child.id} bags={bags} unit={unit} now={now} typical={typical} fortify={tracking?.fortify ?? null} fromBatch={makingFrom} onClose={() => setMaking(false)} />
+      <NightBottlesSheet open={making} child={child.id} bags={bags} unit={unit} now={now} typical={typical} fortify={tracking?.fortify ?? null} formula={kitchen} fromBatch={makingFrom} onClose={() => setMaking(false)} />
       <MissingPumpsSheet open={backfilling} child={child.id} sessions={missing} unit={unit} now={now} onClose={() => setBackfilling(false)} />
-      <BatchSheet open={batching} child={child.id} name={child.first_name} bags={bags} unit={unit} now={now} dayMl={runway.intakeMlPerDay} fortify={tracking?.fortify ?? null} onClose={() => setBatching(false)} />
+      <BatchSheet open={batching} child={child.id} name={child.first_name} bags={bags} unit={unit} now={now} dayMl={runway.intakeMlPerDay} fortify={tracking?.fortify ?? null} formula={kitchen} onClose={() => setBatching(false)} />
       <LogSheet request={request} child={child} names={names} onClose={() => setRequest(null)} />
       <MilkLabelSheet
         open={reprint !== null || adding}
@@ -834,7 +859,7 @@ function MadeFacts({ bag, now, busy, onMixed }: { bag: MilkBag; now: Date; busy:
   return (
     <section className="facts">
       {bag.mixed_at ? <MixedTime key={bag.mixed_at} bag={bag} now={now} busy={busy} onMixed={onMixed} /> : null}
-      <Fact label="Oldest milk">{format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}</Fact>
+      {isFormula(bag) ? null : <Fact label="Oldest milk">{format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}</Fact>}
       {bag.thawed ? <Fact label="Thawed milk">Yes, some of it</Fact> : null}
       {from.length ? (
         <Fact label="Poured from">
@@ -921,7 +946,7 @@ function GoneBag({ bag, unit, now, busy, error, onUndo, onReprint }: { bag: Milk
           {historyLine(bag, unit)}
           {bag.used_at ? ` ${formatAgo(bag.used_at, now)} · ${format(parseDate(bag.used_at), 'EEE MMM d, h:mm a')}` : ''}
         </p>
-        <Fact label="Pumped">{format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}</Fact>
+        <Fact label={isFormula(bag) ? 'Mixed' : 'Pumped'}>{format(parseDate(bag.pumped_at), 'EEE MMM d, h:mm a')}</Fact>
         <Fact label="It was in">
           {LOCATION_LABEL[bag.location]}
           {bag.thawed ? ', thawed' : ''}
@@ -1011,14 +1036,14 @@ function BatchActions({ bag, all, unit, now, busy, error, adjusting, adjustForm,
       {!poured && state !== 'expired' && confirming ? (
         <div className="stack unmake-confirm" data-testid="unmake-confirm">
           <p className="small">
-            Put the milk back on {sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}? For a batch that was not really mixed.
+            {isFormula(bag) ? 'Take this batch off the list? For a batch that was not really mixed.' : <>Put the milk back on {sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}? For a batch that was not really mixed.</>}
           </p>
           <div className="row gap">
             <Button variant="outline" onClick={() => setConfirming(false)} disabled={busy}>
               Keep the batch
             </Button>
             <Button onClick={onUnmake} loading={busy}>
-              Put it back
+              {isFormula(bag) ? 'Take it off' : 'Put it back'}
             </Button>
           </div>
         </div>
@@ -1062,9 +1087,9 @@ function MixedTime({ bag, now, busy, onMixed }: { bag: MilkBag; now: Date; busy:
     <section className="in-time-move stack is-inset" aria-label="When it was mixed" data-testid="mixed-time">
       <div>
         <p className="strong in-time-title">Mixed {format(mixed, 'EEE h:mm a')}?</p>
-        <p className="small muted in-time-note">Fortified milk keeps 24 hours in the fridge from when the formula went in. Bramble counts from when this {isBatch(bag) ? 'batch' : 'bottle'} was made in the app. If the formula went in at another time, set it.</p>
+        <p className="small muted in-time-note">{isFormula(bag) ? 'Formula keeps 24 hours in the fridge from when it was mixed.' : 'Fortified milk keeps 24 hours in the fridge from when the formula went in.'} Bramble counts from when this {isBatch(bag) ? 'batch' : 'bottle'} was made in the app. If it was mixed at another time, set it.</p>
       </div>
-      <TimeField label="Formula went in at" value={at} min={parseDate(bag.pumped_at)} max={now} onChange={setAt} placeholder="Choose when" />
+      <TimeField label="Formula went in at" value={at} min={isFormula(bag) ? undefined : parseDate(bag.pumped_at)} max={now} onChange={setAt} placeholder="Choose when" />
       {until ? (
         <p className={still ? 'small text-health' : 'small'} role={still ? 'alert' : undefined} data-testid="mixed-time-result">
           {still ? 'That is more than 24 hours ago as well. Discard it.' : `Then it keeps until ${format(until, 'EEE h:mm a')} at the latest.`}
@@ -1083,6 +1108,8 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
   const sources = (bag.notes?.match(/ of bag /g) ?? []).length
   /** Poured from a batch: undone, its milk goes back in the batch. */
   const fromBatch = / of batch /.test(bag.notes ?? '')
+  /** Formula mixed for this bottle alone: undone, there is nothing to put back. */
+  const fresh = isFormula(bag) && !fromBatch
   return (
     <div className="stack bag-sheet" data-testid="bottle-actions">
       <ItemHead
@@ -1133,14 +1160,14 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
       {state !== 'expired' && confirming ? (
         <div className="stack unmake-confirm" data-testid="unmake-confirm">
           <p className="small">
-            Put the {formatMl(bag.remaining_ml, unit)} back {fromBatch ? 'in the batch' : `on ${sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}`}{bag.spot ? ` and free spot ${bag.spot}` : ''}?
+            {fresh ? `Take this bottle off the list${bag.spot ? ` and free spot ${bag.spot}` : ''}? For a bottle that was not really made.` : <>Put the {formatMl(bag.remaining_ml, unit)} back {fromBatch ? 'in the batch' : `on ${sources === 1 ? 'its bag' : sources > 1 ? `its ${sources} bags` : 'the bags it came from'}`}{bag.spot ? ` and free spot ${bag.spot}` : ''}?</>}
           </p>
           <div className="row gap">
             <Button variant="outline" onClick={() => setConfirming(false)} disabled={busy}>
               Keep the bottle
             </Button>
             <Button onClick={onUnmake} loading={busy}>
-              Put it back
+              {fresh ? 'Take it off' : 'Put it back'}
             </Button>
           </div>
         </div>
