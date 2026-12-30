@@ -130,3 +130,12 @@ it('knows the days a child turns a month or a year older', () => {
   expect(birthdays(ada, d('2027-09-01'), d('2027-10-31')).map((b) => b.text)).toEqual(['Ada is 1 year', 'Ada is 13 months'])
   expect(birthdays(ada, d('2029-01-01'), d('2029-12-31')).map((b) => b.text)).toEqual(['Ada is 3 years'])
 })
+
+describe('a monthly event moved as a whole', () => {
+  it('lands on the day it was dropped on, also from a short month', () => {
+    const monthly = event({ start: '2027-01-31T10:00', end: '2027-01-31T11:00', repeat: 'month', skips: ['2027-03-31'] })
+    const next = retime(monthly, '2027-02-28', { start: d('2027-02-26T10:00'), end: d('2027-02-26T11:00'), allDay: false })
+    expect(next).toMatchObject({ start: '2027-01-26T10:00', skips: ['2027-03-26'] })
+    expect(daysOf(next, d('2027-02-01'), d('2027-02-28')).map(dayKey)).toEqual(['2027-02-26'])
+  })
+})

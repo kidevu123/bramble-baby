@@ -125,12 +125,12 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
         what:
           left === 'none'
             ? `Bottle ${bottle.spot} · finished · ${formatMl(drank, unit)} · ${format(at, 'h:mm a')}`
-            : `Bottle ${bottle.spot} · not finished · she drank about ${formatMl(drank, unit)} · ${format(at, 'h:mm a')}`,
+            : `Bottle ${bottle.spot} · not finished · about ${formatMl(drank, unit)} drunk · ${format(at, 'h:mm a')}`,
         later: later(saved.waiting),
         // Milk back first: a retry after a dropped connection then finds the feeding still there to delete.
         undo: async () => {
           const id = saved.entry.id
-          if (id > 0) await companion.milk.setTakes(id, [])
+          await companion.milk.setTakes(id, []) // also one that waited here: it may have gone out since
           await feedingsApi.remove(id)
           refresh()
         },
@@ -184,18 +184,18 @@ export function SimplePage({ actions, username }: { actions: SimpleAction[]; use
     const b = step.bottle
     body = (
       <Screen title={`Did ${name} finish bottle ${b.spot}?`} onBack={() => go({ kind: 'bottle' })} busy={busy}>
-        <BigButton tone="feed" icon={<BottleLevel full={0} />} onClick={() => void giveBottle(b, 'none')} disabled={busy} sub={`She drank ${formatMl(b.remaining_ml, unit)}`}>
+        <BigButton tone="feed" icon={<BottleLevel full={0} />} onClick={() => void giveBottle(b, 'none')} disabled={busy} sub={`${name} drank ${formatMl(b.remaining_ml, unit)}`}>
           Yes, all of it
         </BigButton>
         <BigButton tone="plain" icon={<BottleLevel full={0.5} />} onClick={() => go({ kind: 'left', bottle: b })} disabled={busy} sub="Milk is still in the bottle">
-          No, she left some
+          No, some is left
         </BigButton>
       </Screen>
     )
   } else if (step.kind === 'left') {
     const b = step.bottle
     const option = (left: Exclude<BottleLeft, 'none'>, label: string, full: number) => (
-      <BigButton tone="plain" icon={<BottleLevel full={full} />} onClick={() => void giveBottle(b, left)} disabled={busy} sub={`She drank about ${formatMl(drankMl(b.remaining_ml, left), unit)}`}>
+      <BigButton tone="plain" icon={<BottleLevel full={full} />} onClick={() => void giveBottle(b, left)} disabled={busy} sub={`${name} drank about ${formatMl(drankMl(b.remaining_ml, left), unit)}`}>
         {label}
       </BigButton>
     )

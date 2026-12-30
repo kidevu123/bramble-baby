@@ -27,7 +27,12 @@ export function RiseBedtime({ sleeps, days, now, ageMonths, hold }: { sleeps: Sl
   const avg = (vals: number[]) => (vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null)
   const avgWake = avg(rows.filter((r) => r.wake).map((r) => minutes(r.wake!)))
   const avgBed = avg(rows.filter((r) => r.bed).map((r) => minutes(r.bed!)))
-  const fmtMin = (m: number | null) => (m === null ? '—' : `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(Math.round(m % 60)).padStart(2, '0')} ${m >= 720 ? 'PM' : 'AM'}`)
+  // Whole minutes first, then the hour: 6:59 and 7:00 averaged to "6:60".
+  const fmtMin = (mins: number | null) => {
+    if (mins === null) return '—'
+    const m = Math.round(mins) % (24 * 60)
+    return `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${m >= 720 ? 'PM' : 'AM'}`
+  }
 
   const windows = observedWakeWindows(sleeps, now, days.length)
   const avgWindow = avg(windows)

@@ -14,6 +14,19 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.14.0',
+    date: 'Dec 30',
+    items: [
+      'What the other phone logs now shows on a screen left open, within a minute: Home, the grandparents’ screen and the wall. At midnight they move on to the new day by themselves.',
+      'A nursing timer you paused is saved as long as its clock said, without the pause. If a timer cannot be saved, it stays stopped at your tap while you sort it out.',
+      'A family that feeds only formula no longer has to change every bottle from breast milk. If the doctor changes the strength, a can you typed in asks for its water again.',
+      'With a slow connection, a feed or a bag of milk no longer shows twice, and one entry that will not save no longer holds back the ones after it.',
+      'Weights show to the quarter ounce, and tips, the report and the wet-diaper count no longer raise a false alarm for a newborn or a baby born early.',
+      'Type it understands “2.15pm”, “yesterday 9”, “1/2 oz” and “left 10 right 5”, and says so when a line holds two things.',
+      'Many smaller fixes: reminders, linked calendars, the voice helper, the stash and small phones.',
+    ],
+  },
+  {
     version: '2.13.1',
     date: 'Dec 30',
     items: [

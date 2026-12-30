@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS entries_sent (
   sent TEXT NOT NULL DEFAULT '{}',   -- the body as it went to Baby Buddy, to find it again when the outcome is unknown
   digest TEXT NOT NULL DEFAULT '',
   note TEXT,
+  milk TEXT NOT NULL DEFAULT '',     -- its takes and bag as they were last carried out, to send on only what changed since
   updated TEXT NOT NULL
 );
 """
@@ -80,6 +81,8 @@ class Entries:
         # One entry at a time for the household: the same key can arrive twice at once (a retry beside a slow first try).
         self.lock = threading.Lock()
         store.conn.executescript(SCHEMA)
+        if "milk" not in {r["name"] for r in store.q("PRAGMA table_info(entries_sent)")}:  # made before 1.12.0
+            store.x("ALTER TABLE entries_sent ADD COLUMN milk TEXT NOT NULL DEFAULT ''")
         store.x("DELETE FROM entries_sent WHERE updated < ?", ((datetime.now(timezone.utc) - KEEP).isoformat(timespec="seconds"),))
 
     # ---- routes
@@ -118,6 +121,9 @@ class Entries:
             raise Refused(400, {"detail": "This key belongs to another kind of entry."})
 
         entry, made = None, False
+        # What the phone asked for the last time it all went through. Only what differs from it is a change of this
+        # phone's: the rest may have been corrected on the other one since, and is left as it stands.
+        before = json.loads(row["milk"]) if row and row["state"] == "done" and row["milk"] else None
         unfinished = not row or row["state"] != "done"
         if row and row["entry_id"] is None:
             # Asked for before and never answered: it may be there. Look before making another.
@@ -129,7 +135,10 @@ class Entries:
             if digest == row["digest"] and row["state"] == "done":
                 # Null when somebody has deleted it since: it was saved, and it is not made again.
                 return {"entry": entry or self._get(token, kind, row["entry_id"]), "bag": self._bag_of(kind, child, row["entry_id"]), "note": row["note"]}
-            entry = self._change(token, kind, row["entry_id"], self._clamp(body)) if digest != row["digest"] else entry or self._get(token, kind, row["entry_id"])
+            sent, old = self._clamp(body), json.loads(row["sent"])
+            changes = {k: v for k, v in sent.items() if k not in old or not self._same(k, old[k], v)} if digest != row["digest"] else {}
+            entry = self._change(token, kind, row["entry_id"], changes) if changes else entry or self._get(token, kind, row["entry_id"])
+            self._note(key, sent=json.dumps(sent))
             if entry is None:
                 self._note(key, state="done", digest=digest)
                 return {"entry": None, "bag": None, "note": None}
@@ -143,14 +152,18 @@ class Entries:
             sent = self._clamp(body)
             entry, made = self._first(token, key, kind, child, sent), True
 
-        problems = self._follow(token, kind, child, entry, takes, data.get("at"), bag, timer if unfinished else None, user_id, windows, late)
+        problems = self._follow(token, kind, child, entry, takes, data.get("at"), bag, timer if unfinished else None, user_id, windows, late, before)
         if problems and made and not late:
             # The person is still at the sheet: nothing is half saved, and they are told why.
+            if kind == "pumping" and bag and bag.get("id"):
+                own = self.milk.by_pumping(child, entry["id"])
+                if own and own["id"] == bag["id"]:  # its label sheet made it: it stands as it did, for the next Save
+                    self.milk.patch(own["id"], {"pumping_id": None}, user_id, windows)
             self._undo(token, kind, child, entry["id"], user_id)
             self.store.x("DELETE FROM entries_sent WHERE key=?", (key,))
             raise Refused(400, {"detail": problems[0], "stash": True})
         note = " ".join(problems) or None
-        self._note(key, state="done", digest=digest, note=note)
+        self._note(key, state="done", digest=digest, note=note, milk=json.dumps({"takes": takes, "at": data.get("at"), "bag": bag}))
         return {"entry": entry, "bag": self._bag_of(kind, child, entry["id"]), "note": note}
 
     def _first(self, token: str, key: str, kind: str, child: int, sent: dict) -> dict:
@@ -187,7 +200,7 @@ class Entries:
             if status == 404:
                 raise Refused(400, {"detail": "This timer was already stopped on another phone."})
 
-    def _follow(self, token, kind, child, entry, takes, at, bag, timer, user_id, windows, late) -> list[str]:
+    def _follow(self, token, kind, child, entry, takes, at, bag, timer, user_id, windows, late, before=None) -> list[str]:
         """The stash and the timer after the entry. Each step can be repeated; what refuses is said in words."""
         problems: list[str] = []
 
@@ -201,19 +214,24 @@ class Entries:
                 problems.append("The stash could not read this entry's milk.")
             return False
 
-        if kind == "feedings" and takes is not None:
+        if kind == "feedings" and takes is not None and not (before and before["takes"] == takes and before["at"] == at):
             step(lambda: self.milk.set_takes(entry["id"], takes, user_id, at))
         if kind == "pumping":
-            step(lambda: self._fill(child, entry["id"], bag, user_id, windows, late))
+            step(lambda: self._fill(child, entry["id"], bag, user_id, windows, late, before))
         if timer is not None:
             status, _ = self._call(token, "DELETE", f"/api/timers/{int(timer)}/")
             if status == 403:
                 problems.append("The timer is still running: Baby Buddy does not let this login stop it.")
+            elif status not in (200, 204, 404):
+                raise Unreachable(f"stopping the timer answered {status}")
         return problems
 
-    def _fill(self, child: int, pumping_id: int, bag: dict | None, user_id: int, windows, late: bool) -> None:
+    def _fill(self, child: int, pumping_id: int, bag: dict | None, user_id: int, windows, late: bool, before: dict | None = None) -> None:
         """The session's milk as a bag: made once (keyed on the session), and kept in step when the phone changed it."""
         have = self.milk.by_pumping(child, pumping_id)
+        was = (before or {}).get("bag")
+        if before and bag == was:
+            return
         if bag and bag.get("id") and not have:
             # Its label sheet had already made the bag: it is this session's from now on, with what the session says.
             have = self.milk.get(int(bag["id"]))
@@ -226,6 +244,8 @@ class Entries:
             return
         if have:
             changes = {}
+            if was:  # what this phone changed since it last sent it, and nothing else
+                bag = {**bag, **{k: have[k] for k in ("volume_ml", "pumped_at", "location") if bag.get(k) == was.get(k)}}
             if abs(float(bag["volume_ml"]) - have["volume_ml"]) >= 0.5:
                 changes["volume_ml"] = bag["volume_ml"]
             if abs((self.parse_iso(str(bag["pumped_at"])) - self.parse_iso(have["pumped_at"])).total_seconds()) >= 60:
@@ -349,6 +369,8 @@ class Entries:
             return abs((self.parse_iso(str(a)) - self.parse_iso(str(b))).total_seconds()) < 1
         if isinstance(a, (int, float)) and isinstance(b, (int, float)):
             return abs(a - b) < 1e-6
+        if isinstance(a, str) and isinstance(b, str):
+            a, b = a.strip(), b.strip()  # Baby Buddy trims what was typed: a note ending in a space came back without it
         return (a or None) == (b or None)
 
     def _twin(self, token: str, kind: str, child: int, body: dict) -> dict | None:

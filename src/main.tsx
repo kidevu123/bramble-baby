@@ -4,7 +4,7 @@ import { App } from './App'
 import './styles/global.css'
 import { clearNotificationsOnOpen } from './lib/push'
 import { startUpdateWatch } from './lib/update'
-import { captureLogHandoff } from './lib/nudges'
+import { captureChild, captureLogHandoff } from './lib/nudges'
 import { describeApiError } from './lib/api/client'
 import { startConnectionWatch } from './lib/connection'
 import { startOutbox } from './lib/outbox'
@@ -15,6 +15,7 @@ startUpdateWatch()
 // Opening Bramble takes its delivered notifications off the lock screen: what they said is in the app.
 clearNotificationsOnOpen()
 // A tapped push arrives as `/?log=<kind>`: taken off the address before the router sees it, Home opens that sheet.
+captureChild()
 captureLogHandoff()
 
 startOutbox(describeApiError)

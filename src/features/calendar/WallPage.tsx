@@ -7,6 +7,7 @@ import { Segmented } from '../../components/ui/Segmented'
 import { useChildren } from '../../hooks/useChildren'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import { rangeDays, useChildEvents } from '../../hooks/useEvents'
+import { useDayTurn } from '../../hooks/useDayTurn'
 import { useNow } from '../../hooks/useNow'
 import { usePrefs } from '../../hooks/usePrefs'
 import { describeDiaper, isPotty, latestOf } from '../../lib/events'
@@ -29,6 +30,7 @@ export function WallPage() {
   const navigate = useNavigate()
   const [view, setView] = useState<View>('week')
   const [date, setDate] = useState(() => new Date())
+  useDayTurn(now, setDate)
   const [touched, setTouched] = useState(() => Date.now())
   const awake = useScreenAwake()
 

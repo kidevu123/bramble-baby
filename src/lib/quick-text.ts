@@ -36,7 +36,8 @@ const CLOCK = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?`
 /** Words after a number that make it an amount or a length, never a clock ("pump 2 to 3 oz"). */
 const UNIT_AFTER = String.raw`(?!\s*(?:ml|mls|milliliters?|millilitres?|oz|ounces?|lb|lbs|pounds?|kg|kgs|g|gr|grams?|cm|in|inch|inches|m|min|mins|minutes?|h|hr|hrs|hours?)\b)`
 const RANGE = new RegExp(String.raw`\b${CLOCK}\s*(?:-|–|—|to|until|till)\s*${CLOCK}\b${UNIT_AFTER}`, 'i')
-const CLOCK_AMPM = new RegExp(String.raw`\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?![a-z])`, 'i')
+/** "2:15pm" and, only beside am/pm, "2.15pm". */
+const CLOCK_AMPM = new RegExp(String.raw`\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?![a-z])`, 'i')
 const CLOCK_24 = /\b(\d{1,2}):(\d{2})\b/
 const CLOCK_AT = /\bat\s+(\d{1,2})\b(?!\s*(?:ml|oz|min|m\b|h\b|lb|kg|g\b|cm|in\b|f\b|c\b))/i
 const AGO = new RegExp(String.raw`(?<![\d.,])\b(?:${NUM}\s*(?:h|hr|hrs|hour|hours)\s*)?(?:(\d+)\s*(?:m|min|mins|minute|minutes)\s*)?ago\b`, 'i')
@@ -59,6 +60,13 @@ const WEIGHT_G = new RegExp(String.raw`\b${NUM}\s*(?:g|gr|grams?)\b`, 'i')
 const LENGTH = new RegExp(String.raw`\b${NUM}\s*(in|inch|inches|"|cm|centimeters?|centimetres?)(?![a-z])`, 'i')
 const TEMP = new RegExp(String.raw`\b${NUM}\s*(?:°\s*)?([fc])?\b`, 'i')
 const BARE = new RegExp(String.raw`(?<![\d:.])${NUM}(?![\d:]|\s*(?:am|pm|a\.m\.|p\.m\.))`, 'i')
+
+/** "1/2 oz", "1 1/2 lb", "2½ oz": read as the decimal, only right before a unit. */
+const PARTS: Record<string, number> = { '1/2': 0.5, '1/3': 1 / 3, '2/3': 2 / 3, '1/4': 0.25, '3/4': 0.75, '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75 }
+const FRACTION = /(?<![\d./])(?:(\d+)(?:\s+|(?=[½⅓⅔¼¾])))?(1\/2|1\/3|2\/3|1\/4|3\/4|[½⅓⅔¼¾])(?=\s*(?:oz|ounces?|lb|lbs|pounds?|h|hr|hrs|hours?)\b)/gi
+const withDecimals = (text: string) => text.replace(FRACTION, (_all, whole: string | undefined, part: string) => String(Math.round((Number(whole ?? 0) + PARTS[part]) * 1000) / 1000))
+/** "yesterday 9" is yesterday at 9; "yesterday 9 oz" is not. */
+const YESTERDAY_AT = new RegExp(String.raw`\byesterday\s+(\d{1,2})\b(?![:.]\d|\s*(?:am|pm|a\.m\.|p\.m\.|-|–|to\b))${UNIT_AFTER}`, 'i')
 
 /** Anything typed is a finite number below a million: a runaway "99999999999 h ago" never reaches a Date. */
 const MAX_NUMBER = 1_000_000
@@ -123,7 +131,7 @@ interface Times {
 
 /** Pull the time expressions out of the text. */
 function takeTimes(text: string, now: Date): Times {
-  let rest = text
+  let rest = text.replace(YESTERDAY_AT, (all, h: string) => (Number(h) < 24 ? `yesterday at ${h}` : all))
   const yesterday = /\byesterday\b/i.test(rest)
   rest = rest.replace(/\byesterday\b/i, ' ')
   const base = yesterday ? addDays(now, -1) : now
@@ -226,9 +234,25 @@ function kindOf(text: string): Kind | null {
   if (has(/\bhead\b/)) return 'growth'
   if (has(/\b(temp|temperature|fever)\b/) || /°/.test(t)) return 'temperature'
   if (has(/\bnote\b/)) return 'note'
-  if (VOLUME.test(text)) return 'bottle'
+  // "tylenol 1.25 ml" is a dose, not a bottle: medicine is logged on its own sheet.
+  if (VOLUME.test(text)) return has(MEDICINE_WORDS) ? null : 'bottle'
   if (has(/\b\d{1,2}\s*(in|inch|inches|cm)\b/)) return 'growth'
   return null
+}
+
+const MEDICINE_WORDS = /\b(tylenol|acetaminophen|paracetamol|calpol|ibuprofen|motrin|advil|nurofen|medicine|meds?|medication|antibiotics?|amoxicillin|vitamins?|dose|doses|drops?|gripe|simethicone|gas)\b/
+
+/** One line that holds two entries ("bottle 60 and wet diaper"): the sheet could only open one of them and drop the other. */
+export function isTwoThings(input: string): boolean {
+  const t = ` ${input.toLowerCase()} `
+  if (/^\s*note\b/.test(t)) return false
+  const said = [/\b(bottle|fed|formula|breast milk|drank|ate)\b/, /\b(pump|pumped)\b/, /\b(wet|dirty|poo|poop|pooped|pee|peed|diaper|nappy)\b/, /\b(nap|napped|slept|asleep)\b/, /\b(nursed|nursing|breastfed)\b/]
+  const parts = t.split(/\band\b|\bthen\b|[,;+&]/)
+  if (parts.length < 2) return false
+  const kinds = parts.map((p) => said.findIndex((re) => re.test(p))).filter((i) => i >= 0)
+  if (new Set(kinds).size > 1) return true
+  // "3 oz breast milk and 1 oz formula": two milks, each with its own amount, are two bottles.
+  return parts.filter((p) => VOLUME.test(p) && /\b(formula|breast milk|bm|ebm)\b/.test(p)).length > 1
 }
 
 const DIAPER_WORDS = /\b(diaper|nappy|wet|dirty|poo|poop|pooped|pee|peed|dry)\b/
@@ -249,9 +273,10 @@ const clockText = (d: Date, now: Date) =>
 const whenText = (d: Date | undefined, now: Date, label = '') => (d ? `${label}${clockText(d, now)}` : 'just now')
 
 export function parseQuickText(input: string, units: UnitPrefs, now: Date = new Date()): QuickParse | null {
-  const text = input.trim().replace(/\s+/g, ' ')
-  if (!text) return null
-  const kind = kindOf(text)
+  const typed = input.trim().replace(/\s+/g, ' ')
+  if (!typed || isTwoThings(typed)) return null
+  const kind = kindOf(typed)
+  const text = kind === 'note' ? typed : withDecimals(typed)
   if (!kind) return null
   if (kind === 'note') return parseNote(text, now)
   const times = takeTimes(text, now)
@@ -280,7 +305,7 @@ export function parseQuickText(input: string, units: UnitPrefs, now: Date = new 
     const dur = takeDuration(times.rest)
     const sides = nursingSides(times.rest, dur)
     const side = sides ? 'both' : /\bboth\b/i.test(dur.rest) ? 'both' : /\bleft\b/i.test(dur.rest) ? 'left' : /\bright\b/i.test(dur.rest) ? 'right' : undefined
-    let minutes = dur.minutes
+    let minutes = dur.minutes ?? (sides ? sides.left + sides.right : undefined)
     if (minutes === undefined && times.start && times.end) minutes = Math.round((times.end.getTime() - times.start.getTime()) / 60_000)
     const at = times.at ?? times.start
     const sideText = sides ? `left ${sides.left} min, right ${sides.right} min` : [side, minutes !== undefined ? `${minutes} min` : undefined].filter(Boolean).join(' · ')
@@ -387,10 +412,16 @@ const MAX_BARE_WEIGHT = 100
 /** Two sides named with their own minutes ("left 10 min right 5 min", "5 min right, 10 min left"): the
  *  lengths go to the sides in the order both were typed. */
 function nursingSides(text: string, dur: Duration): { left: number; right: number } | null {
-  if (dur.parts.length !== 2) return null
   const left = /\bleft\b/i.exec(text)
   const right = /\bright\b/i.exec(text)
   if (!left || !right) return null
+  if (!dur.parts.length) {
+    // "left 10 right 5": minutes, as nothing else is counted a side.
+    const bare = /\bleft\s+(\d{1,2})\b[\s,]*(?:and\s+)?right\s+(\d{1,2})\b/i.exec(text) ?? null
+    const other = /\bright\s+(\d{1,2})\b[\s,]*(?:and\s+)?left\s+(\d{1,2})\b/i.exec(text)
+    return bare ? { left: Number(bare[1]), right: Number(bare[2]) } : other ? { left: Number(other[2]), right: Number(other[1]) } : null
+  }
+  if (dur.parts.length !== 2) return null
   const [a, b] = dur.parts
   return left.index < right.index ? { left: a.minutes, right: b.minutes } : { left: b.minutes, right: a.minutes }
 }

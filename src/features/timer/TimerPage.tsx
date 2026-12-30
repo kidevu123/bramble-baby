@@ -27,7 +27,7 @@ import type { MilkLocation } from '../../lib/api/companion'
 import { PLACE_OPTIONS, placeNote } from '../../lib/milk'
 import { useInvalidateMilk, useMilkWindows } from '../../hooks/useMilk'
 import { useAutoPrint } from '../../hooks/useAutoPrint'
-import { pumpingStoppedAt, pumpingTimerName } from './pumping-stop'
+import { stoppableKind, stoppableName, TIMER_MAX_MS, timerStoppedAt } from './timer-stop'
 import { timerKind } from './useTimerActions'
 import { shiftNursingStart } from './nursing-start'
 import '../log/log.css'
@@ -116,9 +116,11 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
   const nursing = local && local.base === timer.name ? local.state : decodeNursing(timer.name)
   const setNursing = (state: NursingState) => setLocal({ base: timer.name, state })
 
-  // A pumping timer stops at the tap and is saved once the volume is typed: the finish, kept in the timer's name.
+  // A pumping timer stops at the tap and is saved once the volume is typed; the others stop and are saved in one tap,
+  // and stay stopped when that is refused. The finish is kept in the timer's name.
+  const stoppable = stoppableKind(timer.name)
   const [localStop, setLocalStop] = useState<{ base: string | null; at: Date | null } | null>(null)
-  const stopped = kind !== 'pumping' ? null : localStop && localStop.base === timer.name ? localStop.at : pumpingStoppedAt(timer.name)
+  const stopped = !stoppable ? null : localStop && localStop.base === timer.name ? localStop.at : timerStoppedAt(timer.name)
   const volumeRef = useRef<HTMLDivElement>(null)
 
   const start = parseDate(timer.start)
@@ -130,15 +132,29 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
   const needsVolume = kind === 'pumping' && amount.trim() === ''
   const elapsed = nursing ? nursingTotals(nursing, now).total : ((stopped ?? now).getTime() - start.getTime()) / 1000
 
-  async function guarded(fn: () => Promise<unknown>) {
+  /** Longer than Baby Buddy keeps: forgotten, so its real finish has to be set before it can be saved. */
+  const tooLong = nursing ? elapsed * 1000 > TIMER_MAX_MS : stopped !== null && stopped.getTime() - start.getTime() > TIMER_MAX_MS
+
+  /** A time picked while the last one is still being saved: the picker's last word goes out after it. */
+  const next = useRef<(() => Promise<unknown>) | null>(null)
+  async function guarded(fn: () => Promise<unknown>, lastWins = false) {
     // A ref, not the busy state: two taps in one frame both read the state as free.
-    if (inFlight.current) return
+    if (inFlight.current) {
+      if (lastWins) next.current = fn
+      return
+    }
     inFlight.current = true
     setBusy(true)
     setError(null)
     try {
       await fn()
+      while (next.current) {
+        const last = next.current
+        next.current = null
+        await last()
+      }
     } catch (err) {
+      next.current = null
       setError(describeApiError(err))
     } finally {
       inFlight.current = false
@@ -159,7 +175,7 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
         throw err
       }
       await qc.invalidateQueries({ queryKey: qk.timers })
-    })
+    }, true)
   }
 
   async function tapSide(side: Side) {
@@ -181,25 +197,27 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
 
   /** The finish on its own, without saving: set, corrected, or taken back (null: still pumping). */
   async function changeStop(at: Date | null) {
-    if (at && (at.getTime() > Date.now() || at <= start)) return
+    if (!stoppable || (at && (at.getTime() > Date.now() || at <= start))) return
     setLocalStop({ base: timer.name, at })
     await guarded(async () => {
       try {
-        await ep.timers.update(timer.id, { name: pumpingTimerName(at) })
+        await ep.timers.update(timer.id, { name: stoppableName(stoppable, at) })
       } catch (err) {
         // The clock on this phone stays as it was left, and Save uses it: a finish is never lost to a dropped connection.
         throw err instanceof ApiError ? err : new Error(`No connection: ${at ? 'stopped' : 'going again'} on this phone only. Stay on this page until the session is saved.`)
       }
       await qc.invalidateQueries({ queryKey: qk.timers })
-    })
+    }, true)
   }
 
   async function stop() {
     if (!child) return
+    const at = stopped ?? new Date(Math.max(Date.now(), start.getTime() + 1000))
+    if (stoppable && !stopped && !needsVolume && at.getTime() - start.getTime() > TIMER_MAX_MS) return changeStop(at)
     if (needsVolume && !stopped) {
       // The keyboard comes up only for a field focused in the tap itself.
       volumeRef.current?.querySelector('input')?.focus({ preventScroll: true })
-      return changeStop(new Date(Math.max(Date.now(), start.getTime() + 1000)))
+      return changeStop(at)
     }
     await guarded(async () => {
       if (kind === 'other' || (kind === 'nursing' && !nursing)) {
@@ -214,17 +232,22 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
       // not read as "it disappeared under us" and go Back before the label handoff below.
       hold(true)
       try {
-        leave(await save(child))
+        leave(await save(child, at))
       } catch (err) {
         hold(false)
+        // Refused (it overlaps another entry, say): what was timed ended at the tap, however long putting that right takes.
+        const name = nursing ? encodeNursing(pauseNursing(nursing, at)) : stoppable ? stoppableName(stoppable, at) : null
+        if (nursing) setNursing(pauseNursing(nursing, at))
+        else setLocalStop({ base: timer.name, at })
+        if (name && name !== timer.name) void ep.timers.update(timer.id, { name }).then(() => qc.invalidateQueries({ queryKey: qk.timers }), () => undefined)
         throw err
       }
     })
   }
 
   /** Saves what the timer timed. Answers where to go next: Home only when it is the page that opens the milk label. */
-  async function save(child: Child): Promise<'back' | 'home'> {
-    const times = { child: child.id, start: toIso(start), end: toIso(new Date(Math.max((stopped ?? new Date()).getTime(), start.getTime() + 1000))) }
+  async function save(child: Child, at: Date): Promise<'back' | 'home'> {
+    const times = { child: child.id, start: toIso(start), end: toIso(new Date(Math.max(at.getTime(), start.getTime() + 1000))) }
     const ends = { timer: timer.id }
     if (kind === 'pumping') {
       // Baby Buddy requires an amount on pumping entries; Save waits until one is typed (Stop does not).
@@ -246,8 +269,10 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
     if (kind === 'sleep') await ep.sleep.save({ ...times, nap: isDaytime(start, settings.dayStart, settings.dayEnd), notes }, ends)
     else if (kind === 'tummy') await ep.tummyTimes.save({ ...times, milestone: notes }, ends)
     else {
-      const final = pauseNursing(nursing!, new Date())
+      const final = pauseNursing(nursing!, at)
       const totals = nursingTotals(final)
+      // As long as the clock on this page said: a pause is not nursing (40 minutes of it once made a 10-minute feed 50).
+      times.end = toIso(new Date(Math.min(at.getTime(), start.getTime() + Math.max(1, totals.total) * 1000)))
       // Whole minutes, but never "0m": a 40-second side is written as "40s" so the note stays honest.
       const side = (secs: number) => (secs >= 60 ? formatDurationShort(secs) : `${Math.round(secs)}s`)
       const sides = [totals.left ? `Left ${side(totals.left)}` : null, totals.right ? `Right ${side(totals.right)}` : null].filter(Boolean).join(' · ')
@@ -300,7 +325,7 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
           })}
         </div>
       ) : (
-        <button type="button" className="stop-btn" onClick={stop} disabled={busy || !child || (stopped ? needsVolume || !units.ready : kind === 'pumping' && !needsVolume && !units.ready)} aria-label={stopped ? 'Save the session' : needsVolume ? 'Stop the clock' : 'Stop and save'}>
+        <button type="button" className="stop-btn" onClick={stop} disabled={busy || !child || tooLong || (kind === 'pumping' && (stopped ? needsVolume || !units.ready : !needsVolume && !units.ready))} aria-label={stopped ? 'Save the session' : needsVolume ? 'Stop the clock' : 'Stop and save'}>
           {stopped ? <CheckIcon /> : <StopIcon />}
           <span>{stopped ? 'Save' : 'Stop'}</span>
           {/* Why it does not save yet: Baby Buddy needs a volume on every pumping entry. */}
@@ -328,13 +353,23 @@ function TimerView({ timer, leave, hold }: { timer: Timer; leave: (to: 'back' | 
         ) : null}
         {kind === 'pumping' ? <PlaceChoice place={place} onPlace={setPlace} line={placeNote(place, start, windows)} /> : null}
         <NoteField label={kind === 'tummy' ? 'Milestone' : 'Notes'} addLabel={kind === 'tummy' ? 'Add a milestone' : 'Add a note'} value={notes} onChange={setNotes} />
+        {tooLong ? (
+          <p className="log-error" role="status" data-testid="timer-too-long">
+            {nursing ? 'That is more than a day of nursing. Discard the timer and log the feed from Home with its real times.' : 'That is more than a day. Tap Finished above and set when it really ended.'}
+          </p>
+        ) : null}
+        {stopped && kind !== 'pumping' ? (
+          <button type="button" className="link-btn" onClick={() => changeStop(null)} disabled={busy}>
+            Not finished yet? Keep going
+          </button>
+        ) : null}
         {error ? (
           <p className="log-error" role="alert">
             {error}
           </p>
         ) : null}
         {nursing ? (
-          <Button size="lg" block onClick={stop} loading={busy} disabled={!child}>
+          <Button size="lg" block onClick={stop} loading={busy} disabled={!child || tooLong}>
             Finish &amp; save
           </Button>
         ) : null}

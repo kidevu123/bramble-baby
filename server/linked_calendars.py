@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import io
 import ipaddress
 import json
 import logging
@@ -77,6 +78,7 @@ def _unfold(text: str) -> list[str]:
 
 def _line(raw: str) -> tuple[str, dict, str]:
     """A content line's name, its parameters and its value. A quoted parameter may hold the colon."""
+    raw = re.sub(r"(?i)(;TZID=)(tzone://[^:;\"]+)", r'\1"\2"', raw)  # Outlook's, with a colon it does not quote
     m = re.match(r'([A-Za-z0-9-]+)((?:;[^=;:]+=(?:"[^"]*"|[^;:"]*)(?:,(?:"[^"]*"|[^;:"]*))*)*):(.*)$', raw, re.S)
     if not m:
         return "", {}, ""
@@ -88,20 +90,43 @@ def _text(value: str) -> str:
     return re.sub(r"\\(.)", lambda m: "\n" if m[1] in "nN" else m[1], value).strip()
 
 
-def _zone(name: str | None):
+def _zone(name: str | None, own: dict | None = None):
+    """The zone a time is in, by its name; one only the file knows (Outlook's "Israel Standard Time") by the file's own rules."""
     if not name:
         return None
-    return zones.zone_named(name) or zones.zone_named(_WINDOWS.get(name)) or zones.zone_named("/".join(name.strip("/").split("/")[-2:]))
+    known = zones.zone_named(name) or zones.zone_named(_WINDOWS.get(name)) or zones.zone_named("/".join(name.strip("/").split("/")[-2:]))
+    if known or (own and name in own):
+        return known or own[name]
+    if re.search(r"(?i)(^|/)(utc|gmt)$", name):
+        return timezone.utc
+    m = re.match(r"^\(?(?:UTC|GMT)\s*([+-])(\d{2}):?(\d{2})", name)  # "(UTC-08:00) Pacific Time (US & Canada)", with no rules in the file
+    return timezone((1 if m[1] == "+" else -1) * timedelta(hours=int(m[2]), minutes=int(m[3]))) if m else None
 
 
-def _when(params: dict, value: str, home) -> tuple[datetime, bool, object]:
+def _file_zones(text: str) -> dict:
+    """The zones the file describes itself, by name."""
+    out = {}
+    try:
+        from dateutil.tz import tzical
+    except ImportError:  # said when a repeat needs it (_rule)
+        return out
+    for block in re.findall(r"(?ims)^BEGIN:VTIMEZONE$.*?^END:VTIMEZONE$", "\n".join(_unfold(text))):
+        try:
+            found = tzical(io.StringIO(block))
+            out.update({name: found.get(name) for name in found.keys()})
+        except (ValueError, KeyError, IndexError, TypeError):
+            continue  # one nobody can read is as if it were not there
+    return out
+
+
+def _when(params: dict, value: str, home, own: dict | None = None) -> tuple[datetime, bool, object]:
     """(naive local time, whole day, its zone). A time in UTC stays in UTC; one with no zone is the family's clock."""
     value = value.strip()
     if params.get("VALUE") == "DATE" or re.fullmatch(r"\d{8}", value):
         return datetime.strptime(value[:8], "%Y%m%d"), True, home
     if value.endswith("Z"):
         return datetime.strptime(value, "%Y%m%dT%H%M%SZ"), False, timezone.utc
-    return datetime.strptime(value[:15], "%Y%m%dT%H%M%S"), False, _zone(params.get("TZID")) or home
+    return datetime.strptime(value[:15], "%Y%m%dT%H%M%S"), False, _zone(params.get("TZID"), own) or home
 
 
 def _duration(value: str) -> timedelta:
@@ -157,20 +182,21 @@ def read(text: str, home, today: date) -> tuple[str, list[dict]]:
     if "BEGIN:VCALENDAR" not in text[:4000].upper():
         raise LinkError("That address does not lead to a calendar. Copy the link again, whole.", refused=True)
     name, entries = _entries(text)
+    own = _file_zones(text)
     first, last = datetime.combine(today - PAST, datetime.min.time()), datetime.combine(today + AHEAD, datetime.min.time())
     # A day of a repeat that was changed or called off stands as an entry of its own, naming the day it was.
     changed: dict[str, set] = {}
     for e in entries:
         if "RECURRENCE-ID" in e and "UID" in e:
             try:
-                at, _, zone = _when(*e["RECURRENCE-ID"][0], home)
+                at, _, zone = _when(*e["RECURRENCE-ID"][0], home, own)
                 changed.setdefault(e["UID"][0][1], set()).add(at.replace(tzinfo=zone).astimezone(timezone.utc))
             except ValueError:
                 continue
     out, skipped = [], 0
     for e in entries:
         try:
-            out += _days(e, home, first, last, changed)
+            out += _days(e, home, first, last, changed, own)
         except (ValueError, KeyError, IndexError, OverflowError, TypeError):
             skipped += 1  # one entry nobody can read does not take the calendar down
     if skipped:
@@ -179,13 +205,13 @@ def read(text: str, home, today: date) -> tuple[str, list[dict]]:
     return name, out[:MAX_EVENTS]
 
 
-def _days(e: dict, home, first: datetime, last: datetime, changed: dict) -> list[dict]:
+def _days(e: dict, home, first: datetime, last: datetime, changed: dict, own: dict | None = None) -> list[dict]:
     one = lambda key: e[key][0][1] if key in e else ""  # noqa: E731
     if one("STATUS").strip().upper() == "CANCELLED":
         return []
-    start, whole, zone = _when(*e["DTSTART"][0], home)
+    start, whole, zone = _when(*e["DTSTART"][0], home, own)
     if "DTEND" in e:
-        end, _, end_zone = _when(*e["DTEND"][0], home)
+        end, _, end_zone = _when(*e["DTEND"][0], home, own)
         if end_zone is not zone and not whole:
             end = end.replace(tzinfo=end_zone).astimezone(zone).replace(tzinfo=None)
         length = end - start
@@ -202,10 +228,13 @@ def _days(e: dict, home, first: datetime, last: datetime, changed: dict) -> list
         for _, value in e.get("RRULE", []):
             found.update(_rule(value, start, whole, zone).between(first - margin, last, inc=True)[:MAX_EVENTS])
         for params, values in e.get("RDATE", []):
-            found.update(_when(params, v, home)[0] for v in values.split(",") if "/" not in v)
+            found.update(_when(params, v, home, own)[0] for v in values.split(",") if "/" not in v)
         for params, values in e.get("EXDATE", []):
             for v in values.split(","):
-                at, _, there = _when(params, v, home)
+                at, only_day, there = _when(params, v, home, own)
+                if only_day and not whole:  # "not on the 4th", whatever its hour
+                    found = {s for s in found if s.date() != at.date()}
+                    continue
                 found.discard(at if there is zone or whole else at.replace(tzinfo=there).astimezone(zone).replace(tzinfo=None))
         gone = changed.get(one("UID"), set())
         starts = sorted(s for s in found if s.replace(tzinfo=zone).astimezone(timezone.utc) not in gone)
@@ -219,7 +248,9 @@ def _days(e: dict, home, first: datetime, last: datetime, changed: dict) -> list
         else:
             there = s.replace(tzinfo=zone)
             a = there.astimezone(home).replace(tzinfo=None)
-            b = (there.astimezone(timezone.utc) + length).astimezone(home).replace(tzinfo=None)
+            # An end is a time on the clock: 7 AM stays 7 AM the night the clocks change. A length is hours that pass.
+            ends = (there.astimezone(timezone.utc) + length) if "DTEND" not in e else (s + length).replace(tzinfo=zone)
+            b = ends.astimezone(home).replace(tzinfo=None)
             b = max(b, a + timedelta(minutes=5))
         if b < first or a > last:
             continue

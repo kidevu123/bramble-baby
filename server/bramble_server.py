@@ -33,7 +33,7 @@ import zones as zones_mod
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 PREFIX = "/bramble"
 AUTH_CACHE_TTL = 600
 AUTH_NEGATIVE_TTL = 30
@@ -41,6 +41,7 @@ AUTH_CACHE_MAX = 256
 WIDGET_CODE_TTL = 30 * 60
 WIDGET_CODES_EACH = 5
 DELIVERY_INTERVAL = 15
+AWAY = timedelta(minutes=5)  # the delivery loop did not run for this long: the server was off, or asleep
 STALE_AFTER = timedelta(hours=6)
 # Milk reminders of one kind that fall within this of each other go out as one push: a batch of premade bottles made
 # together expires together, and four notifications in the same minute say what one can.
@@ -530,6 +531,10 @@ class Delivery:
         self.router = None
         # Set by App: called with now before each look at what is due, so the calendar's reminders are written in time.
         self.before = None
+        # Set by App: reads what was logged and plans the reminders again. Called before the first look at what is due and
+        # after the server was away: what was planned before may be hours old, answered by now, or due in quiet hours.
+        self.catch_up = None
+        self._looked: datetime | None = None
         self._pruned_at: datetime | None = None
 
     def start(self) -> None:
@@ -541,9 +546,19 @@ class Delivery:
     def _loop(self) -> None:
         while not self._stop.wait(DELIVERY_INTERVAL):
             try:
-                self.run_once()
+                self.look()
             except Exception:  # pragma: no cover
                 log.exception("delivery loop failed")
+
+    def look(self, now: datetime | None = None) -> int:
+        now = now or datetime.now(timezone.utc)
+        if self.catch_up and (self._looked is None or now - self._looked > AWAY):
+            try:
+                self.catch_up()
+            except Exception:  # never let the plans take the other reminders down
+                log.exception("planning the reminders again failed")
+        self._looked = now
+        return self.run_once(now)
 
     def run_once(self, now: datetime | None = None) -> int:
         """Deliver due reminders. Returns number of reminders processed."""
@@ -746,6 +761,7 @@ class App:
         # its poll thread is started in main(), the delivery thread asks it where a tap goes and who gets it.
         self.nudges = nudges_mod.Nudges(store, auth.url, auth.host_header)
         delivery.router = self.nudges.route
+        delivery.catch_up = self.nudges.run_once
         self.hatch.on_weight = self.nudges.weight_imported
         # Bottles and diapers said to a speaker (voice.py): an assistant in the house calls it with the key in its address.
         self.voice = voice_mod.Voice(store, self.milk, self.entries, self.nudges, VERSION)

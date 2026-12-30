@@ -77,3 +77,17 @@ describe('formula made ahead', () => {
     expect([batchStrength({ formula: true }), batchStrength({ formula: true, kcal_per_oz: 22 }), batchStrength({})]).toEqual(['formula', 'formula · 22 kcal/oz', 'plain milk'])
   })
 })
+
+describe('a can typed in, when the strength changes', () => {
+  it('asks for the water again: water typed for 20 does not make 24', () => {
+    const can = { kind: 'can', waterMl: 60 }
+    expect(formulaMix(can, 20)?.waterMl).toBe(60)
+    expect(formulaMix(can, 24)).toBeNull()
+    expect(formulaProblem(can, 24)).toMatch(/mixed to 24 now.*doctor's recipe/)
+    expect(formulaSummary(can, 24, 'ml')).toBe('Type the water again for 24 kcal/oz')
+    const strong = { kind: 'can', waterMl: 48, waterKcal: 24 }
+    expect(formulaMix(strong, 24)?.waterMl).toBe(48)
+    expect(formulaMix(strong, 20)).toBeNull()
+    expect(formulaProblem(strong, 20)).toMatch(/typed for 24 kcal\/oz.*from the can/)
+  })
+})

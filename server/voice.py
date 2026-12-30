@@ -41,7 +41,9 @@ YES_WITHIN = timedelta(minutes=5)  # `confirmed` counts only after a yes-or-no q
 USUAL_DAYS, USUAL_LEAST = 3, 5  # her usual bottle: the median of the last days, from this many bottles on
 ODD_LOW, ODD_HIGH = 0.5, 2.0
 MOST_ML = 350.0  # more than a baby's bottle holds: misheard
-BARE_ML, BARE_OZ = 20, 10  # an amount said without a unit: from here up it can only be mL, up to here only ounces is likely
+BARE_ML, BARE_OZ = 20, 10  # an amount said without a unit: from here up it can only be mL; up to here it is ounces in a house that measures in them
+AHEAD = timedelta(minutes=5)  # a clock time this little ahead of ours is now, not yesterday
+KEPT = 6  # how many sentences can be taken back
 WHOLE_ML = 2.0
 
 _WHEN = {
@@ -86,7 +88,7 @@ TOOLS = [
         "name": "bramble_undo",
         "title": "Undo",
         "description": "Take back the last bottle or diaper that was logged by voice, when the person says it was wrong or says undo. The milk goes back too.",
-        "inputSchema": {"type": "object", "properties": {}},
+        "inputSchema": {"type": "object", "properties": {"what": {"type": "string", "enum": ["bottle", "diaper"], "description": "Only if the person said which."}}},
         "annotations": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False},
     },
     {
@@ -269,7 +271,7 @@ class Voice:
             if hour > 23 or minute > 59:
                 raise Ask("What time was it?")
             at = now.astimezone(tz).replace(hour=hour, minute=minute, second=0, microsecond=0)
-            return (at if at <= now else at - timedelta(days=1)).astimezone(timezone.utc)
+            return (min(at, now) if at <= now + AHEAD else at - timedelta(days=1)).astimezone(timezone.utc)
         minutes = float(args.get("minutes_ago") or 0)
         if not 0 <= minutes <= 24 * 60:
             raise No("By voice a feed or diaper can be at most a day old. Older ones go in the app.")
@@ -288,8 +290,14 @@ class Voice:
             raise entries_mod.Unreachable("twice")
         if status != 200:
             raise entries_mod.Refused(status, answer)
-        self.secrets.update(last=json.dumps({"key": key, "what": what, "at": now.isoformat()}))
+        said = {"key": key, "kind": "bottle" if kind == "feedings" else "diaper", "what": what, "at": now.isoformat()}
+        self.secrets.update(last=json.dumps([said, *self._said()][:KEPT]))
         self.nudges.trigger()
+
+    def _said(self) -> list[dict]:
+        """What was logged by voice and not taken back, newest first (one alone before 1.12.0)."""
+        last = json.loads(self.secrets.read().get("last") or "[]")
+        return last if isinstance(last, list) else [last] if last else []
 
     # ---- the tools
     def _bottle(self, args: dict, token: str, user_id: int, now: datetime) -> str:
@@ -301,7 +309,8 @@ class Voice:
             raise No("Bramble does not know yet whether this household measures in millilitres or ounces. Open the app once on a phone.")
         spoken = self.nudges.units(cid)[1]["volume"]
         say = lambda ml: nudges_mod.format_volume(ml, spoken)  # noqa: E731
-        drank, left = self._ml(args, "amount"), self._ml(args, "left_over") or 0.0
+        drank, left = self._ml(args, "amount", spoken), self._ml(args, "left_over", spoken) or 0.0
+        recent = [f for f in self.entries._near(token, "feedings", cid, now - timedelta(days=USUAL_DAYS), now) if f.get("method") == "bottle" and f.get("type") != "solid food"]
         milk = MILK.get(str(args.get("milk") or ""))
 
         stored = [b for b in self.milk.list(cid, "stored") if self.entries.parse_iso(b["expires_at"]) > at]
@@ -330,6 +339,11 @@ class Voice:
         takes: list[dict] = []
         kcal, notes, where, after = None, "", "", ""
         if source == "premade_bottle":
+            if spot is not None and all(b["spot"] != int(spot) for b in premade):
+                # The same sentence again: its bottle has left the fridge, so "there is no bottle 2" would mislead.
+                fed = [f for f in recent if str(f.get("notes") or "").startswith(f"Premade bottle {int(spot)} ") and abs(self.entries.parse_iso(str(f["start"])) - at) <= BOTTLE_TWIN]
+                if fed:
+                    raise No(f"Bottle {int(spot)} is already logged {self._when(self.entries.parse_iso(str(fed[0]['start'])), now)}.")
             bottle = self._pick(premade, spot)
             holds, number = bottle["remaining_ml"], bottle.get("spot")
             if drank is None:
@@ -372,7 +386,6 @@ class Voice:
         else:
             if drank is None:
                 raise Ask("How much did the baby drink?")
-        recent = [f for f in self.entries._near(token, "feedings", cid, now - timedelta(days=USUAL_DAYS), now) if f.get("method") == "bottle" and f.get("type") != "solid food"]
         if milk is None:
             before = max(recent, key=lambda f: self.entries.parse_iso(str(f["start"])), default=None)
             if not before or before.get("type") not in MILK.values():
@@ -419,17 +432,20 @@ class Voice:
         return hit
 
     @staticmethod
-    def _ml(args: dict, field: str) -> float | None:
+    def _ml(args: dict, field: str, spoken: str) -> float | None:
         if args.get(field) is None:
             return None
         n, unit = float(args[field]), args.get("unit")
         if not 0 <= n < 10_000:
             raise ValueError(field)
         if unit is None and n > 0:
-            if BARE_OZ < n < BARE_ML and field == "amount":
+            said = max(n, float(args.get("amount") or 0))
+            if said >= BARE_ML:
+                unit = "ml"
+            elif said <= BARE_OZ and spoken == "oz":
+                unit = "oz"
+            else:  # 8 is a newborn's 8 mL as well as 8 ounces: thirty times apart, so never guessed
                 raise Ask(f"{n:g} what: millilitres or ounces?")
-            said = float(args.get("amount") or 0)
-            unit = "ml" if max(n, said) >= BARE_ML else "oz"
         return n * nudges_mod.ML_PER_OZ if unit == "oz" else n
 
     @staticmethod
@@ -473,15 +489,17 @@ class Voice:
         return " and ".join(w for w, on in (("wet", r.get("wet")), ("dirty", r.get("solid"))) if on) or "dry"
 
     def _undo(self, args: dict, token: str, user_id: int, now: datetime) -> str:
-        last = json.loads(self.secrets.read().get("last") or "null")
-        if not last or now - self.entries.parse_iso(last["at"]) > UNDO_FOR:
-            raise No("There is nothing logged by voice in the last two hours to take back. Other entries are changed in the app.")
+        said = [s for s in self._said() if now - self.entries.parse_iso(s["at"]) <= UNDO_FOR]
+        what = args.get("what") if args.get("what") in ("bottle", "diaper") else None
+        last = next((s for s in said if what is None or s.get("kind") == what), None)
+        if not last:
+            raise No(f"There is no{'thing' if not what else ' ' + what} logged by voice in the last two hours to take back. Other entries are changed in the app.")
         status, answer = self.entries.http("DELETE", ["entries", last["key"]], {}, user_id, token, None)
         if status == 503:
             raise entries_mod.Unreachable("undo")
         if status not in (200, 204):
             raise entries_mod.Refused(status, answer)
-        self.secrets.update(last=None)
+        self.secrets.update(last=json.dumps([s for s in said if s is not last]))
         self.nudges.trigger()
         return f"Taken back: {last['what']}."
 

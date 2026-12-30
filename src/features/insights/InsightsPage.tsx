@@ -4,7 +4,7 @@ import { TopBar } from '../../components/nav/TopBar'
 import { useChildren } from '../../hooks/useChildren'
 import { rangeDays, useChildEvents } from '../../hooks/useEvents'
 import { useChildSettings } from '../../hooks/useChildSettings'
-import { ageBasis, ageHold, judgedMonths } from '../../lib/preterm'
+import { ageBasis, ageHold, judgedAge, judgedMonths } from '../../lib/preterm'
 import { isExpecting } from '../../lib/child'
 import { generateInsights, miniplansFor, type Insight, type Miniplan } from '../../lib/insights'
 import { ChevronDownIcon, ChevronRightIcon } from '../../components/icons'
@@ -24,7 +24,7 @@ export function InsightsPage() {
   const basis = ageBasis(child, settings)
   const months = judgedMonths(basis, now)
   const expecting = isExpecting(child, now)
-  const insights = generateInsights({ ageMonths: expecting ? -1 : months, events, now, expecting, childName: child.first_name, held: ageHold(basis, now) !== null })
+  const insights = generateInsights({ ageMonths: expecting ? -1 : months, dayOfLife: judgedAge(basis, now).dayOfLife, events, now, expecting, childName: child.first_name, held: ageHold(basis, now) !== null })
   const plans = miniplansFor(expecting ? 0 : months)
 
   return (

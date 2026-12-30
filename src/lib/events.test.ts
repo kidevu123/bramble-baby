@@ -75,7 +75,7 @@ describe('buildGrowthItems', () => {
     const [item] = buildGrowthItems({ weights: [weight({ notes: 'Hatch Grow scale · 8:38 AM' })], heights: [], heads: [] }, DEFAULT_UNITS)
     expect(item.at).toEqual(new Date(2026, 9, 6, 8, 38, 0, 0))
     expect(item.title).toBe('Weight')
-    expect(item.detail).toBe('5 lb 14 oz')
+    expect(item.detail).toBe('5 lb 14.5 oz')
   })
   it('keeps an entry without a time at noon', () => {
     const [item] = buildGrowthItems({ weights: [weight({})], heights: [], heads: [] }, DEFAULT_UNITS)

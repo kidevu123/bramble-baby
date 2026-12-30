@@ -12,7 +12,7 @@
  * (`milestones.ts`), which the guide page shows beside each period.
  */
 import { addDays, addMonths, differenceInCalendarDays, differenceInMonths, format, startOfDay } from 'date-fns'
-import { normsFrom, type AgeFrom } from './preterm'
+import { asBasis, normsFrom, type AgeFrom } from './preterm'
 import { parseDate } from './time'
 
 export interface GuideSource {
@@ -689,9 +689,11 @@ export const GUIDE_PUSH_AHEAD = 8
  */
 export function guidePushPlan(from: AgeFrom, now: Date, name: string, count = GUIDE_PUSH_AHEAD): GuidePush[] {
   const first = guideIndexFor(from, now)
+  // Born early, the period is by the corrected age, and says so: "2 weeks old" is wrong for a baby of twelve.
+  const corrected = asBasis(from).due !== null
   return GUIDE.slice(first, first + count).map((e) => {
     const look = e.notice.filter((x) => x.how).slice(0, 2)
-    const title = e.id === 'w0' ? `${name}’s first week` : `${name} is ${e.title}`
+    const title = corrected && normsFrom(from, periodDates(e, from, now).start) === asBasis(from).due ? (e.id === 'w0' ? `${name} has reached the due date` : `${name} is ${e.title}, corrected`) : e.id === 'w0' ? `${name}’s first week` : `${name} is ${e.title}`
     const lines = [`${e.headline}.`, ...(look.length ? [`Look for: ${look.map((x) => x.text.replace(/[.:]$/, '')).join('; ')}.`] : []), 'Tap for what to try, what is normal and what is not yet.']
     return { id: e.id, day: format(periodDates(e, from, now).start, 'yyyy-MM-dd'), title, body: lines.join('\n') }
   })

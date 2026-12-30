@@ -12,6 +12,7 @@ import { useOutbox } from '../../hooks/useOutbox'
 import { briefly } from '../../lib/query-client'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type Contraction } from '../../lib/api/companion'
+import type { Id } from '../../lib/api/types'
 import { analyzeContractions, formatContractionDuration } from '../../lib/contractions'
 import { formatClock, formatTime, parseDate, toIso } from '../../lib/time'
 import '../timer/timer.css'
@@ -39,6 +40,8 @@ export function ContractionsPage() {
   const active = items.find((c) => !c.end) ?? null
   const stats = analyzeContractions(items, now)
 
+  /** When the running one was stopped: a second tap after a failed save must not make it longer. */
+  const [ended, setEnded] = useState<{ id: Id; at: Date } | null>(null)
   const mutate = useMutation({
     mutationFn: async (fn: () => Promise<unknown>) => {
       await fn()
@@ -56,11 +59,17 @@ export function ContractionsPage() {
   if (!child) return null
 
   const start = () => mutate.mutate(() => companion.contractions.create({ child: child.id, start: toIso(new Date()), end: null, intensity: null, notes: '' }))
-  const stop = () => active && mutate.mutate(() => companion.contractions.update(active.id, { end: toIso(new Date()) }))
+  const stoppedAt = active && ended?.id === active.id ? ended.at : null
+  const stop = () => {
+    if (!active) return
+    const at = stoppedAt ?? new Date()
+    setEnded({ id: active.id, at })
+    mutate.mutate(() => companion.contractions.update(active.id, { end: toIso(at) }))
+  }
   const setIntensity = (c: Contraction, i: number) => mutate.mutate(() => companion.contractions.update(c.id, { intensity: i }))
   const remove = (c: Contraction) => mutate.mutate(() => companion.contractions.remove(c.id))
 
-  const elapsed = active ? (now.getTime() - parseDate(active.start).getTime()) / 1000 : 0
+  const elapsed = active ? ((stoppedAt ?? now).getTime() - parseDate(active.start).getTime()) / 1000 : 0
   const done = items.filter((c) => c.end)
 
   return (

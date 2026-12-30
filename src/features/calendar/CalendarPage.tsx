@@ -5,6 +5,7 @@ import { ChevronLeftIcon, ChevronRightIcon, ExpandIcon } from '../../components/
 import { TopBar } from '../../components/nav/TopBar'
 import { Segmented } from '../../components/ui/Segmented'
 import { useChildren } from '../../hooks/useChildren'
+import { useDayTurn } from '../../hooks/useDayTurn'
 import { useNow } from '../../hooks/useNow'
 import { CalendarBoard } from './CalendarBoard'
 import { turned, VIEWS, type View } from './views'
@@ -26,6 +27,7 @@ export function CalendarPage() {
   const navigate = useNavigate()
   const [view, setView] = useState<View>(savedView)
   const [date, setDate] = useState(() => new Date())
+  useDayTurn(now, setDate)
   const go = (d: Date, v?: View) => {
     setDate(d)
     if (v && v !== view) pick(v)

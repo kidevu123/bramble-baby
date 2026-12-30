@@ -47,7 +47,7 @@ describe('buildDoctorReport', () => {
   })
   it('leads with growth: value, date, percentile, change in both units, gain per day against the goal', () => {
     expect(r.growth.map((g) => g.key)).toEqual(['weight', 'height'])
-    expect(r.growth[0]).toMatchObject({ value: '5 lb 6 oz', date: 'Oct 9, 2026', change: '+5.6 oz (159 g) since Oct 1' })
+    expect(r.growth[0]).toMatchObject({ value: '5 lb 5.5 oz', date: 'Oct 9, 2026', change: '+5.6 oz (159 g) since Oct 1' })
     expect(r.growth[0].percentile).toMatch(/percentile/)
     expect(r.growth[1].change).toBeNull()
     expect(r.gain).toEqual({ sinceLast: '+159 g (5.6 oz) since Oct 1', week: '+159 g (5.6 oz) over the last 8 days', sinceGoal: null, perDay: '+20 g/day (0.7 oz)', verdict: "On the doctor's 20 g/day: +20 g/day (0.7 oz) over the last 8 days.", goal: 20 })
@@ -120,7 +120,7 @@ describe('buildDoctorReport', () => {
   it('renders as plain text for sharing', () => {
     const text = reportText(r)
     expect(text).toContain('Ada · born Sep 18, 2026 · 3 wk · girl')
-    expect(text).toContain('Weight: 5 lb 6 oz on Oct 9, 2026')
+    expect(text).toContain('Weight: 5 lb 5.5 oz on Oct 9, 2026')
     expect(text).toContain('Per day: +20 g/day (0.7 oz) (goal 20 g/day)')
     expect(text).toContain('Feeds a day: 1 (typical')
     expect(text).toContain('Oct 9 · 2 · 2 oz · 2/1 · 3h · 3 oz')
@@ -154,7 +154,7 @@ describe('buildDoctorReport', () => {
     expect(visit.chart?.goal?.to.value).toBeGreaterThan(5.35)
     expect(visit.chart?.curves.map((c) => c.label)).toEqual(['2nd', '50th', '98th'])
     expect(reportText(visit)).toContain('Since the visit on Oct 1')
-    expect(reportText(visit)).toContain('Since the last visit: 5 lb (Oct 1) → 5 lb 6 oz (Oct 9), +159 g over 8 days = 20 g/day, on the doctor\'s 20 g/day')
+    expect(reportText(visit)).toContain('Since the last visit: 5 lb (Oct 1) → 5 lb 5.5 oz (Oct 9), +159 g over 8 days = 20 g/day, on the doctor\'s 20 g/day')
     // a goal missed by more than a tenth says by how much
     expect(buildDoctorReport(events, growth, child, DEFAULT_UNITS, 'female', 30, { lastVisit: new Date('2026-10-01T00:00:00'), thisVisit: new Date('2026-10-09T00:00:00') }, now).visitGain?.vsGoal).toBe("10 g/day short of the doctor's 30")
     // no sex: no curves, the rest stands
@@ -164,9 +164,13 @@ describe('buildDoctorReport', () => {
   it('never runs past today nor longer than a page holds', () => {
     const future = buildDoctorReport(events, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-10-01T00:00:00'), thisVisit: new Date('2026-10-20T00:00:00') }, now)
     expect(future.range.to).toEqual(new Date('2026-10-09T00:00:00'))
-    const long = buildDoctorReport(events, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-01-01T00:00:00'), thisVisit: new Date('2026-10-09T00:00:00') }, now)
+    const older = { ...child, birth_date: '2025-12-01' } as Child
+    const long = buildDoctorReport(events, growth, older, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-01-01T00:00:00'), thisVisit: new Date('2026-10-09T00:00:00') }, now)
     expect(long.range.days).toBe(MAX_VISIT_DAYS)
     expect(long.weeks.length).toBe(13)
+    // no days before the birth: they were never logged because there was nobody to log
+    const young = buildDoctorReport(events, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-08-01T00:00:00'), thisVisit: now }, now)
+    expect(young.range.from).toEqual(new Date('2026-09-18T00:00:00'))
   })
 
   it('folds a long window into weeks averaged over the days logged, with the latest weighing of each', () => {
@@ -224,7 +228,7 @@ describe('buildDoctorReport', () => {
   it('lists the weighings the chart plots, each with its change since the one before', () => {
     expect(r.weighings.map((w) => [w.value, w.grams, w.perDay, w.timed])).toEqual([
       ['5 lb', null, null, true],
-      ['5 lb 6 oz', 159, 20, true],
+      ['5 lb 5.5 oz', 159, 20, true],
     ])
   })
 
@@ -269,7 +273,7 @@ describe('buildDoctorReport', () => {
     expect(over.pattern[5].sleep).toEqual([[22.5, 24]])
     expect(over.pattern[6].sleep).toEqual([[0, 5]])
     // A long window keeps the latest four weeks, so a row stays readable on one page.
-    const long = buildDoctorReport(empty, growth, child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-08-01T00:00:00'), thisVisit: now }, now)
+    const long = buildDoctorReport(empty, growth, { ...child, birth_date: '2026-07-01' } as Child, DEFAULT_UNITS, null, null, { lastVisit: new Date('2026-08-01T00:00:00'), thisVisit: now }, now)
     expect(long.pattern).toHaveLength(PATTERN_DAYS)
     expect(long.pattern[PATTERN_DAYS - 1].date.getDate()).toBe(9)
   })

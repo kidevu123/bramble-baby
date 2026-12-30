@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { convertVolume, formatVolume, formatWeight, joinPounds, roundTo, splitPounds } from './units'
+import { convertVolume, formatVolume, formatWeight, joinPounds, roundTo, splitPounds, tidyOz, doseText } from './units'
 
 describe('units', () => {
   it('formats volume in the chosen unit', () => {
@@ -30,5 +30,17 @@ describe('pounds and ounces', () => {
     expect(splitPounds(5.94)).toEqual({ lb: '5', oz: '15' }) // read back at 0.01 lb
     expect(splitPounds(5.36)).toEqual({ lb: '5', oz: '5.75' }) // 2431 g from the Hatch
     expect(splitPounds(5.995)).toEqual({ lb: '6', oz: '0' })
+  })
+})
+
+describe('one figure for one amount', () => {
+  it('a quarter ounce stays a quarter, a weight keeps its quarter ounces', () => {
+    expect(tidyOz(2.2500001)).toBe(2.25)
+    expect(tidyOz(convertVolume(66.54, 'ml', 'oz'))).toBe(2.25)
+    expect(tidyOz(3.0433)).toBe(3)
+    expect(formatWeight(9 + 7.5 / 16, 'lb')).toBe('9 lb 7.5 oz')
+    expect(formatWeight(9 + 15.95 / 16, 'lb')).toBe('10 lb')
+    expect(doseText(1.25, 'ml')).toBe('1.25 mL')
+    expect(doseText(1, 'drops')).toBe('1 drop')
   })
 })

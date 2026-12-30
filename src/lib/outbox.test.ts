@@ -252,3 +252,18 @@ describe('outbox', () => {
     expect(currentLink()).toBe('up')
   })
 })
+
+describe('one entry the server cannot save just now', () => {
+  it('does not hold back the ones behind it', async () => {
+    resetConnection('down')
+    answer = offline
+    await submitEntry('notes', { child: 1, time: '2026-12-20T10:00:00Z', note: 'x' })
+    await submitEntry('feedings', bottle)
+    resetConnection('up')
+    calls = []
+    answer = (c) => (c.path === '/bramble/health' ? json(200, { ok: true }) : c.body.kind === 'notes' ? json(503, { detail: 'Baby Buddy did not answer.' }) : saved(9)(c))
+    await flush()
+    expect(saves().map((c) => c.body.kind)).toEqual(['notes', 'feedings'])
+    expect(outbox().map((i) => i.kind)).toEqual(['notes'])
+  })
+})

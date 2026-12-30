@@ -146,10 +146,42 @@ class VoiceTest(base.EntriesTest):
         self.assertTrue(self.failed)
         self.assertEqual(self.feeds(), [])
 
+    def test_a_small_number_without_a_unit_is_asked_where_the_house_measures_in_millilitres(self):
+        self.assertIn("8 what: millilitres or ounces?", self.say("log_bottle", amount=8, milk="breast_milk"))
+        self.assertEqual(self.feeds(), [])
+        self.app.store.x("DELETE FROM settings")
+        self.settings(storageUnits={"volume": "oz", "weight": "lb"})
+        self.assertIn("Saved: 3.0 oz of breast milk", self.say("log_bottle", amount=3, milk="breast_milk"))
+        self.assertIn("15 what", self.say("log_bottle", amount=15, milk="breast_milk", minutes_ago=60))
+
+    def test_a_clock_time_just_ahead_of_ours_is_now_not_yesterday(self):
+        ahead = datetime.now(timezone.utc) + timedelta(minutes=2)
+        if ahead.astimezone(self.app.milk.zone()).date() != datetime.now(self.app.milk.zone()).date():
+            self.skipTest("the minutes before midnight")
+        said = self.say("log_bottle", amount=90, unit="ml", milk="formula", time=ahead.astimezone(self.app.milk.zone()).strftime("%H:%M"))
+        self.assertNotIn("yesterday", said)
+        self.assertLess(datetime.now(timezone.utc) - datetime.fromisoformat(self.feeds()[0]["start"]), timedelta(minutes=1))
+
+    def test_undo_takes_back_the_kind_that_was_named(self):
+        self.say("log_bottle", amount=90, unit="ml", milk="formula")
+        self.say("log_diaper", what="wet")
+        self.assertIn("Taken back: 90 mL of formula", self.say("undo", what="bottle"))
+        self.assertEqual(self.feeds(), [])
+        self.assertIn("no bottle logged by voice", self.say("undo", what="bottle"))
+        self.assertIn("Taken back: a wet diaper", self.say("undo"))
+        self.assertIn("nothing logged by voice", self.say("undo"))
+
+    def test_the_same_bottle_said_twice_is_already_logged_not_unknown(self):
+        self.premade(1, 2)
+        self.assertIn("from bottle 2", self.say("log_bottle", amount=60, unit="ml", bottle_number=2))
+        self.assertIn("Bottle 2 is already logged at", self.say("log_bottle", amount=60, unit="ml", bottle_number=2))
+        self.assertEqual(len(self.feeds()), 1)
+
     def test_formula_never_touches_the_stash(self):
         batch = self.batch()
         self.settings(caloriesOn=True, formulaKcalPerOz=22)
-        self.assertIn("Saved: 89 mL of formula", self.say("log_bottle", amount=3, milk="formula"))
+        self.assertIn("3 what: millilitres or ounces?", self.say("log_bottle", amount=3, milk="formula"))
+        self.assertIn("Saved: 89 mL of formula", self.say("log_bottle", amount=3, unit="oz", milk="formula"))
         f = self.feeds()[0]
         self.assertAlmostEqual(f["amount"], 88.72, 1)
         self.assertIn("kcal:22", f["tags"])

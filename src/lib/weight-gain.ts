@@ -7,7 +7,7 @@
  * day, in grams with the ounce equivalent beside it, and one line that measures the per-day rate against
  * the doctor's goal (a child setting) or, without one, the age-typical band.
  */
-import { addDays, differenceInCalendarDays, format } from 'date-fns'
+import { addDays, differenceInCalendarDays, format, isSameDay } from 'date-fns'
 import type { Weight } from './api/types'
 import { growthEntryTime } from './growth-note'
 import { growthAt } from './reports'
@@ -167,10 +167,11 @@ export function weekBesideGoal(gain: WeightGain): boolean {
  * (or "vs 10:36 AM Oct 9"), dates alone when either weighing has no clock ("Oct 12 vs Oct 11"). A step between
  * a morning and an evening weighing reads very differently from one between two mornings.
  */
-export function stepCompares(gain: Pick<WeightGain, 'latest' | 'sinceLast'>): string | null {
+export function stepCompares(gain: Pick<WeightGain, 'latest' | 'sinceLast'>, now: Date = new Date()): string | null {
   const { latest, sinceLast } = gain
   if (!latest || !sinceLast) return null
   if (!latest.timed || !sinceLast.sinceTimed) return `${format(latest.at, 'MMM d')} vs ${format(sinceLast.since, 'MMM d')}`
+  if (!isSameDay(latest.at, now)) return `${format(latest.at, 'h:mm a MMM d')} vs ${format(sinceLast.since, 'h:mm a MMM d')}`
   const when = sinceLast.days === 1 ? 'yesterday' : format(sinceLast.since, 'MMM d')
   return `${format(latest.at, 'h:mm a')} vs ${format(sinceLast.since, 'h:mm a')} ${when}`
 }
@@ -205,17 +206,19 @@ export function formatPerDay(perDay: number, unit: WeightUnit): string {
 }
 
 /** The rate the verdict judges: the week when there is one, else the last step. */
-export function gainRate(gain: WeightGain): { step: GainStep; over: string } | null {
-  if (gain.week) return { step: gain.week, over: `over the last ${gain.week.days} days` }
-  if (gain.sinceLast) return { step: gain.sinceLast, over: gain.sinceLast.days === 1 ? 'since yesterday' : `over the last ${gain.sinceLast.days} days` }
-  return null
+export function gainRate(gain: WeightGain, now: Date = new Date()): { step: GainStep; over: string } | null {
+  const step = gain.week ?? gain.sinceLast
+  if (!step || !gain.latest) return null
+  // Counted back from the last weighing, so an old one names its days: "since yesterday" was said of one nine days old.
+  if (!isSameDay(gain.latest.at, now)) return { step, over: `from ${format(step.since, 'MMM d')} to ${format(gain.latest.at, 'MMM d')}` }
+  return { step, over: step.days === 1 ? 'since yesterday' : `over the last ${step.days} days` }
 }
 
 /**
  * One sentence against the doctor's goal, or the age-typical band when there is none. Null with one weighing.
  * With the goal's day recorded it judges the gain since then, and only once a week of weighings is in.
  */
-export function gainVerdict(gain: WeightGain, unit: WeightUnit): string | null {
+export function gainVerdict(gain: WeightGain, unit: WeightUnit, now: Date = new Date()): string | null {
   const t = gain.sinceGoal
   if (t && gain.goal !== null) {
     const rateText = `${formatPerDay(t.perDay, unit)} since ${format(t.start, 'MMM d')} (${t.weighings} weighings over ${spanDays(t.days)})`
@@ -226,7 +229,7 @@ export function gainVerdict(gain: WeightGain, unit: WeightUnit): string | null {
   }
   // The goal counts from its day: the weeks before it are not judged against it.
   if (gain.goalStart && gain.goal !== null) return `The doctor's ${gain.goal} g/day counts from ${format(gain.goalStart, 'MMM d')}; it is measured once two weighings a day apart are in since then.`
-  const rate = gainRate(gain)
+  const rate = gainRate(gain, now)
   if (!rate) return null
   const rateText = `${formatPerDay(rate.step.perDay, unit)} ${rate.over}`
   if (gain.goal !== null) {

@@ -1085,6 +1085,40 @@ class ServerTest(unittest.TestCase):
         # A phone on an older build sends no time: nothing is judged, as before.
         self.assertEqual(self.call("POST", f"/milk/{b['id']}/use", {"amount_ml": 15, "feeding_id": 903})[0], 200)
 
+    def test_a_corrected_pumped_time_reaches_what_was_poured_from_the_bag(self):
+        now = datetime.now(timezone.utc)
+        ago = lambda h: (now - timedelta(hours=h)).isoformat()  # noqa: E731
+        bag, other = self._bag(100, pumped_at=ago(70)), self._bag(100, pumped_at=ago(10))
+        bottle = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 1, "takes": [{"bag": bag["id"], "amount_ml": 40}, {"bag": other["id"], "amount_ml": 20}], "client_key": "redated-00001"}]})[1][0]
+        batch = self.call("POST", "/milk/batch", {"child": 1, "takes": [{"bag": bag["id"], "amount_ml": 60}], "kcal_per_oz": 24, "added_ml": 2})[1]
+        poured = self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 2, "takes": [{"bag": batch["id"], "amount_ml": 30}]}]})[1][0]
+        self.assertEqual(self.call("PATCH", f"/milk/{bag['id']}", {"pumped_at": ago(100)})[0], 200)
+        for made in (bottle, batch, poured):
+            fresh = self.call("GET", f"/milk/{made['id']}")[1]
+            self.assertAlmostEqual((bs.parse_iso(fresh["expires_at"]) - (now - timedelta(hours=4))).total_seconds(), 0, delta=2, msg=made["kind"])
+            self.assertEqual(self._milk_reminders(made), [])
+        # Corrected the other way it is as good as the milk in it: the day from mixing still holds for the batch.
+        self.call("PATCH", f"/milk/{bag['id']}", {"pumped_at": ago(20)})
+        fresh = self.call("GET", f"/milk/{batch['id']}")[1]
+        self.assertLessEqual(bs.parse_iso(fresh["expires_at"]), now + timedelta(hours=24, seconds=5))
+        self.assertGreater(bs.parse_iso(fresh["expires_at"]), now + timedelta(hours=23))
+
+    def test_a_bag_never_holds_more_than_it_was(self):
+        bag = self._bag(100)
+        self.call("POST", f"/milk/{bag['id']}/use", {"amount_ml": 60, "feeding_id": 991})
+        self.call("PATCH", f"/milk/{bag['id']}", {"remaining_ml": 90})
+        self.assertEqual(self.call("POST", f"/milk/{bag['id']}/use", {"amount_ml": 10, "feeding_id": 991})[1]["remaining_ml"], 100)
+
+    def test_bottles_sent_again_at_another_size_say_they_were_made_already(self):
+        bag = self._bag(300)
+        ask = lambda ml: self.call("POST", "/milk/bottles", {"child": 1, "bottles": [{"spot": 1, "takes": [{"bag": bag["id"], "amount_ml": ml}], "client_key": "resized-00001"}]})  # noqa: E731
+        made = ask(60)[1][0]
+        self.assertEqual(ask(60)[1][0]["id"], made["id"])
+        status, answer = ask(90)
+        self.assertEqual(status, 400)
+        self.assertIn("already made, with 60 mL", answer["detail"])
+        self.assertEqual(self.call("GET", f"/milk/{bag['id']}")[1]["remaining_ml"], 240)
+
     def test_night_bottles_are_poured_from_bags_into_numbered_spots(self):
         a, b, d = self._bag(30), self._bag(60), self._bag(20)
         frozen = self._bag(100, location="freezer")

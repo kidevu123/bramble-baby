@@ -14,6 +14,7 @@ const remove = vi.fn((_id: number) => Promise.resolve())
 const setTakes = vi.fn((_id: number, _takes: unknown[], _at?: string) => Promise.resolve({ bag: null, use: null, takes: [], total_ml: 0 }))
 let forFeeding: () => Promise<FeedingTakes> = () => new Promise(() => undefined)
 let stashList: MilkBag[] = []
+let past: Partial<Feeding>[] = []
 
 vi.mock('../../hooks/useEvents', async (orig) => {
   const mod = await orig<typeof import('../../hooks/useEvents')>()
@@ -26,6 +27,7 @@ vi.mock('../../lib/api/endpoints', async (orig) => {
     ...mod,
     feedings: {
       ...mod.feedings,
+      list: () => Promise.resolve(past),
       // A new bottle and its milk are one call: recorded as the feeding made and the takes sent with it.
       save: async (b: Record<string, unknown>, extra?: { takes?: unknown[]; at?: string }) => {
         const entry = await create(b)
@@ -120,6 +122,24 @@ describe('FeedingSheet', () => {
     expect(create).toHaveBeenCalledTimes(1)
     expect(setTakes).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens on formula for a family that feeds formula alone, and on breast milk as soon as there was one of it', async () => {
+    const one = (id: number, type: string) => ({ ...bottle, id, type }) as Feeding
+    past = [one(1, 'formula'), one(2, 'formula')]
+    const first = mount({ initial: 'bottle' })
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await settle()
+    expect(create.mock.calls[0][0]).toMatchObject({ type: 'formula' })
+    first.unmount()
+    past = [one(1, 'formula'), one(2, 'breast milk')]
+    mount({ initial: 'bottle' })
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await settle()
+    expect(create.mock.calls[1][0]).toMatchObject({ type: 'breast milk' })
+    past = []
   })
 
   it('a start set by hand stays put, and the finish follows the minutes', async () => {

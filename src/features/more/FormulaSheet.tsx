@@ -36,9 +36,10 @@ const OPTIONS = [...NAMED_FORMULAS.map((p) => ({ value: p.id, label: p.name })),
 function FormulaEditor({ saved, kcal, onSave }: { saved: FormulaSettings | null; kcal: number; onSave: (f: FormulaSettings | null) => void }) {
   const unit = usePrefs().prefs.units.volume
   const [kind, setKind] = useState(saved?.kind ?? '')
-  const [water, setWater] = useState(saved?.waterMl ? String(Math.round(convertVolume(saved.waterMl, 'ml', unit) * (unit === 'oz' ? 100 : 1)) / (unit === 'oz' ? 100 : 1)) : '')
+  // The water of another strength is not offered again: it has to be read off the recipe for this one.
+  const [water, setWater] = useState(saved?.waterMl && (saved.waterKcal ?? FORMULA_KCAL_PER_OZ) === kcal ? String(Math.round(convertVolume(saved.waterMl, 'ml', unit) * (unit === 'oz' ? 100 : 1)) / (unit === 'oz' ? 100 : 1)) : '')
   const [grams, setGrams] = useState(saved?.scoopG ? String(saved.scoopG) : '')
-  const draft: FormulaSettings | null = kind ? { kind, ...(kind === 'can' ? { waterMl: water ? toMl(Number(water), unit) : null, scoopG: Number(grams) || null } : {}) } : null
+  const draft: FormulaSettings | null = kind ? { kind, ...(kind === 'can' ? { waterMl: water ? toMl(Number(water), unit) : null, waterKcal: kcal, scoopG: Number(grams) || null } : {}) } : null
   const problem = draft ? formulaProblem(draft, kcal) : null
   const mix = formulaMix(draft, kcal)
   const stronger = kcal > FORMULA_KCAL_PER_OZ

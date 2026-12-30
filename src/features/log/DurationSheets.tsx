@@ -18,7 +18,7 @@ import { TimerLaunch } from './TimerLaunch'
 import { useSaver } from './useSaver'
 import { useUnitBoundary } from '../../hooks/useStorageUnits'
 import { useInvalidateMilk, useMilkStash, useMilkWindows } from '../../hooks/useMilk'
-import { formatMl, parseQrPayload, PLACE_OPTIONS, placeNote, toMl } from '../../lib/milk'
+import { formatMl, newClientKey, parseQrPayload, PLACE_OPTIONS, placeNote, toMl } from '../../lib/milk'
 import { ApiError, describeApiError } from '../../lib/api/client'
 import type { BagDraft } from '../../lib/outbox'
 import { useLastPumping } from '../../hooks/useEvents'
@@ -42,6 +42,8 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
   const [start, setStart] = useState<Date>(() => (editing ? parseDate(editing.start) : new Date(end.getTime() - (prefill?.minutes !== undefined ? prefill.minutes * 60 : lastSeconds ?? DEFAULT_PUMPING_SECONDS) * 1000)))
   // Once a time was touched (or quick text named the length), a late answer about the last session no longer moves the start.
   const touched = useRef(prefill?.minutes !== undefined)
+  // The length a tapped pump set stands too: the last session answering late must not replace it.
+  const sized = useRef(false)
   // The hint describes the fields only once the last session really shaped them (a chip tapped before the
   // 14-day query answered keeps the default length, and the hint must not claim otherwise).
   // A Type it line that named the length shaped the fields itself, so the hint never credits the last session.
@@ -49,7 +51,7 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
   /** "finished just now", or the time a Type it line gave ("pump 90 at 3pm"). */
   const finishedWords = prefill?.end ? `finished ${formatWhen(prefill.end)}` : 'finished just now'
   useEffect(() => {
-    if (editing || touched.current || lastSeconds === null) return
+    if (editing || touched.current || sized.current || lastSeconds === null) return
     setStart(new Date(end.getTime() - lastSeconds * 1000))
     setPrefilled(lastSeconds)
   }, [lastSeconds]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,6 +77,7 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
     setPump(next)
     const spec = next ? pumps.find((p) => p.name === next) : undefined
     if (!editing && !touched.current && spec) {
+      sized.current = true
       setStart(new Date(end.getTime() - spec.minutes * 60_000))
       setPrefilled(null)
       setPumpHint(`Set to the ${spec.name}'s usual ${spec.minutes} min, ${finishedWords}.`)
@@ -103,6 +106,8 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
   const [place, setPlace] = useState<MilkLocation>('fridge')
   // A bag registered from the label sheet before this entry was saved: link it once the entry exists.
   const [bagFromLabel, setBagFromLabel] = useState<MilkBag | null>(null)
+  /** One key for this session's milk: the label sheet's bag and Save's are the same one, also when an answer is slow. */
+  const [bagKey] = useState(newClientKey)
   const invalidateMilk = useInvalidateMilk()
   const windows = useMilkWindows()
   // The stash bag this entry's milk went into (made by its label or by auto-print), so correcting the entry
@@ -205,7 +210,13 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
   )
   // A delete whose entry is already gone (the bag step failed): a second tap retries only the bag.
   const deleted = useRef(false)
-  async function remove(id: number) {
+  async function remove(opened: number) {
+    let id = opened
+    if (opened < 0) {
+      // Still on this phone: its bag goes with it. Sent while the sheet was open: both are the server's by now.
+      const sent = companion.milk.amendWaitingBag(opened, null)
+      if (sent !== null) id = sent
+    }
     if (!deleted.current) {
       await pumpingApi.remove(id)
       deleted.current = true
@@ -224,13 +235,13 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
   }
   /** A new session, its milk and the timer or sticker that belongs to it are saved as one step, or wait here together. */
   async function saveNew() {
-    const onSticker: BagDraft = { pumped_at: toIso(start), volume_ml: toMl(volume ?? 0, prefs.units.volume), location: place, notes, windows }
+    const onSticker: BagDraft = { client_key: bagKey, pumped_at: toIso(start), volume_ml: toMl(volume ?? 0, prefs.units.volume), location: place, notes, windows }
     const draft = bagFromLabel
       ? // Made by the label sheet before Save: linked, and corrected to what the sheet says now.
         { ...onSticker, id: bagFromLabel.id, location: bagFromLabel.location, volume_ml: volume === null ? bagFromLabel.volume_ml : onSticker.volume_ml, ...(travel ? { travel_code: travel } : {}) }
       : travel
         ? { ...onSticker, travel_code: travel }
-        : await autoPrint.bagFor(child, { start, notes }, volume, place)
+        : await autoPrint.bagFor(child, { start, notes }, volume, place, bagKey)
     const { entry, bag, waiting } = await pumpingApi.save(body(), { bag: draft })
     if (draft) invalidateMilk(child.id)
     // Not awaited: the sheet closes now and the PrintNotice bar follows the print.
@@ -363,6 +374,7 @@ export function PumpingSheet({ child, editing, prefill, onClose }: { child: Chil
         pumpingId={editing?.id ?? null}
         location={place}
         bag={bagFromLabel}
+        bagKey={editing ? undefined : bagKey}
         input={labelInput}
         onAmount={(a) => setAmount(String(a))}
         onRegistered={setBagFromLabel}

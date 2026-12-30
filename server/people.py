@@ -402,7 +402,8 @@ class People:
                 "INSERT INTO people (username, role, name, user_id, active, staff, created, created_by, updated) VALUES (?,?,?,?,?,?,?,?,?)",
                 (username, fields.get("role", "other"), fields.get("name", ""), fields.get("user_id"), int(fields.get("active", True)), int(fields.get("staff", False)), now, fields.get("created_by"), now),
             )
-            return self.get(username)  # type: ignore[return-value]
+            rest = {k: fields[k] for k in ("screen", "simple_actions") if k in fields}
+            return self._upsert(username, **rest) if rest else self.get(username)  # type: ignore[return-value]
         allowed = {k: v for k, v in fields.items() if k in ("role", "name", "user_id", "active", "staff", "screen", "simple_actions")}
         if "simple_actions" in allowed:
             allowed["simple_actions"] = json.dumps(allowed["simple_actions"]) if allowed["simple_actions"] is not None else None

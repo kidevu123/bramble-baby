@@ -21,6 +21,8 @@ export interface FormulaSettings {
   kind: string
   /** 'can': the water one level scoop goes to, in mL (from the label, or from the doctor's recipe). */
   waterMl?: number | null
+  /** 'can': the strength that water makes, kcal/oz (20 when nothing says so). It holds for no other. */
+  waterKcal?: number | null
   /** 'can': grams in one level scoop, when the label gives them. */
   scoopG?: number | null
 }
@@ -61,6 +63,8 @@ export function formulaProblem(f: FormulaSettings, kcalPerOz = FORMULA_KCAL_PER_
     return null
   }
   if (!f.waterMl || !(f.waterMl >= 20 && f.waterMl <= 250)) return 'Type how much water one level scoop goes into. It is on the can, beside the scoop.'
+  if ((f.waterKcal ?? FORMULA_KCAL_PER_OZ) !== kcalPerOz)
+    return `${f.waterKcal ? `The water was typed for ${f.waterKcal} kcal/oz, and your` : 'Your'} formula is mixed to ${kcalPerOz} now. Type how much water one level scoop goes into again, from ${kcalPerOz > FORMULA_KCAL_PER_OZ ? "the doctor's recipe" : 'the can'}.`
   if (f.scoopG && !(f.scoopG >= 2 && f.scoopG <= 40)) return 'A level scoop holds between 2 and 40 grams.'
   return null
 }
@@ -118,6 +122,6 @@ export function formulaSummary(f: FormulaSettings | null | undefined, kcalPerOz:
   if (!f) return 'Not set · for bottles made ahead with formula'
   if (f.kind === 'ready') return 'Ready to feed · nothing to mix'
   const mix = formulaMix(f, kcalPerOz)
-  if (!mix) return 'The scoop is missing'
+  if (!mix) return f.kind === 'can' && f.waterMl ? `Type the water again for ${kcalPerOz} kcal/oz` : 'The scoop is missing'
   return `${f.kind === 'can' ? 'From the can' : mix.name} · 1 scoop to ${formatMl(mix.waterMl, unit)} of water`
 }

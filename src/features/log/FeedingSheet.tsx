@@ -20,7 +20,7 @@ import type { Child, Feeding, FeedingMethod, FeedingType } from '../../lib/api/t
 import { encodeNursing, freshNursing, parseSideNote } from '../../lib/nursing'
 import type { QuickPrefill } from '../../lib/quick-text'
 import { parseDate, parseDuration, toIso } from '../../lib/time'
-import { useTimers } from '../../hooks/useEvents'
+import { useOnlyFormula, useTimers } from '../../hooks/useEvents'
 import { convertVolume, formatVolume, type VolumeUnit } from '../../lib/units'
 import { bottleCheck } from './plausible'
 import { SheetFooter } from './SheetFooter'
@@ -119,7 +119,12 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   })
   // A premade bottle mixed to a strength is fortified milk, also when the sheet opens on it from the Stash tab
   // (until 1.74 that path logged it as plain breast milk, so its calories were counted at 20 kcal/oz with no tag).
-  const [milk, setMilk] = useState<FeedingType>(() => (editing && editing.type !== 'solid food' ? editing.type : initialBag && feedTypeOf(initialBag) !== 'breast milk' ? feedTypeOf(initialBag) : (prefill?.kind === 'bottle' && prefill.milk) || 'breast milk'))
+  // A family that feeds formula alone logs formula: the sheet used to open on breast milk whatever every bottle before had
+  // been. Until a milk is chosen (or milk is picked) it follows what the last two weeks held.
+  const onlyFormula = useOnlyFormula(editing ? null : child.id)
+  const [milkChosen, setMilkChosen] = useState(editing !== null && editing !== undefined || initialBag !== null || (prefill?.kind === 'bottle' && prefill.milk !== undefined))
+  const [milkSet, setMilk] = useState<FeedingType>(() => (editing && editing.type !== 'solid food' ? editing.type : initialBag && feedTypeOf(initialBag) !== 'breast milk' ? feedTypeOf(initialBag) : (prefill?.kind === 'bottle' && prefill.milk) || 'breast milk'))
+  const milk: FeedingType = !milkChosen && onlyFormula ? 'formula' : milkSet
   const [initialAmount] = useState<string>(() => (editing?.amount ? String(editing.amount) : ''))
   const [amount, setAmount] = useState<string>(() => (initialBag ? (isBatch(initialBag) ? '' : String(fillAmount(initialBag.remaining_ml, prefs.units.volume))) : prefill?.kind === 'bottle' && prefill.amount !== undefined ? String(prefill.amount) : initialAmount))
   const nursingMinutes = (Number(leftMin) || 0) + (Number(rightMin) || 0)
@@ -161,6 +166,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   /** Add a bag to the bottle (or take it out again); an untyped amount follows what the picked bags hold. */
   const toggleBag = (b: MilkBag) => {
     const adding = !bags.some((x) => x.id === b.id)
+    setMilkChosen(true)
     // A feed is formula or breast milk, never both: picking one lets go of the other.
     const picked = adding ? [...bags.filter((x) => isFormula(x) === isFormula(b)), b] : bags.filter((x) => x.id !== b.id)
     // A batch is the one thing poured to measure, so it goes last whatever the order of the taps: a premade bottle
@@ -202,6 +208,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
     if (m === 'nursing') setChoice([])
   }
   const changeMilk = (t: FeedingType) => {
+    setMilkChosen(true)
     setMilk(t)
     setAutoFortified(false) // chosen by hand: it stays whatever is picked next
     const keep = bags.filter((b) => isFormula(b) === (t === 'formula'))
@@ -210,6 +217,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
   const removeAll = () => {
     setChoice([])
     if (autoFortified) {
+      setMilkChosen(false)
       setMilk('breast milk')
       setAutoFortified(false)
     }
@@ -454,7 +462,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
                             </button>
                           </span>
                           <span className="xs muted">
-                            {take && take.takeMl > 0 ? (take.empties ? 'the last of it' : `${formatMl(take.leftMl, unit)} stays`) : 'set what she drank'} · {batchStrength(b)} · good until {bagStamp(parseDate(b.expires_at), now, { today: '' })}
+                            {take && take.takeMl > 0 ? (take.empties ? 'the last of it' : `${formatMl(take.leftMl, unit)} stays`) : 'set what was drunk'} · {batchStrength(b)} · good until {bagStamp(parseDate(b.expires_at), now, { today: '' })}
                           </span>
                         </span>
                       </li>
@@ -487,7 +495,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
               </ul>
               <span className="xs muted">
                 {bags.some(isNightBottle)
-                  ? 'Set what she drank. What is left in the bottle is thrown away.'
+                  ? 'Set what was drunk. What is left in the bottle is thrown away.'
                   : fromBatch
                   ? null // the line over Save already says it
                   : sameBagsAsLinked && editing
@@ -565,7 +573,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
             </Button>
           )}
           <section className="amount-group" aria-label={`Amount (${volumeLabel(unit)})`}>
-            <ValueField label={fromBatch ? 'She drank' : 'Amount'} unit={volumeLabel(unit)} name={`Amount in ${volumeLabel(unit)}`} type="number" inputMode="decimal" step={sliderStep} min={0} value={amount} onChange={(e) => typeAmount(e.target.value)} placeholder={fromBatch ? '0' : 'optional'} />
+            <ValueField label={fromBatch ? `${child.first_name} drank` : 'Amount'} unit={volumeLabel(unit)} name={`Amount in ${volumeLabel(unit)}`} type="number" inputMode="decimal" step={sliderStep} min={0} value={amount} onChange={(e) => typeAmount(e.target.value)} placeholder={fromBatch ? '0' : 'optional'} />
             <input
               className="amount-slider"
               type="range"
@@ -605,7 +613,7 @@ export function FeedingSheet({ child, editing, initial, bag: initialBag = null, 
               </div>
             ) : (
               <button type="button" className="link-btn batch-tossed-link" data-testid="batch-tossed-link" onClick={() => setTossedOpen(true)}>
-                She left some in the bottle
+                Some was left in the bottle
               </button>
             )
           ) : null}

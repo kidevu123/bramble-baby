@@ -81,6 +81,7 @@ export function GuidePage() {
           {basis.due ? (
             <p className="small muted" data-testid="guide-corrected">
               Counted from the due date, {format(parseDate(basis.due), 'MMM d, yyyy')}, as doctors do for a baby born early.
+              {entry.unit === 'week' && entry.from < 4 ? ` What it says of the first days after birth (weight, skin, the cord, stools) was ${child.first_name}'s own first days, not now.` : ''}
             </p>
           ) : null}
           {hold === 'nicu' ? <p className="small muted">In the NICU the unit sets the plan. This describes babies at home.</p> : null}

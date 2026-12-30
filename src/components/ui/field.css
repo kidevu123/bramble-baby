@@ -267,3 +267,8 @@ input[type='time']::-webkit-datetime-edit {
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
+
+/* "9:51 PM" never breaks in two. */
+.time-clock {
+  white-space: nowrap;
+}

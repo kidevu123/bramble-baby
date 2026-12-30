@@ -8,6 +8,7 @@ import { useChildren } from '../../hooks/useChildren'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import { ck, useCompanionEvents } from '../../hooks/useCompanionEvents'
 import { rangeDays, useChildEvents } from '../../hooks/useEvents'
+import { useNow } from '../../hooks/useNow'
 import { briefly } from '../../lib/query-client'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type Activity } from '../../lib/api/companion'
@@ -33,7 +34,10 @@ import './play.css'
 export function PlayPage() {
   const { child } = useChildren()
   const { settings } = useChildSettings(child?.id ?? null)
-  const now = useMemo(() => new Date(), [])
+  // The day, not the minute: left open overnight the page moves on to the new day by itself.
+  const minute = useNow(30_000)
+  const day = dayKey(minute)
+  const now = useMemo(() => minute, [day]) // eslint-disable-line react-hooks/exhaustive-deps
   const since = useMemo(() => startOfDay(subDays(now, 6)).toISOString(), [now])
   const logged = useCompanionEvents(child?.id ?? null, since)
   const todayRange = useMemo(() => rangeDays(1, now), [now])

@@ -676,7 +676,9 @@ function BagActions({ bag, all, unit, now, busy, error, onSpot, onBottles, onUnd
   if (isNightBottle(bag)) return <BottleActions bag={bag} unit={unit} now={now} busy={busy} error={error} free={free} shares={all.some((o) => o.id !== bag.id && isNightBottle(o) && o.status === 'stored' && Boolean(o.spot) && o.spot === bag.spot)} onSpot={onSpot} onBottle={onBottle} onDiscard={onDiscard} onUnmake={onUnmake} onMixed={onMixed} />
   const batch = isBatch(bag)
   const thing = batch ? 'batch' : 'bag'
-  const leftMl = leftText === '' ? null : toMl(Number(leftText), unit)
+  const typedMl = leftText === '' ? null : toMl(Number(leftText), unit)
+  // An ounces phone shows 120 mL as 4.1 oz, which is 121: what the bag is shown to have held is a full bag.
+  const leftMl = typedMl !== null && typedMl > bag.volume_ml && typedMl <= bag.volume_ml + (unit === 'oz' ? 1.5 : 0.5) ? bag.volume_ml : typedMl
   const leftProblem = leftMl === null || Number.isNaN(leftMl) ? `Enter what is left in the ${thing}.` : leftMl < 0 ? 'It cannot be less than nothing.' : leftMl > bag.volume_ml + 0.01 ? `The ${thing} held ${bagVolume(bag, unit)}; it cannot have more than that left.` : null
   const leftWhat = leftMl === null || leftProblem ? null : leftMl < 1 ? `Nothing left: the ${thing} leaves the stash as used.` : `${formatMl(leftMl, unit)} stays in the stash.`
   const adjustForm = adjusting ? (
@@ -1048,7 +1050,7 @@ function BatchActions({ bag, all, unit, now, busy, error, adjusting, adjustForm,
           </div>
         </div>
       ) : null}
-      {state !== 'expired' ? <p className="xs muted">Only what she drank (and what was thrown away with that bottle) comes out; the rest stays here. Pour into a clean bottle each time and never pour a bottle back.</p> : null}
+      {state !== 'expired' ? <p className="xs muted">Only what was drunk (and what was thrown away with that bottle) comes out; the rest stays here. Pour into a clean bottle each time and never pour a bottle back.</p> : null}
       {state !== 'expired' && !adjusting ? <SheetFooter label="Pour a bottle from this batch" onSave={onBottle} busy={false} disabled={busy} error={error} /> : null}
     </div>
   )
@@ -1172,7 +1174,7 @@ function BottleActions({ bag, unit, now, busy, error, free, shares, onSpot, onBo
           </div>
         </div>
       ) : null}
-      {state !== 'expired' ? <p className="xs muted">Feed it and the whole bottle leaves the stash: she drinks what she drinks and the rest is thrown away.{bag.spot ? ' Its spot is free again.' : ''}</p> : null}
+      {state !== 'expired' ? <p className="xs muted">Feed it and the whole bottle leaves the stash: what is not finished is thrown away.{bag.spot ? ' Its spot is free again.' : ''}</p> : null}
       {state !== 'expired' ? <SheetFooter label="Feed this bottle" onSave={onBottle} busy={false} disabled={busy} error={error} /> : null}
     </div>
   )

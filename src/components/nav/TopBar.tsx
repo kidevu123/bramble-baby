@@ -49,7 +49,7 @@ export function TopBar({ title, right = 'settings', rightSlot, onInbox, inboxCou
             text
           ) : child ? (
             several ? (
-              <label className="child-switch">
+              <label className={title ? 'child-switch titled' : 'child-switch'}>
                 {back ? null : <Avatar child={child} size={42} />}
                 {text}
                 <ChevronDownIcon className="child-switch-chev" />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MilkBag } from './api/companion'
-import { batchAfter, evenSplit, batchesToStartOn, liveBatches, sameStrength, tapBatch, pumpsNotInStash, batchStrength, isBatch, isMadeAhead, planBatch, lateFeedNote, pastTheirTime, freeSpots, nightBottleSources, planNightBottles, stashItemName, bagAmountIn, bagStamp, sectionPreview, stashSections, bagLeft, bagState, bagVolume, describeUse, expectedExpiry, formatMl, formatTimeLeft, giveBackCopy, intakeProblem, isPartlyUsed, placeNote, newClientKey, nextIntakeDraft, parseQrPayload, planTakes, planUse, pumpedWhen, qrPayload, stashHint, stashOrder, summarizeStash, takesCopy, toMl, takeCopy, windowLabel, type IntakeDraft } from './milk'
+import { batchAfter, evenSplit, batchesToStartOn, liveBatches, sameStrength, tapBatch, pumpsNotInStash, batchStrength, isBatch, isMadeAhead, planBatch, lateFeedNote, pastTheirTime, freeSpots, nightBottleSources, planNightBottles, stashItemName, bagAmountIn, bagStamp, sectionPreview, stashSections, bagLeft, bagState, bagVolume, describeUse, expectedExpiry, formatMl, formatTimeLeft, giveBackCopy, intakeProblem, isPartlyUsed, placeNote, newClientKey, nextIntakeDraft, parseQrPayload, planTakes, planUse, pumpedWhen, qrPayload, stashHint, stashOrder, summarizeStash, takesCopy, toMl, takeCopy, windowLabel, type IntakeDraft, madeAheadUntil } from './milk'
 
 const now = new Date('2026-09-30T12:00:00Z')
 const bag = (over: Partial<MilkBag>): MilkBag => ({
@@ -322,7 +322,7 @@ describe('premade bottles', () => {
     const plan = planTakes([ready], 70, 'ml')
     expect(plan.takes[0].takeMl).toBe(90)
     expect(plan.shortMl).toBe(0)
-    expect(takesCopy(plan, 'ml')).toBe('premade bottle 3 (90 mL) · what she does not finish is thrown away')
+    expect(takesCopy(plan, 'ml')).toBe('premade bottle 3 (90 mL) · what is not finished is thrown away')
     // more than the bottle holds is short, as with bags
     expect(planTakes([ready], 120, 'ml').shortMl).toBe(30)
     expect(stashItemName(ready)).toBe('Premade bottle 3')
@@ -475,7 +475,7 @@ describe('a batch mixed ahead in one container', () => {
     // what she left in the bottle is thrown away: it comes out with what she drank (the sheet adds the two)
     expect(takesCopy(planTakes([mixed], 70 + 20, 'ml'), 'ml')).toBe('90 mL from the batch (220 mL stays)')
     expect(takesCopy(planTakes([mixed], 310, 'ml'), 'ml')).toBe('the last 310 mL of the batch · the batch is finished')
-    expect(takesCopy(planTakes([mixed], 0, 'ml'), 'ml')).toBe('Set how much she drank; that much comes out of the batch')
+    expect(takesCopy(planTakes([mixed], 0, 'ml'), 'ml')).toBe('Set how much was drunk; that much comes out of the batch')
     expect(takesCopy(planTakes([mixed], 400, 'ml'), 'ml')).toMatch(/^Only 310 mL is left in the batch, 90 mL short\./)
     expect(stashItemName(mixed)).toBe('Batch BCH004')
     expect([batchStrength(mixed), batchStrength(batch(5, 100, { kcal_per_oz: null }))]).toEqual(['24 kcal/oz', 'plain milk'])
@@ -562,5 +562,16 @@ describe('a feed logged after the fact', () => {
     expect(both.map((b) => b.id)).toEqual([6, 3])
     expect(lateFeedNote(both, 'Ada', now)).toContain('Bag BAG006 kept until')
     expect(lateFeedNote(both, 'Ada', now)).toContain('(and 1 more of the picked ones)')
+  })
+})
+
+describe('how long something made ahead keeps', () => {
+  it('as long as the first of its milk, each by its own clock, and formula in it no longer than a day', () => {
+    const windows = { roomHours: 4, fridgeDays: 4, freezerMonths: 6 }
+    const fresh = { pumped_at: '2026-12-20T06:00:00Z', thawed: false, kind: 'bag' } as unknown as MilkBag
+    const thawed = { pumped_at: '2026-10-01T06:00:00Z', thawed: true, thawed_at: '2026-12-23T20:00:00Z', kind: 'bag' } as unknown as MilkBag
+    expect(madeAheadUntil([fresh, thawed], windows).toISOString()).toBe('2026-12-24T06:00:00.000Z')
+    expect(madeAheadUntil([thawed], windows).toISOString()).toBe('2026-12-24T20:00:00.000Z')
+    expect(madeAheadUntil([fresh], windows, new Date('2026-12-21T09:00:00Z')).toISOString()).toBe('2026-12-21T09:00:00.000Z')
   })
 })

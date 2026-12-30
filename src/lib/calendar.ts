@@ -198,11 +198,20 @@ const shift = (days: string[], by: number) => (by ? days.map((d) => dayKey(addDa
 export function retime(event: CalendarEvent, day: string, to: { start: Date; end: Date; allDay: boolean }): CalendarEvent {
   // A weekday repeat has no other days to go to: only its hour moves.
   const by = event.repeat === 'weekday' ? 0 : differenceInCalendarDays(to.start, fromLocal(day))
-  const base = event.repeat ? addDays(fromLocal(event.start), by) : to.start
+  // A month has no 31st to move from: the day a monthly event was dropped on is its day in every month (moved from Feb 28
+  // to 26, one that starts on Jan 31 went to Jan 29 and stayed on Feb 28).
+  const months = (to.start.getFullYear() - fromLocal(day).getFullYear()) * 12 + to.start.getMonth() - fromLocal(day).getMonth()
+  const inMonth = (d: Date) => {
+    const month = new Date(d.getFullYear(), d.getMonth() + months, 1)
+    return new Date(month.getFullYear(), month.getMonth(), Math.min(to.start.getDate(), getDaysInMonth(month)))
+  }
+  const monthly = event.repeat === 'month' && by !== 0
+  const move = (days: string[]) => (monthly ? days.map((d) => dayKey(inMonth(fromLocal(d)))) : shift(days, by))
+  const base = monthly ? inMonth(fromLocal(event.start)) : event.repeat ? addDays(fromLocal(event.start), by) : to.start
   const start = clockPlus(startOfDay(base), to.start.getHours() * 60 + to.start.getMinutes())
   const span = differenceInCalendarDays(to.end, to.start)
   const end = clockPlus(addDays(startOfDay(start), span), to.end.getHours() * 60 + to.end.getMinutes())
-  return { ...event, start: toLocal(start), end: toLocal(end), allDay: to.allDay, skips: shift(event.skips, by), done: shift(event.done, by), until: event.until ? shift([event.until], by)[0] : null }
+  return { ...event, start: toLocal(start), end: toLocal(end), allDay: to.allDay, skips: move(event.skips), done: move(event.done), until: event.until ? shift([event.until], by)[0] : null }
 }
 
 /** One day of a repeat lifted out as an event of its own; the repeat leaves that day out. */

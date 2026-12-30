@@ -313,7 +313,8 @@ class FamilyCalendar:
                 if day.isoformat() in e["done"]:
                     continue
                 at = datetime(day.year, day.month, day.day, clock // 60, clock % 60, tzinfo=zone)
-                moment = at.astimezone(timezone.utc) - timedelta(minutes=e["remind"])
+                days, minutes = divmod(e["remind"], 24 * 60)  # a day before is the same time the day before, also when the clocks change
+                moment = (at - timedelta(days=days)).astimezone(timezone.utc) - timedelta(minutes=minutes)
                 if not now - DUE_GRACE <= moment <= now + REMIND_AHEAD:
                     continue
                 # A person's own event reminds that person's phone; one with a child in it, or for everyone, reminds them all.

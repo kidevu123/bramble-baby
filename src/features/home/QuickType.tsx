@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { parseQuickText, QUICK_EXAMPLES, type QuickPrefill } from '../../lib/quick-text'
+import { isTwoThings, parseQuickText, QUICK_EXAMPLES, type QuickPrefill } from '../../lib/quick-text'
 import type { UnitPrefs } from '../../lib/units'
 
 /**
@@ -24,7 +24,7 @@ export function QuickType({ units, onOpen }: { units: UnitPrefs; onOpen: (prefil
     setText('')
     setMissed(null)
   }
-  const hint = parsed ? `${parsed.summary} · opens the sheet to check and save` : missed && missed === text.trim() ? `Did not get "${missed}". Try: ${QUICK_EXAMPLES.join(' · ')}` : `Try: ${QUICK_EXAMPLES.join(' · ')}`
+  const hint = parsed ? `${parsed.summary} · opens the sheet to check and save` : isTwoThings(text) ? 'That is two things. Type one, then the other.' : missed && missed === text.trim() ? `Did not get "${missed}". Try: ${QUICK_EXAMPLES.join(' · ')}` : `Try: ${QUICK_EXAMPLES.join(' · ')}`
   return (
     <form className="quick-type" onSubmit={submit} data-testid="quick-type">
       <div className="quick-type-row">

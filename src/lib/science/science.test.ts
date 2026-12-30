@@ -35,6 +35,9 @@ describe('feeding norms', () => {
     }
     expect(feedingNormFor(0.3).feedsPerDay).toEqual([8, 12])
     expect(feedingNormFor(5).ozPerDay).toEqual([24, 32])
+    // the first week: 1 to 2 oz a feed and no amount a day, as the AAP and CDC have it
+    for (const d of [3, 6]) expect(feedingNormFor(d / 30.4, d)).toMatchObject({ ozPerFeed: [1, 2], ozPerDay: null })
+    expect(feedingNormFor(7 / 30.4, 7).ozPerDay).toEqual([16, 24])
   })
   it('prorates feed counts by time of day', () => {
     expect(compareFeeds(2, null, 1, 40, 6).status).toBe('typical')

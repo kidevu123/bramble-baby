@@ -213,6 +213,9 @@ def _clean_ml(value) -> float:
     return round(ml, 2)
 
 
+FED_APART = "Formula and breast milk are logged as two bottles, not one."
+
+
 def _clean_take(value) -> float:
     """A bottle's amount: zero is allowed (the feeding was deleted, its milk goes back)."""
     ml = _number(value)
@@ -462,6 +465,13 @@ class MilkStore:
                     return existing  # type: ignore[return-value]
             if client_key is not None:
                 existing = self.by_client_key(child, client_key)
+                if existing and pumping_id is not None and existing["pumping_id"] is None:
+                    # Its label sheet had made the bag before the session was saved, and the phone never heard: this is
+                    # that session's milk, as the session says now, not a second bag of it.
+                    changes: dict = {"pumping_id": pumping_id}
+                    if existing["status"] == "stored" and not existing["uses"]:
+                        changes.update({k: v for k, v in {"volume_ml": volume, "pumped_at": _iso(pumped), "location": location, "travel_code": travel}.items() if v is not None and v != existing.get(k)})
+                    return self._patch(existing["id"], changes, user_id, windows)  # type: ignore[return-value]
                 if existing:
                     return existing
             code = self._claim_travel(child, travel, None) if travel else self._fresh_code()
@@ -705,6 +715,8 @@ class MilkStore:
         self.store.x(f"UPDATE milk_bags SET {sets} WHERE id=?", [*updates.values(), bag_id])
         fresh = self.get(bag_id)
         self.sync_reminders(fresh)  # type: ignore[arg-type]
+        if "pumped_at" in updates and not bag["formula"]:
+            self._redate_poured(bag_id, windows)
         if "mixed_at" in updates and bag.get("kind") == "batch":
             # The bottles poured from it were mixed when it was: they follow its corrected mixing time (a bottle
             # filled from two batches goes by the older of the two).
@@ -719,6 +731,22 @@ class MilkStore:
                 self.store.x("UPDATE milk_bags SET mixed_at=?, expires_at=? WHERE id=?", (_iso(mixed), _iso(until), row["id"]))
                 self.sync_reminders(self.get(row["id"]))  # type: ignore[arg-type]
         return fresh
+
+    def _redate_poured(self, bag_id: int, windows: dict | None) -> None:
+        """A bag's corrected pumped time reaches what was poured from it: premade bottles, batches, and the bottles
+        poured from those. Each is dated again from the milk in it; what is good no longer never stays listed as good."""
+        for row in self.store.q("SELECT DISTINCT into_bag FROM milk_uses WHERE bag=? AND kind='combined' AND into_bag IS NOT NULL", (bag_id,)):
+            made = self.get(row["into_bag"])
+            if not made or made["formula"]:
+                continue
+            pumps = self.store.q("SELECT b.pumped_at FROM milk_uses u JOIN milk_bags b ON b.id=u.bag WHERE u.into_bag=? AND u.kind='combined'", (made["id"],))
+            made["pumped_at"] = _iso(min(self.parse_iso(p["pumped_at"]) for p in pumps))
+            until = self._milk_keeps(made, windows)
+            if made.get("mixed_at"):
+                until = min(until, self.parse_iso(made["mixed_at"]) + FORTIFIED_WINDOW)
+            self.store.x("UPDATE milk_bags SET pumped_at=?, expires_at=? WHERE id=?", (made["pumped_at"], _iso(until), made["id"]))
+            self.sync_reminders(self.get(made["id"]))  # type: ignore[arg-type]
+            self._redate_poured(made["id"], windows)
 
     def _milk_keeps(self, bag: dict, windows: dict | None) -> datetime:
         """How long the milk in something made ahead keeps in the fridge: the soonest of the bags it was poured
@@ -836,6 +864,8 @@ class MilkStore:
             if not bag:
                 raise MilkError(f"Bag {bag_id} is not in the stash.")
             wanted.append((bag, _clean_take(t.get("amount_ml", 0))))
+        if len({bool(bag["formula"]) for bag, amount in wanted if amount > 0}) > 1:
+            raise MilkError(FED_APART)
         with self.store.atomic():
             # Judged on the bags as they are now, inside the lock: another phone's bottle from the same bag may
             # have landed since the read above, and a stale balance would pass here and be clamped quietly later.
@@ -862,11 +892,15 @@ class MilkStore:
     def check_takes(self, takes: list[dict], at=None) -> None:
         """What `set_takes` would refuse for a feeding that does not exist yet, before that feeding is written."""
         fed_at = self._fed_at(at)
+        kinds = set()
         for t in takes:
             bag = self.get(int(t["bag"])) if isinstance(t, dict) and t.get("bag") is not None else None
             if not bag:
                 raise MilkError("That milk is not in the stash any more.")
             self._check_take(bag, _clean_take(t.get("amount_ml", 0)), None, fed_at)
+            kinds.add(bool(bag["formula"]))
+        if len(kinds) > 1:
+            raise MilkError(FED_APART)
 
     def _existing_use(self, bag_id: int, feeding_id: int | None) -> dict | None:
         if feeding_id is None:
@@ -915,7 +949,8 @@ class MilkStore:
         existing = self._existing_use(bag_id, feeding_id)
         available = round(bag["remaining_ml"] + (existing["amount_ml"] if existing else 0), 2)
         take = round(min(amount, available), 2)
-        remaining = round(available - take, 2)
+        # What is left was set by hand meanwhile: giving milk back never puts more in it than it held.
+        remaining = round(min(available - take, bag["volume_ml"]), 2)
         now = self.now_iso()
         if existing:
             if take <= 0:
@@ -1024,6 +1059,7 @@ class MilkStore:
             for spot, parsed, key, formula, kcal, added, note in plan:
                 existing = self.by_client_key(child, key) if key else None
                 if existing:
+                    self._same_again(existing, (formula or 0.0) + added + sum(ml for _, ml in parsed))
                     made.append(existing)  # sent again: the milk already moved
                 else:
                     todo.append((spot, parsed, key, formula, kcal, added, note))
@@ -1151,6 +1187,12 @@ class MilkStore:
         self.sync_reminders(item)  # type: ignore[arg-type]
         return item  # type: ignore[return-value]
 
+    @staticmethod
+    def _same_again(made: dict, ml: float) -> None:
+        """Sent again after a lost answer: the first one stands. With another amount typed since, that has to be said."""
+        if abs(made["volume_ml"] - ml) > 2:
+            raise MilkError(f"{item_name(made)} was already made, with {describe_ml(made['volume_ml'])}. Close this and look on the Stash tab; undo it there to make it another size.")
+
     def make_batch(self, child: int, data: dict, user_id: int | None, windows: dict | None = None) -> dict:
         """A batch mixed ahead in one container: {"takes": [{"bag", "amount_ml"}], "kcal_per_oz", "added_ml",
         "client_key"}. The milk leaves the bags now, like a premade bottle's; the batch is a stash item of its own
@@ -1162,6 +1204,8 @@ class MilkStore:
             key, kcal = _clean_client_key(data.get("client_key")), _clean_kcal(data.get("kcal_per_oz"))
             with self.store.atomic():
                 existing = self.by_client_key(child, key) if key else None
+                if existing:
+                    self._same_again(existing, formula)
                 return existing or self._mix_formula(child, formula, key, kcal, _mix_note(data), user_id, datetime.now(timezone.utc), "batch", None)
         takes = data.get("takes")
         if not isinstance(takes, list) or not takes:
@@ -1194,6 +1238,7 @@ class MilkStore:
         with self.store.atomic():
             existing = self.by_client_key(child, key) if key else None
             if existing:
+                self._same_again(existing, added + sum(ml for _, ml in parsed))
                 return existing  # sent again: the milk already moved
             self._check_sources(child, dict(parsed), now, "A premade bottle is not poured into a batch. Undo the bottle first, and its milk is back on its bags.")
             return self._pour_ahead(child, parsed, key, kcal, added, user_id, windows, now, "batch", None, "The batch has no milk in it.")

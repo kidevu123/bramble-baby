@@ -398,6 +398,19 @@ class PeopleTest(unittest.TestCase):
         proc = self._script({"op": "update", "caller": self.users()["admin"]["id"], "username": "nana", "is_staff": True})
         self.assertEqual((proc["ok"], proc["error"]), (False, "not_allowed"))
 
+    def test_a_login_never_opened_here_keeps_what_an_admin_picks_for_it(self):
+        """One made in Baby Buddy itself has no row in Bramble yet: its first change used to drop the screen picked with it."""
+        self.add_mom()
+        path = os.path.join(self.home, "users.json")
+        with open(path) as f:
+            state = json.load(f)
+        state["users"].append({**state["users"][0], "id": 90, "username": "nan", "is_staff": False, "token": "nantoken" + "0" * 32, "first_name": ""})
+        with open(path, "w") as f:
+            json.dump(state, f)
+        self.call("GET", "/people?fresh=1")
+        status, body = self.call("PATCH", "/people/nan", {"screen": "simple", "simpleActions": ["diaper"]})
+        self.assertEqual((status, body["screen"], body["simpleActions"]), (200, "simple", ["diaper"]))
+
     def test_taking_admin_rights_away_does_not_move_a_phone_to_the_simple_screen(self):
         """Review 2026-12-08: a second admin whose role is Grandpa had the full app only because he was an admin;
         taking the rights away dropped his phone onto the simple screen without anyone choosing that."""

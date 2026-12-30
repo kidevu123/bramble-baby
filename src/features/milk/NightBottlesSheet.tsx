@@ -10,7 +10,7 @@ import { useInvalidateMilk, useMilkWindows } from '../../hooks/useMilk'
 import { describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag } from '../../lib/api/companion'
 import type { Id } from '../../lib/api/types'
-import { bagStamp, batchAfter, batchesToStartOn, batchStrength, evenSplit, expectedExpiry, formatMl, freeSpots, isFormula, liveBatches, newClientKey, NIGHT_SPOTS, nightBottleSources, planNightBottles, sameStrength, tapBatch, toMl } from '../../lib/milk'
+import { bagStamp, batchAfter, batchesToStartOn, batchStrength, evenSplit, formatMl, freeSpots, isFormula, liveBatches, madeAheadUntil, newClientKey, NIGHT_SPOTS, nightBottleSources, planNightBottles, sameStrength, tapBatch, toMl } from '../../lib/milk'
 import { parseDate } from '../../lib/time'
 import { convertVolume, volumeLabel, type VolumeUnit } from '../../lib/units'
 import { RecipeFold } from './Recipe'
@@ -115,14 +115,7 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
   /** Mixed now when fortified: what to add to each bottle, and the day it keeps from now. */
   const mix = !batchSource && fortified === 'fortified' && fortify ? fortify : null
   const batch = mix && plan.length > 1 && how === 'together' ? batchFor(plan.map((p) => p.ml), mix) : null
-  const goodUntil = (takes: { bag: MilkBag }[]) => {
-    // Already mixed: the bottle keeps as long as the batch its milk came from (the older one, from two).
-    if (batchSources) return new Date(Math.min(...takes.map((t) => parseDate(t.bag.expires_at).getTime())))
-    const pumped = Math.min(...takes.map((t) => parseDate(t.bag.pumped_at).getTime()))
-    const thawed = takes.filter((t) => t.bag.thawed && t.bag.thawed_at).map((t) => parseDate(t.bag.thawed_at!).getTime())
-    const milk = expectedExpiry({ pumpedAt: new Date(pumped), location: 'fridge', thawedAt: thawed.length ? new Date(Math.min(...thawed)) : null }, windows)
-    return mix ? new Date(Math.min(milk.getTime(), now.getTime() + FORTIFIED_KEEP_HOURS * 3_600_000)) : milk
-  }
+  const goodUntil = (takes: { bag: MilkBag }[]) => madeAheadUntil(takes.map((t) => t.bag), windows, mix ? new Date(now.getTime() + FORTIFIED_KEEP_HOURS * 3_600_000) : null)
 
   const make = useMutation({
     mutationFn: () =>
@@ -333,7 +326,7 @@ export function NightBottlesSheet({ open, child, bags, unit, now, typical, forti
                     ? `Fortified bottles keep ${FORTIFIED_KEEP_HOURS} hours from now in the fridge (sooner if their milk runs out first) and are never frozen.`
                     : "Each bottle is good until its oldest milk's fridge time ends."}
               </p>
-              <p>At night, open Bottle and tap its spot. She drinks what she drinks and the rest is thrown away.</p>
+              <p>At night, open Bottle and tap its spot. What is not finished is thrown away.</p>
             </About>
             {mix ? <RecipeFold fortify={mix} unit={unit} /> : null}
           </div>

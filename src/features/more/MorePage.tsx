@@ -50,7 +50,7 @@ import { NapSettingsSheet } from './NapSettingsSheet'
 import { diaperText } from '../../lib/growth-note'
 import { CaloriesSheet } from './CaloriesSheet'
 import { FormulaSheet } from './FormulaSheet'
-import { formulaSummary } from '../../lib/formula'
+import { formulaProblem, formulaSummary } from '../../lib/formula'
 import { FORMULA_KCAL_PER_OZ, powderOf } from '../../lib/fortify'
 import { calorieTracking, type CalorieTracking } from '../../lib/calories'
 import { PumpsSheet } from './PumpsSheet'
@@ -120,6 +120,7 @@ export function MorePage() {
   const setUnit = <K extends keyof typeof units>(k: K, v: (typeof units)[K]) => update({ units: { ...units, [k]: v } })
   const unitSummary = `${volumeLabel(units.volume)} · ${units.weight} · °${units.temp.toUpperCase()} · ${units.length}`
   const goalDays = childSettings.stashGoalDays ?? null
+  const formulaKcal = calorieTracking(childSettings)?.formulaKcal ?? FORMULA_KCAL_PER_OZ
   const pretermSummary = child ? pretermState(ageBasis(child, childSettings)) : 'Off'
   const pumpSummary = pumpNames.length ? `${pumpNames.join(', ')}${goalDays ? ` · goal ${goalDays} days` : ''}` : 'Add your pumps to compare them'
 
@@ -229,7 +230,7 @@ export function MorePage() {
           <SettingsRow tone="pumping" icon={<TagIcon />} title="Milk labels & printer" value={labelSummary(labelSize(prefs.labels.size).label, printer.data, prefs.labels.autoPrint)} onClick={() => setOpen('labels')} />
           <SettingsRow tone="pumping" icon={<PumpIcon />} title="Pumps" value={pumpSummary} onClick={() => setOpen('pumps')} />
           <SettingsRow tone="feed" icon={<BottleIcon />} title="Calories & fortifying" value={calorieSummary(calorieTracking(childSettings))} onClick={() => setOpen('calories')} />
-          <SettingsRow tone="feed" icon={<JugIcon />} title="Formula" value={formulaSummary(childSettings.formula, calorieTracking(childSettings)?.formulaKcal ?? FORMULA_KCAL_PER_OZ, prefs.units.volume)} onClick={() => setOpen('formula')} />
+          <SettingsRow tone="feed" icon={<JugIcon />} title="Formula" attention={Boolean(childSettings.formula && formulaProblem(childSettings.formula, formulaKcal))} value={formulaSummary(childSettings.formula, formulaKcal, prefs.units.volume)} onClick={() => setOpen('formula')} />
         </SettingsGroup>
 
         <SettingsGroup label="Household" heading>

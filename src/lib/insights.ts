@@ -3,6 +3,8 @@ import { parseDate, parseDuration } from './time'
 import { ageWakeWindow } from './nap-window'
 import { EXPECTING, MINIPLANS, type Insight, type Miniplan } from './insights-content'
 import { GUIDE, type GuideEntry } from './guide'
+import { tummyGuide } from './play'
+import { compareDiapers } from './science'
 
 export { MINIPLANS, type Insight, type InsightCategory, type Miniplan } from './insights-content'
 
@@ -23,12 +25,13 @@ function dayKey(d: Date): string {
 
 interface Ctx {
   ageMonths: number
+  dayOfLife: number
   events: EventSets
   now: Date
   childName: string
 }
 
-function patternInsights({ ageMonths, events, now, childName }: Ctx): Insight[] {
+function patternInsights({ ageMonths, dayOfLife, events, now, childName }: Ctx): Insight[] {
   const out: Insight[] = []
   const weekAgo = now.getTime() - 7 * DAY_MS
   const recent = events.sleep.filter((s) => s.end && parseDate(s.end).getTime() >= weekAgo)
@@ -139,10 +142,15 @@ function patternInsights({ ageMonths, events, now, childName }: Ctx): Insight[] 
     }
   }
 
-  // Night sleep average vs norm.
+  // Night sleep average vs norm, a night by the evening it began on. Whole nights only: not the one still running, nor the
+  // one the week's start cuts through (a baby who slept 8.5 h every night was said to average 7.4).
+  const nightOf = (d: Date) => dayKey(new Date(d.getTime() - 12 * 3600_000))
+  const running = nightOf(now)
+  const cut = nightOf(new Date(now.getTime() - 7 * DAY_MS))
   const nightByDay = new Map<string, number>()
   for (const n of nights) {
-    const key = dayKey(parseDate(n.end))
+    const key = nightOf(parseDate(n.start))
+    if (key === running || key === cut) continue
     nightByDay.set(key, (nightByDay.get(key) ?? 0) + parseDuration(n.duration) / 3600)
   }
   const nightVals = [...nightByDay.values()]
@@ -161,17 +169,18 @@ function patternInsights({ ageMonths, events, now, childName }: Ctx): Insight[] 
     }
   }
 
-  // Diaper count today (infants).
+  // Diaper count today (infants), against the count for the day of life: two wet diapers on day two are what they should be.
   if (ageMonths >= 0 && ageMonths < 12 && now.getHours() >= 17) {
     const todayWet = events.changes.filter((c) => c.wet && dayKey(parseDate(c.time)) === dayKey(now)).length
     const anyToday = events.changes.some((c) => dayKey(parseDate(c.time)) === dayKey(now))
-    if (anyToday && todayWet < 4) {
+    const wet = compareDiapers(todayWet, 0, dayOfLife, now.getHours() + now.getMinutes() / 60)
+    if (anyToday && wet.status === 'low') {
       out.push({
         id: 'pattern-few-wet-diapers',
         category: 'diaper',
         badge: 'pattern',
         title: 'Fewer wet diapers than usual today',
-        body: `Only ${todayWet} wet diaper${todayWet === 1 ? '' : 's'} logged so far today. Babies typically have 6+ wet diapers a day once feeding is established; fewer can be a sign of not enough intake.`,
+        body: `Only ${todayWet} wet diaper${todayWet === 1 ? '' : 's'} logged so far today. At this age ${wet.norm.wetPerDay[0]} or more a day is typical; fewer can be a sign of not enough intake.`,
         steps: ['Offer an extra feed this evening', 'Watch for dark urine, dry mouth, or unusual sleepiness and call your provider if you see them'],
       })
     }
@@ -239,16 +248,29 @@ function generalTips(ageMonths: number, childName: string): Insight[] {
   if (ageMonths >= 4 && ageMonths < 12) tips.push({ id: 'tip-routine', category: 'sleep', badge: 'tip', title: 'A 20-minute routine beats a 60-minute one', body: 'Short, identical steps every night become the cue. Bath, sleep sack, feed, book, song, down. Same order, same words.' })
   if (ageMonths >= 6 && ageMonths < 12) tips.push({ id: 'tip-solids-iron', category: 'feeding', badge: 'tip', title: 'Iron matters most in first foods', body: 'Iron stores from birth run low around 6 months. Fortified cereals, pureed meats, beans, and lentils are the highest-value first foods.' })
   if (ageMonths >= 12) tips.push({ id: 'tip-toddler-choices', category: 'development', badge: 'tip', title: 'Offer two choices', body: '"Blue cup or green cup?" gives a toddler control without a negotiation. Works at bedtime, meals, and getting dressed.' })
-  tips.push({ id: 'tip-tummy-time', category: 'activity', badge: 'tip', title: ageMonths < 6 ? 'Tummy time adds up' : 'Floor time beats containers', body: ageMonths < 6 ? 'Aim for a total of 15–30 minutes a day spread across short sessions. Log them under Tummy time to see the total.' : 'Open floor play builds the core strength for sitting, crawling, and walking. Limit time in bouncers and seats to short stretches.' })
+  tips.push({ id: 'tip-tummy-time', category: 'activity', badge: 'tip', title: ageMonths < 6 ? 'Tummy time adds up' : 'Floor time beats containers', body: ageMonths < 6 ? `${tummyGuide(Math.round(ageMonths * 30.4375))} Log it under Tummy time to see the total.` : 'Open floor play builds the core strength for sitting, crawling, and walking. Limit time in bouncers and seats to short stretches.' })
   return tips
 }
 
-export function generateInsights(input: { ageMonths: number; events: EventSets; now: Date; expecting: boolean; childName: string; /** In the NICU or before the due date: no comparisons of what was logged. */ held?: boolean }): Insight[] {
+export function generateInsights(input: { ageMonths: number; /** Counted from the real birth, for the first weeks' diapers; from the age when not given. */ dayOfLife?: number; events: EventSets; now: Date; expecting: boolean; childName: string; /** In the NICU or before the due date: no comparisons of what was logged. */ held?: boolean }): Insight[] {
   const { ageMonths, events, now, expecting, childName, held = false } = input
+  const dayOfLife = input.dayOfLife ?? Math.round(ageMonths * 30.4375)
   if (expecting || ageMonths < 0) {
     return EXPECTING.map((e, i) => ({ id: `expecting-${i}`, ...e })).slice(0, MAX_INSIGHTS)
   }
-  const patterns = held ? [] : patternInsights({ ageMonths, events, now, childName })
+  // In the NICU, or before the due date, nothing by age applies: no wake windows, no tummy time, no "what to expect".
+  if (held) {
+    return [
+      {
+        id: 'held',
+        category: 'development',
+        badge: 'tip',
+        title: `The team that knows ${childName} comes first`,
+        body: `Tips here go by age, and none of them is written for a baby in the NICU or before the due date. Ask the nurses or your pediatrician what is right for each day; the tips start once that time is over.`,
+      },
+    ]
+  }
+  const patterns = patternInsights({ ageMonths, dayOfLife, events, now, childName })
   const dev = developmentInsights(ageMonths)
   const tips = generalTips(ageMonths, childName)
   const combined = [...patterns, ...dev, ...tips]

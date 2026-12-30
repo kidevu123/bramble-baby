@@ -30,9 +30,20 @@ export function formatVolume(amount: number | null | undefined, unit: VolumeUnit
   return `${n} ${volumeLabel(unit)}`
 }
 
+/** Ounces to one decimal, but a quarter somebody measured stays a quarter: 2.25 is not 2.3 on one screen and 2.2 on the next. */
+export function tidyOz(oz: number): number {
+  const quarter = Math.round(oz * 4) / 4
+  return Math.abs(oz - quarter) < 0.006 ? quarter : roundTo(oz, 1)
+}
+
 export function convertVolume(amount: number, from: VolumeUnit, to: VolumeUnit): number {
   if (from === to) return amount
   return from === 'ml' ? amount / ML_PER_OZ : amount * ML_PER_OZ
+}
+
+/** "1.25 mL", "1 drop": a dose as the rest of the app writes amounts. Baby Buddy keeps the bare unit word. */
+export function doseText(dose: number, unit: string): string {
+  return `${dose} ${unit === 'ml' ? 'mL' : dose === 1 ? unit.replace(/s$/, '') : unit}`
 }
 
 export function formatTemp(value: number, unit: TempUnit): string {
@@ -45,10 +56,10 @@ export function convertTemp(value: number, from: TempUnit, to: TempUnit): number
 }
 
 export function formatWeight(value: number, unit: WeightUnit): string {
+  // To the quarter ounce, as it is typed and as a scale says it: a whole ounce hid up to 14 g where a day's gain is 20.
   if (unit === 'lb') {
-    const lb = Math.floor(value)
-    const oz = Math.round((value - lb) * 16)
-    return oz === 16 ? `${lb + 1} lb` : oz ? `${lb} lb ${oz} oz` : `${lb} lb`
+    const { lb, oz } = splitPounds(value)
+    return Number(oz) ? `${lb} lb ${oz} oz` : `${lb} lb`
   }
   return `${roundTo(value, 2)} kg`
 }

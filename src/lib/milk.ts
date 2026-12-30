@@ -1,6 +1,6 @@
 import { differenceInCalendarDays, format } from 'date-fns'
 import type { MilkBag, MilkLocation, MilkUse, MilkWindows } from './api/companion'
-import { convertVolume, formatVolume, roundTo, type VolumeUnit } from './units'
+import { convertVolume, formatVolume, roundTo, tidyOz, type VolumeUnit } from './units'
 import { formatDurationShort, HOUR, MINUTE, parseDate } from './time'
 
 /** What the QR code on a milk label contains. Short and self-describing, never a URL (no Safari detour). */
@@ -31,7 +31,7 @@ export const LOCATION_LABEL: Record<MilkLocation, string> = { room: 'Room temp',
 /** A millilitre figure in the phone unit. Bags are stored in mL, so oz comes out as 3.04 / 15.81; one decimal reads like what people pour. */
 export function formatMl(ml: number, unit: VolumeUnit): string {
   const v = convertVolume(ml, 'ml', unit)
-  return formatVolume(unit === 'oz' ? roundTo(v, 1) : v, unit)
+  return formatVolume(unit === 'oz' ? tidyOz(v) : v, unit)
 }
 
 /** The bag's label volume (what the physical bag says), in the phone unit. */
@@ -150,7 +150,7 @@ export function takesCopy(plan: TakesPlan, unit: VolumeUnit): string {
     .filter((t) => t.takeMl > 0)
     .map((t) =>
       isNightBottle(t.bag)
-        ? `${bottleName(t.bag).replace(/^P/, 'p')} (${formatMl(t.takeMl, unit)}) · what she does not finish is thrown away`
+        ? `${bottleName(t.bag).replace(/^P/, 'p')} (${formatMl(t.takeMl, unit)}) · what is not finished is thrown away`
         : isBatch(t.bag)
           ? t.empties
             ? `the last ${formatMl(t.takeMl, unit)} of the batch · the batch is finished`
@@ -159,7 +159,7 @@ export function takesCopy(plan: TakesPlan, unit: VolumeUnit): string {
             ? `all ${formatMl(t.takeMl, unit)} from bag ${t.bag.code}`
             : `${formatMl(t.takeMl, unit)} from bag ${t.bag.code} (${formatMl(t.leftMl, unit)} stays)`,
     )
-  if (!parts.length) return plan.takes.some((t) => isBatch(t.bag)) ? 'Set how much she drank; that much comes out of the batch' : 'Set the amount to take from the stash'
+  if (!parts.length) return plan.takes.some((t) => isBatch(t.bag)) ? 'Set how much was drunk; that much comes out of the batch' : 'Set the amount to take from the stash'
   const leaving = plan.takes.filter((t) => t.empties && !isMadeAhead(t.bag)).length
   return `${parts.join(' · ')}${leaving ? ` · ${leaving === 1 ? 'that bag leaves' : `${leaving} bags leave`} the stash` : ''}`
 }
@@ -524,6 +524,13 @@ export function expectedExpiry(milk: { pumpedAt: Date; location: MilkLocation; t
   if (milk.thawedAt) return new Date(milk.thawedAt.getTime() + (milk.location === 'room' ? THAWED_HOURS.room : THAWED_HOURS.fridge) * HOUR)
   const hours = milk.location === 'room' ? windows.roomHours : milk.location === 'fridge' ? windows.fridgeDays * 24 : windows.freezerMonths * DAYS_PER_MONTH * 24
   return new Date(milk.pumpedAt.getTime() + hours * HOUR)
+}
+
+/** How long something made ahead from these bags keeps in the fridge: as long as the first of them to run out, each by
+ *  its own clock (the server's rule, `_milk_keeps`), and fortified never longer than `mixedUntil`. */
+export function madeAheadUntil(bags: MilkBag[], windows: MilkWindows, mixedUntil: Date | null = null): Date {
+  const until = bags.map((b) => (isMadeAhead(b) ? parseDate(b.expires_at) : expectedExpiry({ pumpedAt: parseDate(b.pumped_at), location: 'fridge', thawedAt: b.thawed && b.thawed_at ? parseDate(b.thawed_at) : null }, windows)))
+  return new Date(Math.min(...until.map((d) => d.getTime()), ...(mixedUntil ? [mixedUntil.getTime()] : [])))
 }
 
 /** Where freshly pumped milk goes when it is saved. Room temp leads (the owner's ask: a bottle kept out for the next

@@ -44,7 +44,8 @@ export function TimeField({
     <label className="time-field">
       <span className="time-field-label">{label.replace(/:\s*$/, '')}</span>
       <span className="time-field-value">
-        {value ? formatWhen(value) : placeholder}
+        {/* The clock stays whole when a small phone puts the day on its own line. */}
+        {value ? formatWhen(value).split(/(?<=, )/).map((part, i) => (i ? <span key="clock" className="time-clock">{part}</span> : part)) : placeholder}
         <input
           type="datetime-local"
           value={value ? toLocalInput(value) : ''}

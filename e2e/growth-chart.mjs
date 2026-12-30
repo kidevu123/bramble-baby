@@ -128,7 +128,7 @@ await settle(200)
 check('End picks the latest weighing', /^5 lb 15 oz/.test(squash(await page.getByTestId('chart-tip').innerText())))
 await page.keyboard.press('ArrowLeft')
 await settle(200)
-check('ArrowLeft steps back one weighing', /^5 lb 13 oz/.test(squash(await page.getByTestId('chart-tip').innerText())), squash(await page.getByTestId('chart-tip').innerText()))
+check('ArrowLeft steps back one weighing', /^5 lb 12.75 oz/.test(squash(await page.getByTestId('chart-tip').innerText())), squash(await page.getByTestId('chart-tip').innerText()))
 // a tap outside the chart puts the readout away; a second tap on the open dot does too
 await page.locator('h3, .stat').first().click()
 await settle(300)

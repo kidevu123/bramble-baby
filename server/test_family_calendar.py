@@ -98,6 +98,12 @@ class CalendarTest(base.EntriesTest):
         self.app.calendar.plan(NOW)
         self.assertEqual(self.planned(), [("2026-12-29T18:30:00+00:00", "Doctor · 2:30 PM", "In 1 hour. Bring the blue card", None)])
 
+    def test_the_day_before_is_the_same_hour_when_the_clocks_change(self):
+        moment = datetime(2027, 3, 12, 12, tzinfo=timezone.utc)
+        self.put(self.event(start="2027-03-14T14:30", end="2027-03-14T15:30", remind=1440))
+        self.app.calendar.plan(moment)
+        self.assertEqual([r[0] for r in self.planned()], ["2027-03-13T19:30:00+00:00"])
+
     def test_it_goes_to_whoever_it_is_for(self):
         self.put(self.event(remind=0, who=["user:mom"]))
         self.app.calendar.plan(NOW)

@@ -5,7 +5,7 @@
  *                    Simple screen" with Bottle and Diaper on in her People sheet, makes premade bottles 1 and 2.
  *   Grandma's phone  a second browser context: no tab bar, no Settings, two big buttons; Bottle → 1 → Yes, all of it
  *                    saves a 60 mL feeding tagged caregiver:nana and empties spot 1; "Oops, take it back"
- *                    deletes it and puts the bottle back; Diaper → Poop saves at once; No, she left some → About half
+ *                    deletes it and puts the bottle back; Diaper → Poop saves at once; No, some is left → About half
  *                    (the admin's timeline says finished / not finished); no bottles
  *                    left says so; the admin narrows her to Diaper only, then gives her the full app.
  *
@@ -111,7 +111,7 @@ check('Which bottle? shows the fridge numbers 1 and 2', (await page.locator('.si
 await nana.shot('which-bottle')
 await page.getByRole('button', { name: /^Bottle 1,/ }).click()
 await nana.settle(400)
-check('one question: did she finish it, yes or no', /Did Ada finish bottle 1\?/.test(await simple.innerText()) && JSON.stringify(await big()) === JSON.stringify(['Yes, all of it', 'No, she left some']), JSON.stringify(await big()))
+check('one question: did she finish it, yes or no', /Did Ada finish bottle 1\?/.test(await simple.innerText()) && JSON.stringify(await big()) === JSON.stringify(['Yes, all of it', 'No, some is left']), JSON.stringify(await big()))
 await nana.shot('finish')
 await page.getByRole('button', { name: /^Yes, all of it/ }).click()
 await nana.settle(1500)
@@ -152,14 +152,14 @@ await page.getByRole('button', { name: /^Bottle/ }).click()
 await nana.settle(600)
 await page.getByRole('button', { name: /^Bottle 2,/ }).click()
 await nana.settle(300)
-await page.getByRole('button', { name: /^No, she left some/ }).click()
+await page.getByRole('button', { name: /^No, some is left/ }).click()
 await nana.settle(400)
 check('No asks how much is left: a little, about half, most of it', /How much is left in bottle 2\?/.test(await simple.innerText()) && JSON.stringify(await big()) === JSON.stringify(['A little', 'About half', 'Most of it']), JSON.stringify(await big()))
-check('… each says what she drank', /She drank about 45 mL[\s\S]*She drank about 30 mL[\s\S]*She drank about 15 mL/.test(await simple.innerText()), squash(await simple.innerText()))
+check('… each says what she drank', /Ada drank about 45 mL[\s\S]*Ada drank about 30 mL[\s\S]*Ada drank about 15 mL/.test(await simple.innerText()), squash(await simple.innerText()))
 await nana.shot('how-much-left')
 await page.getByRole('button', { name: /^About half/ }).click()
 await nana.settle(1500)
-check('About half left saves half the bottle, marked not finished', /Bottle 2 · not finished · she drank about 30 mL/.test(await page.getByTestId('simple-saved').innerText()))
+check('About half left saves half the bottle, marked not finished', /Bottle 2 · not finished · about 30 mL drunk/.test(await page.getByTestId('simple-saved').innerText()))
 feeds = (await admin.call('GET', `/api/feedings/?child=${child.id}`)).body.results ?? []
 const half = feeds.filter((f) => (f.notes ?? '').includes('Premade bottle 2')).sort((a, b) => b.id - a.id)[0]
 check('… the feeding is 30 mL with the note "not finished, about half left"', half && Number(half.amount) === 30 && half.notes === 'Premade bottle 2 · not finished, about half left', JSON.stringify(half))

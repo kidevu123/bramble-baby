@@ -33,7 +33,9 @@ export interface BarDay {
  * slide along them, or the arrow keys) shows its value and day above it; a tap away puts it away.
  */
 export function StackedBars({ days, unit, formatTick, average, integer = false, valueText, partText, targets }: { days: BarDay[]; unit?: string; formatTick: (v: number) => string; average?: number; integer?: boolean; /** The readout's value ("9 feeds", "445 mL"); the axis format when absent. */ valueText?: (v: number) => string; /** A stacked bar's part in the readout ("Wet 2"); the value's format when absent. */ partText?: (v: number) => string; /** What each day is read against, as one stepped line across the bars (what a day needs); in place of the average. */ targets?: (number | null)[] }) {
-  const { top: max, ticks } = niceTicks(Math.max(integer ? 1 : 0, ...days.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), average ?? 0, ...(targets ?? []).map((t) => t ?? 0)) || 1, 4, integer)
+  const peak = Math.max( ...days.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), average ?? 0, ...(targets ?? []).map((t) => t ?? 0))
+  // An empty chart counts in whole numbers too (its axis read 0, 0, 1, 1, 1).
+  const { top: max, ticks } = niceTicks(integer ? Math.max(1, peak) : peak || 1, 4, integer || !peak)
   const W = 320
   const H = 160
   const padL = 34

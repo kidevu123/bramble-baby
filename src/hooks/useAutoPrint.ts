@@ -40,7 +40,7 @@ export function useAutoPrint(childId: Id | null = null) {
 
   /** The bag a new session's milk goes into, or undefined for none. `amount` in this phone's unit. */
   const bagFor = useCallback(
-    async (child: Child, session: { start: Date; notes: string }, amount: number | null, location: MilkLocation): Promise<BagDraft | undefined> => {
+    async (child: Child, session: { start: Date; notes: string }, amount: number | null, location: MilkLocation, clientKey?: string): Promise<BagDraft | undefined> => {
       if (!amount) return undefined
       if (!enabled) {
         let inUse = stashInUse
@@ -55,7 +55,7 @@ export function useAutoPrint(childId: Id | null = null) {
         }
         if (!stashOnSaveWanted({ setting: stashSetting, stashInUse: inUse, editing: false, amount, bagAlready: false })) return undefined
       }
-      return { pumped_at: toIso(session.start), volume_ml: toMl(amount, unit), location, notes: session.notes, windows }
+      return { pumped_at: toIso(session.start), volume_ml: toMl(amount, unit), location, notes: session.notes, windows, ...(clientKey ? { client_key: clientKey } : {}) }
     },
     [enabled, stashSetting, stashInUse, stashKnown, unit, windows],
   )

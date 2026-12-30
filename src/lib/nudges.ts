@@ -1,5 +1,6 @@
 import { differenceInCalendarDays } from 'date-fns'
 import type { EventKind } from './api/types'
+import { loadPrefs, savePrefs } from './prefs'
 import type { NudgeKind, NudgePlan, NudgeSettings } from './api/companion'
 
 export const DEFAULT_NUDGE_SETTINGS: NudgeSettings = {
@@ -81,6 +82,27 @@ const HANDOFF_MAX_AGE_MS = 5 * 60_000
 export interface LogHandoff {
   kind: EventKind
   at: number
+}
+
+/**
+ * With several children a push says whose it is (`child=<id>`): that child is chosen before the first screen, so a tap on one
+ * twin's reminder never opens the other's sheet. Only the selection changes; the parameter is taken off the address.
+ */
+export function captureChild(loc: Location = location, hist: History = history): number | null {
+  const query = new URLSearchParams(loc.search)
+  const id = Number(query.get('child'))
+  if (!query.has('child')) return null
+  query.delete('child')
+  const rest = query.toString()
+  try {
+    hist.replaceState(hist.state, '', `${loc.pathname}${rest ? `?${rest}` : ''}${loc.hash}`)
+  } catch {
+    /* ignore */
+  }
+  if (!Number.isInteger(id) || id <= 0) return null
+  const prefs = loadPrefs()
+  if (prefs.selectedChild !== id) savePrefs({ ...prefs, selectedChild: id })
+  return id
 }
 
 /** `?log=<kind>` on the current address -> stashed hand-off, address cleaned. Returns the kind when one was taken. */

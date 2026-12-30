@@ -660,7 +660,8 @@ function dayName(day, now, long) {
 function whenOf(p, now, under) {
   const today = p.day.getTime() === dayOf(now).getTime()
   if (p.allDay) return under ? 'All day' : dayName(p.day, now)
-  const time = p.from <= now ? `Until ${clock(p.to)}` : clock(p.from)
+  const ends = dayOf(p.to).getTime() === dayOf(now).getTime() ? clock(p.to) : `${DAY_NAMES[p.to.getDay()]} ${clock(p.to)}`
+  const time = p.from <= now ? `Until ${ends}` : clock(p.from)
   return today || under ? time : `${dayName(p.day, now)} ${time}`
 }
 

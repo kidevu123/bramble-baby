@@ -1,6 +1,6 @@
 /** Entries that are only on this phone so far, laid over what the server last said, so every screen shows both. */
 import { format, isSameDay } from 'date-fns'
-import type { MilkBag, MilkWindows } from './api/companion'
+import type { MilkBag, MilkUse, MilkWindows } from './api/companion'
 import type { Id } from './api/types'
 import type { Link } from './connection'
 import { expectedExpiry } from './milk'
@@ -10,6 +10,16 @@ import { localRow, type EntryKind, type OutboxItem } from './outbox'
 const shown = (i: OutboxItem) => !i.gone && !i.problem
 
 const momentOf = (row: Record<string, unknown>): number => Date.parse(String(row.start ?? row.time ?? `${String(row.date)}T12:00:00`))
+
+/**
+ * The server's own row of an entry this phone sent and got no answer about (a slow reply): the same moment and amount. Only
+ * one of the two is shown, else a feed stood there twice, and deleting "the double" deleted it for good.
+ */
+function sameEntry(row: Record<string, unknown>, i: OutboxItem): boolean {
+  if (!i.tried || i.saved) return false
+  const mine = localRow(i) as unknown as Record<string, unknown>
+  return Math.abs(momentOf(row) - momentOf(mine)) < 1000 && Number(row.amount ?? 0) === Number(mine.amount ?? 0)
+}
 
 /** `rows` as the server gave them, with the waiting entries of the same kind that fall in the range. */
 export function withWaiting<T extends { id: Id }>(rows: T[], items: OutboxItem[], child: Id, kind: EntryKind, range?: { from: Date; to: Date }): T[] {
@@ -23,7 +33,7 @@ export function withWaiting<T extends { id: Id }>(rows: T[], items: OutboxItem[]
       const at = momentOf(r)
       return !range || (at >= range.from.getTime() && at <= range.to.getTime())
     })
-  return [...rows.filter((r) => !saved.has(r.id)), ...(extra as unknown as T[])]
+  return [...rows.filter((r) => !saved.has(r.id) && !mine.some((i) => sameEntry(r as unknown as Record<string, unknown>, i))), ...(extra as unknown as T[])]
 }
 
 /** A list with an entry the server has just saved in it: replaced where it was, else added when it falls in the range. */
@@ -62,7 +72,7 @@ function waitingBag(i: OutboxItem, windows: MilkWindows): MilkBag {
 /** The stash after the waiting pumping sessions filled their bags and the waiting bottles took their milk. */
 export function stashWithWaiting(bags: MilkBag[], items: OutboxItem[], child: Id, windows: MilkWindows): MilkBag[] {
   const mine = items.filter((i) => i.child === child && shown(i))
-  const pumped = mine.filter((i) => i.kind === 'pumping' && i.bag && !i.bag.id && !bags.some((b) => b.pumping_id === i.saved?.id))
+  const pumped = mine.filter((i) => i.kind === 'pumping' && i.bag && !i.bag.id && !bags.some((b) => (i.saved ? b.pumping_id === i.saved.id : i.tried && b.volume_ml === i.bag!.volume_ml && Date.parse(b.pumped_at) === Date.parse(i.bag!.pumped_at))))
   const feeds = mine.filter((i) => i.kind === 'feedings' && i.takes?.length)
   if (!pumped.length && !feeds.length) return bags
   const all = [...bags, ...pumped.map((i) => waitingBag(i, windows))]
@@ -72,7 +82,10 @@ export function stashWithWaiting(bags: MilkBag[], items: OutboxItem[], child: Id
       const take = f.takes!.find((t) => t.bag === bag.id)
       if (!take) continue
       // Sent once and changed since: what the server took for it is replaced by what it takes now.
-      const before = f.saved ? left.uses.filter((u) => u.feeding_id === f.saved!.id).reduce((s, u) => s + u.amount_ml, 0) : 0
+      // Sent with no answer heard: a take of that size recorded since it was queued is this one.
+      const heard = f.tried && !f.saved ? left.uses.find((u) => u.feeding_id !== null && u.feeding_id > 0 && Math.abs(u.amount_ml - take.amount_ml) < 0.05 && Date.parse(u.at) >= Date.parse(f.queued) - 120_000) : undefined
+      const mine = (u: MilkUse) => (f.saved ? u.feeding_id === f.saved.id : u === heard)
+      const before = left.uses.filter(mine).reduce((s, u) => s + u.amount_ml, 0)
       const remaining = Math.max(0, Math.round((left.remaining_ml + before - take.amount_ml) * 100) / 100)
       const at = String(f.body.start)
       left = {
@@ -81,7 +94,7 @@ export function stashWithWaiting(bags: MilkBag[], items: OutboxItem[], child: Id
         status: remaining < 1 ? 'used' : 'stored',
         used_at: remaining < 1 ? at : null,
         feeding_id: f.localId,
-        uses: [...left.uses.filter((u) => u.feeding_id !== f.saved?.id), { id: f.localId, bag: bag.id, feeding_id: f.localId, amount_ml: take.amount_ml, kind: 'bottle', at, by_user: null }],
+        uses: [...left.uses.filter((u) => !mine(u)), { id: f.localId, bag: bag.id, feeding_id: f.localId, amount_ml: take.amount_ml, kind: 'bottle', at, by_user: null }],
       }
     }
     return left

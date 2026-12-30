@@ -168,3 +168,9 @@
   place-items: center;
   padding: 0 4px;
 }
+/* Several children on a small phone: the page's name needs the room more than the face does ("Hist…"). */
+@media (max-width: 340px) {
+  .child-switch.titled > .avatar {
+    display: none;
+  }
+}

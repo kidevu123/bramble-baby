@@ -71,3 +71,13 @@ describe('lines', () => {
     expect(pretermState(ageBasis(child, {}), at('2026-10-01'))).toBe('Off')
   })
 })
+
+describe('the day of life', () => {
+  it('counts from the real birth, also while the months are corrected', () => {
+    const b = ageBasis({ birth_date: '2026-10-01' }, { bornAtDays: 210, nicu: null })
+    const ctx = judgedAge(b, new Date('2026-12-12T12:00:00'))
+    expect(ctx.dayOfLife).toBe(72)
+    expect(ctx.ageMonths).toBeLessThan(0.2)
+    expect(judgedAge(b, new Date('2026-11-01T12:00:00')).dayOfLife).toBe(31)
+  })
+})

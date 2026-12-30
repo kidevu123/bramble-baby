@@ -34,7 +34,7 @@ class World:
     def reset(self):
         self.tokens = {"good": {"id": 7, "username": "sara"}, "dad": {"id": 8, "username": "tom"}}
         self.children = [{"id": CHILD, "first_name": "Oscar", "last_name": "V", "birth_date": (NOW - timedelta(days=24)).date().isoformat()}]
-        self.rows: dict[str, list[dict]] = {"feedings": [], "pumping": [], "changes": [], "sleep": []}
+        self.rows: dict[str, list[dict]] = {"feedings": [], "pumping": [], "changes": [], "sleep": [], "timers": []}
         self.next = 100
 
     def add(self, kind: str, **row) -> dict:
@@ -328,7 +328,7 @@ class NudgeTest(unittest.TestCase):
         W.feed(3)
         self.n.run_once(NOW)
         body = self.rows("nudge:feed", sent=0)[0]["body"]
-        self.assertRegex(body, r"Use bag [A-Z0-9]{6} first: 80 mL, good until \d+:\d\d [AP]M\.")
+        self.assertRegex(body, r"Use bag [A-Z0-9]{6} first: 80 mL, good until \d+:\d\d [AP]M( tomorrow)?\.")
 
     def test_feed_nudge_names_a_night_bottle_before_any_bag(self):
         now = datetime.now(timezone.utc)
@@ -346,7 +346,7 @@ class NudgeTest(unittest.TestCase):
         W.feed(6)
         W.feed(3)
         self.n.run_once(NOW)
-        self.assertRegex(self.rows("nudge:feed", sent=0)[0]["body"], r"The batch has 246 mL left, good until \d+:\d\d [AP]M\.")
+        self.assertRegex(self.rows("nudge:feed", sent=0)[0]["body"], r"The batch has 246 mL left, good until \d+:\d\d [AP]M( \w+)?\.")
 
     # ---- quiet hours
     def test_quiet_hours_silence_feeds_but_not_the_diaper_check(self):
@@ -965,6 +965,76 @@ class NudgeTest(unittest.TestCase):
         finally:
             self.n.night_source = source
 
+    # ---- the sweep of 2026-12-30
+    def test_no_reminder_comes_while_the_thing_is_being_timed(self):
+        for h in (9, 6, 3):
+            W.pump(h)
+            W.feed(h, method="left breast", amount=None)
+        W.add("timers", name="pumping", start=iso(NOW - timedelta(minutes=10)))
+        W.add("timers", name="nursing:left=600", start=iso(NOW - timedelta(minutes=10)))
+        notes = self.n.run_once(NOW)[CHILD]
+        self.assertEqual((notes["pump"]["note"], notes["feed"]["note"]), ("Pumping now", "Nursing now"))
+        self.assertEqual(self.rows("nudge:pump") + self.rows("nudge:feed"), [])
+        for t in W.rows["timers"]:
+            t["start"] = iso(NOW - timedelta(hours=5))  # forgotten: it says nothing about now
+        self.n.run_once(NOW)
+        self.assertEqual(len(self.rows("nudge:pump") + self.rows("nudge:feed")), 2)
+
+    def test_with_two_children_a_reminder_names_the_child_and_opens_that_child(self):
+        W.children.append({"id": 4, "first_name": "Ivy", "last_name": "V", "birth_date": W.children[0]["birth_date"]})
+        try:
+            for h in (10, 8, 5):
+                W.diaper(h)
+            self.n.run_once(NOW)
+            row = next(r for r in self.rows("nudge:diaper") if r["child"] == CHILD)
+            self.assertTrue(row["title"].startswith("Oscar: No wet diaper in"), row["title"])
+            self.assertEqual(self.n.route(row)[0], f"/?log=diaper&child={CHILD}")
+        finally:
+            W.children.pop()
+            self.n.run_once(NOW)
+        self.assertEqual(self.n.route(self.rows("nudge:diaper")[0])[0], "/?log=diaper")
+
+    def test_a_corrected_time_moves_a_reminder_that_already_went_out(self):
+        for h in (12, 9, 6.5):
+            last = W.diaper(h)
+        self.n.run_once(NOW)
+        self.assertEqual(self.delivery.run_once(NOW + timedelta(seconds=1)), 1)
+        self.n.run_once(NOW + timedelta(minutes=2))
+        self.assertEqual(self.rows("nudge:diaper", sent=0), [])
+        last["time"] = iso(NOW - timedelta(hours=6.4))  # still past: said once already
+        self.n.run_once(NOW + timedelta(minutes=4))
+        self.assertEqual(self.rows("nudge:diaper", sent=0), [])
+        last["time"] = iso(NOW - timedelta(hours=1))
+        self.n.run_once(NOW + timedelta(minutes=6))
+        self.assertEqual(len(self.rows("nudge:diaper", sent=0)), 1)
+
+    def test_after_an_outage_the_plans_are_made_again_before_anything_is_sent(self):
+        for h in (9, 6, 3):
+            W.feed(h)
+        self.n.run_once(NOW - timedelta(hours=1))
+        self.assertEqual(len(self.rows("nudge:feed", sent=0)), 1)
+        self.delivery._looked = NOW - timedelta(hours=1)
+        W.feed(-3)  # fed while the server was off
+        catch_up, self.delivery.catch_up = self.delivery.catch_up, lambda: self.n.run_once(NOW + timedelta(hours=3.5))
+        try:
+            self.delivery.look(NOW + timedelta(hours=3.5))
+        finally:
+            self.delivery.catch_up = catch_up
+        self.assertEqual([p for _, p in self.sent if "eats" in p["title"]], [])
+
+    def test_what_is_good_until_tomorrow_says_so_and_a_bottle_without_a_spot_has_no_number(self):
+        ctx = {"cid": CHILD, "display": {"volume": "ml"}}
+        add = lambda kind, spot, at: self.app.store.x(  # noqa: E731
+            "INSERT INTO milk_bags (code, child, volume_ml, remaining_ml, pumped_at, location, thawed, expires_at, status, notes, created, kind, spot) VALUES (?,?,90,90,?,'fridge',0,?,'stored','','t',?,?)",
+            (f"C{at:%d%H}{kind}", CHILD, iso(NOW - timedelta(hours=5)), iso(at), kind, spot),
+        )
+        add("batch", None, NOW + timedelta(hours=18))
+        self.assertEqual(self.n._use_first(ctx, NOW), "The batch has 90 mL left, good until 9:00 AM tomorrow.")
+        add("bottle", None, NOW + timedelta(hours=5))
+        self.assertEqual(self.n._use_first(ctx, NOW), "A premade bottle is ready: 90 mL.")
+        add("bottle", 4, NOW + timedelta(hours=6))
+        self.assertEqual(self.n._use_first(ctx, NOW), "Premade bottle 4 is ready: 90 mL.")
+
     # ---- Hatch weight
     def test_hatch_weight_hook_pushes_the_change_since_the_previous_weighing(self):
         self.app.store.x(
@@ -994,7 +1064,7 @@ class NudgeTest(unittest.TestCase):
             self.n.weight_imported(CHILD, 3, 2400, "2026-10-07 23:10:00", backlog=False)
         row = self.rows("nudge:weight", sent=0)[0]
         self.assertEqual(datetime.fromisoformat(row["at"]).astimezone(TZ).strftime("%d %H:%M"), "08 07:00")
-        self.assertEqual(row["body"], "5 lb 5 oz at 11:10 PM today, up 0.7 oz since today.")
+        self.assertEqual(row["body"], "5 lb 5 oz at 11:10 PM yesterday, up 0.7 oz since 9:30 AM.")
 
     # ---- settings, routing, http
     def test_settings_switch_each_nudge_off_including_milk_expiry_at_delivery(self):

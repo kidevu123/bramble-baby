@@ -8,7 +8,7 @@ import { caregiverOf } from './caregiver'
 import { decodeSolidsNotes } from './foods'
 import { growthEntryTime } from './growth-note'
 import { formatDurationShort, formatTime, parseDate, parseDuration, secondsBetween } from './time'
-import { formatLength, formatTemp, formatVolume, formatWeight, type UnitPrefs } from './units'
+import { doseText, formatLength, formatTemp, formatVolume, formatWeight, type UnitPrefs } from './units'
 
 export type AnyEvent = Sleep | Feeding | DiaperChange | Pumping | TummyTime | Temperature | Medication | Note | Activity | Milestone | Contraction | GrowthEntry
 
@@ -230,7 +230,7 @@ export function buildTimeline(events: EventSets, units: UnitPrefs): TimelineItem
     items.push({ key: `temp-${t.id}`, kind: 'temperature', at: parseDate(t.time), end: null, title: 'Temperature', detail: formatTemp(t.temperature, units.temp), raw: t, by: tagged(t) })
   }
   for (const m of events.medication) {
-    items.push({ key: `med-${m.id}`, kind: 'medicine', at: parseDate(m.time), end: null, title: 'Medicine', detail: `${m.name} · ${m.dosage} ${m.dosage_unit}`, raw: m, by: tagged(m) })
+    items.push({ key: `med-${m.id}`, kind: 'medicine', at: parseDate(m.time), end: null, title: 'Medicine', detail: `${m.name} · ${doseText(m.dosage, m.dosage_unit)}`, raw: m, by: tagged(m) })
   }
   for (const n of events.notes) {
     items.push({ key: `note-${n.id}`, kind: 'note', at: parseDate(n.time), end: null, title: 'Note', detail: n.note, raw: n, by: tagged(n) })

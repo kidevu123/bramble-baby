@@ -119,3 +119,19 @@ describe('miniplans', () => {
   })
   it('treats expecting as newborn content', () => expect(miniplansFor(-1).length).toBeGreaterThan(0))
 })
+
+describe('no false alarms', () => {
+  const at = (d: number, h: number, m = 0) => new Date(2026, 9, d, h, m).toISOString()
+  const ids = (o: Partial<Parameters<typeof generateInsights>[0]>) => generateInsights({ ageMonths: 2, events: empty, now, expecting: false, childName: 'Ada', ...o }).map((i) => i.id)
+  it('8.5 hours every night in three stretches is 8.5 hours', () => {
+    const s: Sleep[] = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((d) => [sleep(d * 3, at(d, 20), at(d, 23), false), sleep(d * 3 + 1, at(d + 1, 0), at(d + 1, 3), false), sleep(d * 3 + 2, at(d + 1, 4), at(d + 1, 6, 30), false)])
+    for (const h of [1, 9, 15, 23]) expect(ids({ events: { ...empty, sleep: s.filter((x) => Date.parse(x.end) <= new Date(2026, 9, 9, h).getTime()) }, now: new Date(2026, 9, 9, h) })).not.toContain('pattern-short-nights')
+  })
+  it('two wet diapers on day two are what they should be, and at two months they are few', () => {
+    const wet = [10, 14].map((h, i) => ({ id: i, child: 1, time: at(9, h), wet: true, solid: false, color: '', amount: null, notes: '', tags: [] })) as unknown as EventSets['changes']
+    const evening = new Date(2026, 9, 9, 18)
+    expect(ids({ ageMonths: 0.04, dayOfLife: 1, events: { ...empty, changes: wet }, now: evening })).not.toContain('pattern-few-wet-diapers')
+    expect(ids({ events: { ...empty, changes: wet }, now: evening })).toContain('pattern-few-wet-diapers')
+  })
+  it('nothing by age while held', () => expect(ids({ held: true })).toEqual(['held']))
+})

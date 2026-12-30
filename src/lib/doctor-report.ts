@@ -19,7 +19,7 @@ import { FENTON, diaperNormFor, feedingNormFor, feverStatus, fToC, sleepNormFor,
 import { formatAge, formatDurationShort, parseDate, parseDuration } from './time'
 import { dayCalories, needFor, weightForDay } from './calories'
 import type { FortifySettings } from './fortify'
-import { convertVolume, convertWeight, formatLength, formatTemp, formatVolume, formatWeight, volumeLabel, type UnitPrefs } from './units'
+import { convertVolume, convertWeight, doseText, formatLength, formatTemp, formatVolume, formatWeight, volumeLabel, type UnitPrefs } from './units'
 import { formatGrams, formatPerDay, gainVerdict, spanDays, weightGain, type WeightGain } from './weight-gain'
 
 export interface ReportGrowthRow {
@@ -173,6 +173,9 @@ const one = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
  * diapers count over the days with any diaper (a day of six wet ones and no dirty one is a day of zero
  * dirty), naps over the days with any sleep.
  */
+/** What nobody logged is not a zero: a doctor reads "0 wet diapers" as a fact. */
+const NOT_LOGGED = '–'
+
 function avgOf<T>(rows: T[], value: (r: T) => number, logged: (r: T) => boolean = (r) => value(r) > 0): { value: number; days: number } {
   const active = rows.filter(logged)
   return { value: active.length ? active.reduce((s, r) => s + value(r), 0) / active.length : 0, days: active.length }
@@ -204,6 +207,9 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
     to = thisVisit
     visit = { last: startOfDay(window.lastVisit), this: thisVisit }
   }
+  // A baby born inside the window has no days before the birth to have logged.
+  const born = startOfDay(parseDate(child.birth_date))
+  if (from < born && born <= to) from = born
   const days = differenceInCalendarDays(to, from) + 1
   const dayList = Array.from({ length: days }, (_, i) => addDays(from, i))
   // Settings › Born early: corrected age for the bands and percentiles; none at all in the NICU or before term.
@@ -235,7 +241,7 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
         week: g.week ? `${formatGrams(g.week.grams, units.weight)} over the last ${g.week.days} days` : null,
         sinceGoal: t ? `${formatGrams(t.grams, units.weight)} since the goal was given on ${format(t.start, 'MMM d')} (${t.weighings} weighings over ${spanDays(t.days)})` : null,
         perDay: formatPerDay(rate.perDay, units.weight),
-        verdict: gainVerdict(g, units.weight),
+        verdict: gainVerdict(g, units.weight, now),
         goal: g.goal,
       }
     }
@@ -363,8 +369,10 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
       from: chunk[0].date,
       to: chunk[chunk.length - 1].date,
       loggedDays: active.length,
-      feeds: avg((d) => d.feeds),
-      bottle: avg((d) => d.bottle),
+      // Each kind over the days it was logged, as the averages above it: a night the sock logged with no feeds typed in is
+      // not a day without feeds.
+      feeds: avg((d) => d.feeds, active.filter((d) => d.feeds > 0)),
+      bottle: avg((d) => d.bottle, active.filter((d) => d.feeds > 0)),
       kcalPerKg: withKcal.length ? avg((d) => d.kcalPerKg ?? 0, withKcal) : null,
       wet: avg((d) => d.wet, active.filter((d) => d.diaperCount > 0)),
       dirty: avg((d) => d.dirty, active.filter((d) => d.diaperCount > 0)),
@@ -382,15 +390,16 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
     const sleepNorm = sleepNormFor(ctx.ageMonths)
     const vol = volumeLabel(units.volume)
     const feeds = avgOf(whole, (d) => d.feeds)
-    averages.push({ key: 'feeds', label: 'Feeds a day', value: one(feeds.value), num: feeds.value, band: ctx.hold ? null : [feedNorm.feedsPerDay[0], feedNorm.feedsPerDay[1]], typical: ctx.hold ? null : band(feedNorm.feedsPerDay[0], feedNorm.feedsPerDay[1]), loggedDays: feeds.days })
-    const bottle = avgOf(whole, (d) => d.bottle)
-    if (bottle.days) {
+    averages.push({ key: 'feeds', label: 'Feeds a day', value: feeds.days ? one(feeds.value) : NOT_LOGGED, num: feeds.value, band: ctx.hold ? null : [feedNorm.feedsPerDay[0], feedNorm.feedsPerDay[1]], typical: ctx.hold ? null : band(feedNorm.feedsPerDay[0], feedNorm.feedsPerDay[1]), loggedDays: feeds.days })
+    // Over the days with feeds, as Trends has it: a day of nursing alone is a day of no bottles, not a day left out.
+    const bottle = avgOf(whole, (d) => d.bottle, (d) => d.feeds > 0)
+    if (bottle.value > 0) {
       const dayBand: [number, number] | null = !ctx.hold && feedNorm.ozPerDay ? [Math.round(convertVolume(feedNorm.ozPerDay[0], 'oz', units.volume)), Math.round(convertVolume(feedNorm.ozPerDay[1], 'oz', units.volume))] : null
       const typicalDay = dayBand ? band(dayBand[0], dayBand[1], ` ${vol}`) : null
       averages.push({ key: 'bottle', label: 'By bottle a day', value: formatVolume(bottle.value, units.volume), num: bottle.value, band: dayBand, typical: typicalDay, loggedDays: bottle.days })
       // Intake per kilogram, the figure a pediatrician reasons in: each day's bottles over the weight that applied.
       // The 150–180 mL/kg band is for full feeds by bottle (row 90): none when she also nurses, is held, or is past 6 months.
-      const perKgDays = whole.filter((d) => d.bottle > 0).map((d) => ({ d, kg: weightForDay(weighings, addDays(d.date, 1)) })).filter((x): x is { d: ReportDay; kg: number } => x.kg !== null && x.kg > 0)
+      const perKgDays = whole.filter((d) => d.feeds > 0).map((d) => ({ d, kg: weightForDay(weighings, addDays(d.date, 1)) })).filter((x): x is { d: ReportDay; kg: number } => x.kg !== null && x.kg > 0)
       if (perKgDays.length) {
         const mlkg = perKgDays.reduce((sum, x) => sum + convertVolume(x.d.bottle, units.volume, 'ml') / x.kg, 0) / perKgDays.length
         const nurses = dayRows.some((d) => d.nursingMinutes > 0) // today's nursing counts too: she is not bottle-only
@@ -417,11 +426,11 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
     if (nursing.days) averages.push({ key: 'nursing', label: 'Nursing a day', value: `${Math.round(nursing.value)} min`, num: nursing.value, band: null, typical: null, loggedDays: nursing.days })
     const anyDiaper = (d: ReportDay) => d.diaperCount > 0
     const wet = avgOf(whole, (d) => d.wet, anyDiaper)
-    averages.push({ key: 'wet', label: 'Wet diapers a day', value: one(wet.value), num: wet.value, band: ctx.hold ? null : [diaperNorm.wetPerDay[0], diaperNorm.wetPerDay[1]], typical: ctx.hold ? null : band(diaperNorm.wetPerDay[0], diaperNorm.wetPerDay[1]), loggedDays: wet.days })
+    averages.push({ key: 'wet', label: 'Wet diapers a day', value: wet.days ? one(wet.value) : NOT_LOGGED, num: wet.value, band: ctx.hold ? null : [diaperNorm.wetPerDay[0], diaperNorm.wetPerDay[1]], typical: ctx.hold ? null : band(diaperNorm.wetPerDay[0], diaperNorm.wetPerDay[1]), loggedDays: wet.days })
     const dirty = avgOf(whole, (d) => d.dirty, anyDiaper)
-    averages.push({ key: 'dirty', label: 'Dirty diapers a day', value: one(dirty.value), num: dirty.value, band: ctx.hold ? null : [diaperNorm.dirtyPerDay[0], diaperNorm.dirtyPerDay[1]], typical: ctx.hold ? null : band(diaperNorm.dirtyPerDay[0], diaperNorm.dirtyPerDay[1]), loggedDays: dirty.days })
+    averages.push({ key: 'dirty', label: 'Dirty diapers a day', value: dirty.days ? one(dirty.value) : NOT_LOGGED, num: dirty.value, band: ctx.hold ? null : [diaperNorm.dirtyPerDay[0], diaperNorm.dirtyPerDay[1]], typical: ctx.hold ? null : band(diaperNorm.dirtyPerDay[0], diaperNorm.dirtyPerDay[1]), loggedDays: dirty.days })
     const sleep = avgOf(whole, (d) => d.sleepHours)
-    averages.push({ key: 'sleep', label: 'Sleep a day', value: formatDurationShort(sleep.value * 3600), num: sleep.value, band: ctx.hold ? null : [sleepNorm.totalHours[0], sleepNorm.totalHours[1]], typical: ctx.hold ? null : `${band(sleepNorm.totalHours[0], sleepNorm.totalHours[1])} h`, loggedDays: sleep.days })
+    averages.push({ key: 'sleep', label: 'Sleep a day', value: sleep.days ? formatDurationShort(sleep.value * 3600) : NOT_LOGGED, num: sleep.value, band: ctx.hold ? null : [sleepNorm.totalHours[0], sleepNorm.totalHours[1]], typical: ctx.hold ? null : `${band(sleepNorm.totalHours[0], sleepNorm.totalHours[1])} h`, loggedDays: sleep.days })
     const naps = avgOf(whole, (d) => d.naps, (d) => d.sleepHours > 0)
     if (whole.some((d) => d.naps > 0)) averages.push({ key: 'naps', label: 'Naps a day', value: one(naps.value), num: naps.value, band: ctx.hold ? null : [sleepNorm.napsPerDay[0], sleepNorm.napsPerDay[1]], typical: ctx.hold ? null : band(sleepNorm.napsPerDay[0], sleepNorm.napsPerDay[1]), loggedDays: naps.days })
     const pumped = avgOf(whole, (d) => d.pumped)
@@ -438,13 +447,14 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
     .sort((a, b) => parseDate(a.time).getTime() - parseDate(b.time).getTime())
     .map((t) => {
       const c = units.temp === 'f' ? fToC(t.temperature) : t.temperature
-      const level = feverStatus(c, ctx.ageMonths).level
+      // By the age on the day of the reading: a fever at ten weeks is still that at the thirteen-week visit.
+      const level = feverStatus(c, judgedAge(age, parseDate(t.time)).ageMonths).level
       return { at: parseDate(t.time), value: formatTemp(t.temperature, units.temp), level: level === 'normal' ? 'normal' : level === 'low-grade' ? 'low-grade fever' : level === 'fever' ? 'fever' : 'high fever' }
     })
   const medicines = events.medication
     .filter((m: Medication) => inRange(m.time))
     .sort((a, b) => parseDate(a.time).getTime() - parseDate(b.time).getTime())
-    .map((m) => ({ at: parseDate(m.time), name: m.name, dose: m.dosage ? `${m.dosage} ${m.dosage_unit}` : '' }))
+    .map((m) => ({ at: parseDate(m.time), name: m.name, dose: m.dosage ? doseText(m.dosage, m.dosage_unit) : '' }))
 
   return {
     child: { name: child.first_name, birthDate: format(birth, 'MMM d, yyyy'), age: [formatAge(child.birth_date, now), correctedAgeText(basis, now), basis.bornAtDays !== null ? `born at ${describeWeeks(basis.bornAtDays)}` : null].filter(Boolean).join(' · '), sex },

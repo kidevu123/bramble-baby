@@ -47,6 +47,8 @@ interface Props {
    * `input` supplies the name and unit; its `pumpedAt` and `amount` are replaced by what is typed.
    */
   intake?: boolean
+  /** The pumping sheet's key for this session's milk, when its entry is not saved yet (`BagDraft.client_key`). */
+  bagKey?: string
 }
 
 /** What the label body needs to run one "add milk you already have" visit; see IntakeRounds. */
@@ -82,14 +84,14 @@ function matchesDraft(bag: MilkBag, draft: IntakeDraft, unit: MilkLabelInput['un
  * printer is attached there (no phone app); otherwise the PNG leaves the app through the share sheet
  * (printer app), AirPrint, or Photos. iPhone web apps have no Bluetooth, so that is the whole menu.
  */
-export function MilkLabelSheet({ open, input, onClose, child = null, pumpingId = null, location = 'fridge', bag = null, onRegistered, onAmount, intake = false }: Props) {
+export function MilkLabelSheet({ open, input, onClose, child = null, pumpingId = null, location = 'fridge', bag = null, onRegistered, onAmount, intake = false, bagKey }: Props) {
   const adding = intake && child !== null
   return (
     <Sheet open={open && input !== null} title={adding ? 'Add milk' : 'Milk label'} kind="pumping" onClose={onClose}>
       {!input ? null : adding ? (
         <IntakeRounds input={input} child={child} />
       ) : (
-        <LabelBody input={input} child={child} pumpingId={pumpingId} place={location} existing={bag} onRegistered={onRegistered} onAmount={onAmount} intake={null} />
+        <LabelBody input={input} child={child} pumpingId={pumpingId} place={location} existing={bag} onRegistered={onRegistered} onAmount={onAmount} intake={null} bagKey={bagKey} />
       )}
     </Sheet>
   )
@@ -137,9 +139,10 @@ interface BodyProps {
   onRegistered?: (bag: MilkBag) => void
   onAmount?: (amount: number) => void
   intake: IntakeSession | null
+  bagKey?: string
 }
 
-function LabelBody({ input: given, child, pumpingId, place = 'fridge', existing, onRegistered, onAmount, intake }: BodyProps) {
+function LabelBody({ input: given, child, pumpingId, place = 'fridge', existing, onRegistered, onAmount, intake, bagKey }: BodyProps) {
   // The volume is part of the label: without it there is no bag, no QR and no expiry alert, so it is
   // entered right here when the caller did not have it yet (label opened before the pumping volume).
   const [amountText, setAmountText] = useState(() => (given.amount && given.amount > 0 ? String(given.amount) : ''))
@@ -205,6 +208,7 @@ function LabelBody({ input: given, child, pumpingId, place = 'fridge', existing,
               volume_ml: toMl(confirmed!, input.unit),
               location: place,
               pumping_id: pumpingId,
+              client_key: bagKey,
               notes: input.notes ?? '',
               windows,
             },

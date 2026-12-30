@@ -4,7 +4,7 @@ import { useTimers } from '../../hooks/useEvents'
 import type { Id } from '../../lib/api/types'
 import { decodeNursing, nursingTotals } from '../../lib/nursing'
 import { formatClock, parseDate } from '../../lib/time'
-import { pumpingStoppedAt } from './pumping-stop'
+import { timerStoppedAt } from './timer-stop'
 import { timerKind } from './useTimerActions'
 import { MoonIcon, DropIcon, PumpIcon, TummyIcon, PlayIcon } from '../../components/icons'
 import './timer.css'
@@ -29,7 +29,7 @@ export function ActiveTimers({ child }: { child: Id }) {
         const kind = timerKind(t.name)
         const meta = META[kind]
         const nursing = kind === 'nursing' ? decodeNursing(t.name) : null
-        const stopped = pumpingStoppedAt(t.name)
+        const stopped = timerStoppedAt(t.name)
         const secs = nursing ? nursingTotals(nursing, now).total : ((stopped ?? now).getTime() - parseDate(t.start).getTime()) / 1000
         return (
           <Link key={t.id} to={`/timer/${t.id}`} className={`active-timer soft-${meta.tone}`}>
@@ -39,7 +39,7 @@ export function ActiveTimers({ child }: { child: Id }) {
             <span className="grow">
               <span className={`strong text-${meta.tone}`}>{meta.label}</span>
               <span className="xs muted" style={{ display: 'block' }}>
-                {nursing?.activeSide ? `${nursing.activeSide === 'left' ? 'Left' : 'Right'} side running` : stopped ? 'Stopped · add the volume to save it' : 'Tap to stop or adjust'}
+                {nursing?.activeSide ? `${nursing.activeSide === 'left' ? 'Left' : 'Right'} side running` : stopped ? (kind === 'pumping' ? 'Stopped · add the volume to save it' : 'Stopped · tap to save it') : 'Tap to stop or adjust'}
               </span>
             </span>
             <span className="active-timer-clock">{formatClock(secs)}</span>

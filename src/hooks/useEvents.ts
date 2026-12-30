@@ -3,7 +3,7 @@ import { subDays, startOfDay, endOfDay } from 'date-fns'
 import { useMemo } from 'react'
 import * as ep from '../lib/api/endpoints'
 import { qk } from '../lib/api/keys'
-import type { Id, Pumping } from '../lib/api/types'
+import type { Feeding, Id, Pumping } from '../lib/api/types'
 import { useCompanionEvents } from './useCompanionEvents'
 import { usePrefs } from './usePrefs'
 import { useStorageUnits } from './useStorageUnits'
@@ -27,6 +27,12 @@ const rangeKey = (r: ep.Range) => `${r.from.toISOString()}|${r.to.toISOString()}
 
 /** A year of entries (an export) does not stay in memory for the day; what the screens show does. */
 const keepFor = (r: ep.Range) => (r.to.getTime() - r.from.getTime() > 33 * 86_400_000 ? { gcTime: 5 * 60_000 } : {})
+/**
+ * What the other phone logs shows on a screen left open (Home, the grandparents' screen, the wall): without this the last
+ * feed's "2 h ago" went on counting over a feed given since. Only while it is looked at, and only for the days that move.
+ */
+const LIVE_MS = 60_000
+const liveFor = (r: ep.Range) => (r.to.getTime() > Date.now() && r.to.getTime() - r.from.getTime() < 16 * 86_400_000 ? { refetchInterval: LIVE_MS } : {})
 
 /**
  * The latest read that reaches back as far as `range`, for a range that has not been read itself: the ranges end with
@@ -47,7 +53,7 @@ export function useChildEvents(child: Id | null, range: ep.Range) {
   const key = rangeKey(range)
   const enabled = child !== null
   const id = child ?? 0
-  const keep = keepFor(range)
+  const keep = { ...keepFor(range), ...liveFor(range) }
   const qc = useQueryClient()
   const waiting = useOutbox()
   const results = useQueries({
@@ -169,6 +175,20 @@ export function useLastPumping(child: Id | null): { seconds: number | null; pump
     const sessions = withWaiting(read, waiting, id, 'pumping', range)
     const latest = [...sessions].sort((a, b) => parseDate(b.start).getTime() - parseDate(a.start).getTime())[0]
     return { seconds: lastSessionSeconds(sessions), pump: latest ? pumpOf(latest.tags) : null, ready: true }
+  }, [query.data, waiting, qc, child, id, range])
+}
+
+/** Every bottle of the last two weeks was formula (and there was one): what a new bottle is likely to be. Home's own read, no extra request. */
+export function useOnlyFormula(child: Id | null): boolean {
+  const id = child ?? 0
+  const range = useMemo(() => rangeDays(14), [])
+  const query = useQuery({ queryKey: qk.events(id, 'feedings', rangeKey(range)), queryFn: () => ep.feedings.list(id, range), enabled: child !== null })
+  const qc = useQueryClient()
+  const waiting = useOutbox()
+  return useMemo(() => {
+    const read = query.data ?? (child !== null ? readBefore<Feeding>(qc, id, 'feedings', range) : undefined)
+    const bottles = withWaiting(read ?? [], waiting, id, 'feedings', range).filter((f) => f.method === 'bottle' && f.type !== 'solid food')
+    return bottles.length > 0 && bottles.every((f) => f.type === 'formula')
   }, [query.data, waiting, qc, child, id, range])
 }
 

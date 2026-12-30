@@ -18,7 +18,7 @@ import { ACTIVITY_LABEL } from '../../lib/events'
 import { isPotty, summarizeDay, type EventSets } from '../../lib/events'
 import type { DiaperChange, Weight } from '../../lib/api/types'
 import { parseDate, parseDuration, formatDurationShort } from '../../lib/time'
-import { formatLength, formatTemp, formatVolume, formatWeight, volumeLabel } from '../../lib/units'
+import { doseText, formatLength, formatTemp, formatVolume, formatWeight, volumeLabel } from '../../lib/units'
 import { FOOD_BY_LABEL, decodeSolidsNotes, foodsTried } from '../../lib/foods'
 import '../log/solids.css'
 import type { Tone } from '../../lib/tone'
@@ -158,8 +158,8 @@ export function SummaryView({ events, child, now, span, onSpan, filters, cat, on
       ) : null}
       {shown === 'solids' ? <SolidsSummary events={ranged} /> : null}
       {shown === 'activity' ? <ActivitySummary days={days} events={ranged} label={label} now={now} /> : null}
-      {shown === 'medicine' ? <ListSummary title="Medicine" rows={ranged.medication.map((m) => ({ id: m.id, when: m.time, text: `${m.name} · ${m.dosage} ${m.dosage_unit}` }))} /> : null}
-      {shown === 'temperature' ? <TemperatureSummary events={ranged} unit={prefs.units.temp} ageMonths={ctx.ageMonths} /> : null}
+      {shown === 'medicine' ? <ListSummary title="Medicine" rows={ranged.medication.map((m) => ({ id: m.id, when: m.time, text: `${m.name} · ${doseText(m.dosage, m.dosage_unit)}` }))} /> : null}
+      {shown === 'temperature' ? <TemperatureSummary events={ranged} unit={prefs.units.temp} ageMonths={ctx.ageMonths} age={age} /> : null}
       {shown === 'milestones' ? (
         <>
           <ListSummary
@@ -285,9 +285,9 @@ function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, no
       <div className="stat-grid">
         {calTiles}
         {/* The age's amount assumes a typical-weight baby; with a weighing, the amount by weight replaces it. */}
-        <Stat name="Bottle / day" value={tidyVolume(avg('bottle'), unit)} detail={hold || byWeight || nursed || !norm.ozPerDay ? null : `typical ${ozRange(norm.ozPerDay, unit)}`} />
+        <Stat name="Bottle / day" value={used.length ? tidyVolume(avg('bottle'), unit) : '—'} detail={hold || byWeight || nursed || !norm.ozPerDay ? null : `typical ${ozRange(norm.ozPerDay, unit)}`} />
         {bw && 'band' in bw ? <Stat name={`${name}'s weight suggests`} value={bw.band} detail={`a day · ${bw.weighed}`} testId="by-weight-band" /> : null}
-        <Stat name="Feeds / day" value={avg('count').toFixed(1)} detail={hold ? null : `${againstBand(feedStatus, typicalFeeds)}${bw && 'band' in bw ? ` · about ${bw.perFeed} a feed` : ''}`} status={feedStatus} testId="feeds-per-day" />
+        <Stat name="Feeds / day" value={used.length ? avg('count').toFixed(1) : '—'} detail={hold ? null : `${againstBand(feedStatus, typicalFeeds)}${bw && 'band' in bw ? ` · about ${bw.perFeed} a feed` : ''}`} status={feedStatus} testId="feeds-per-day" />
         {/* Nursing and solids only when there is any: "0m" and "0" on a bottle-fed newborn say nothing. */}
         {nursed ? <Stat name="Nursing / day" value={formatDurationShort(avg('nursingMin') * 60)} /> : null}
         {perDay.some((p) => p.solids > 0) ? <Stat name="Solids meals" value={String(perDay.reduce((x, p) => x + p.solids, 0))} /> : null}
@@ -485,9 +485,9 @@ function DiaperSummary({ days, summaries, changes, label, dayOfLife, hold, now }
     <section className="card card-pad stack">
       <h3>Diapers</h3>
       <div className="stat-grid of-three">
-        <Stat name="Wet / day" value={wetAvg.toFixed(1)} detail={hold ? null : againstBand(wetStatus, `${wetLo}–${wetHi}`)} status={wetStatus} testId="wet-per-day" />
-        <Stat name="Poo / day" value={pooAvg.toFixed(1)} detail={hold ? null : `typical ${norm.dirtyPerDay[0]}–${norm.dirtyPerDay[1]}`} testId="poo-per-day" />
-        <Stat name="Changes / day" value={avg.toFixed(1)} detail={`${summaries.reduce((x, d) => x + d.diaperCount, 0)} in ${n} days`} />
+        <Stat name="Wet / day" value={counted ? wetAvg.toFixed(1) : '—'} detail={hold ? null : againstBand(wetStatus, `${wetLo}–${wetHi}`)} status={wetStatus} testId="wet-per-day" />
+        <Stat name="Poo / day" value={counted ? pooAvg.toFixed(1) : '—'} detail={hold ? null : `typical ${norm.dirtyPerDay[0]}–${norm.dirtyPerDay[1]}`} testId="poo-per-day" />
+        <Stat name="Changes / day" value={counted ? avg.toFixed(1) : '—'} detail={`${summaries.reduce((x, d) => x + d.diaperCount, 0)} in ${n} days`} />
       </div>
       <TypicalLine text={wetVerdict} low={wetLow} testId="wet-verdict" />
       <StackedBars
@@ -885,11 +885,11 @@ function ActivitySummary({ days, events, label, now }: { days: Date[]; events: E
   )
 }
 
-function TemperatureSummary({ events, unit, ageMonths }: { events: EventSets; unit: 'c' | 'f'; ageMonths: number }) {
+function TemperatureSummary({ events, unit, ageMonths, age }: { events: EventSets; unit: 'c' | 'f'; ageMonths: number; /** A reading is judged by the age on its day. */ age: AgeBasis }) {
   const pts = [...events.temperature].sort((a, b) => parseDate(a.time).getTime() - parseDate(b.time).getTime()).map((t) => ({ x: parseDate(t.time), y: t.temperature }))
   const feverAt = unit === 'f' ? 100.4 : 38
   const latest = pts[pts.length - 1]
-  const status = latest ? feverStatus(unit === 'f' ? fToC(latest.y) : latest.y, ageMonths) : null
+  const status = latest ? feverStatus(unit === 'f' ? fToC(latest.y) : latest.y, judgedAge(age, latest.x).ageMonths) : null
   if (!pts.length) return <ListSummary title="Temperature" rows={[]} />
   return (
     <section className="card card-pad stack">

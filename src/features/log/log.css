@@ -135,6 +135,14 @@
 .time-pair .time-field-value {
   white-space: nowrap;
 }
+/* "Yesterday, 9:51 PM" is wider than half a small phone: the day goes above the clock instead of over the other field. */
+@media (max-width: 400px) {
+  .time-pair .time-field-value {
+    white-space: normal;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+}
 .time-pair > .time-field:not(:first-child),
 .time-pair .time-field-quick > .time-field {
   grid-column: 2;

@@ -61,6 +61,8 @@ HISTORY_HOURS = 48
 CADENCE_HOURS = 24
 # A moment that passed more than this long ago is dropped rather than sent late; the next anchor resets it.
 LATE_GRACE = timedelta(minutes=60)
+# A timer running this long is a session under way; a longer one was forgotten and says nothing about now.
+UNDER_WAY = timedelta(hours=2)
 # A ledger last written longer ago than this was not polled: catch up quietly (see _ledger).
 LEDGER_GAP = timedelta(minutes=15)
 # Pumping cadence stays inside these bounds whatever the median says (a 20 min gap is one session logged twice).
@@ -263,6 +265,11 @@ def stamp(dt: datetime, now: datetime, tz) -> str:
     return clock(dt, tz) if word == "today" else f"{clock(dt, tz)} {word}"
 
 
+def anchor_of(row: dict, at: datetime) -> str:
+    """What a reminder counts from: the entry and its time, since a corrected time moves the moment (_plan)."""
+    return f"{row.get('id')}@{at.astimezone(timezone.utc).isoformat(timespec='minutes')}"
+
+
 def ago(delta: timedelta) -> str:
     minutes = max(0, int(delta.total_seconds() // 60))
     h, m = divmod(minutes, 60)
@@ -312,6 +319,8 @@ def day_word(dt: datetime, now: datetime, tz) -> str:
         return "today"
     if days == 1:
         return "yesterday"
+    if days == -1:
+        return "tomorrow"
     if days < 7:
         return dt.astimezone(tz).strftime("%A")
     return dt.astimezone(tz).strftime("%b %-d")
@@ -379,6 +388,7 @@ class Nudges:
         self.last_run: str | None = None
         self.problem: dict | None = None
         self.status_notes: dict[int, dict] = {}  # child -> {kind: {"at": iso|None, "note": str, ...}}
+        self.names: dict[int, str] = {}  # child -> first name, from the last poll
         self.caught_up: dict[int, int] = {}  # child -> entries the last poll learned quietly after a gap
         # (child, days, now) -> the last nights a sleep sensor read, oldest first, or None when no sensor is
         # connected (the morning report is then not offered). Set by the server; None here means the same.
@@ -559,6 +569,7 @@ class Nudges:
                 return {}
             try:
                 children = self.bb.list(token, "/api/children/")
+                self.names = {int(c["id"]): c.get("first_name") or "Baby" for c in children}
                 self._first_child = min((int(c["id"]) for c in children), default=None)
                 for child in children:
                     self.status_notes[int(child["id"])] = self._plan_child(child, token, now)
@@ -599,7 +610,8 @@ class Nudges:
         pumping_weeks = self.bb.list(token, "/api/pumping/", child=cid, start_min=since_supply) if settings["supply"] else []
         age = age_basis(birth, today, self.child_settings(cid))
         name = child.get("first_name") or "Baby"
-        ctx = dict(cid=cid, settings=settings, now=now, storage=storage, display=display, name=name, **age)
+        running = self._running(cid, token, now) if settings["feed"] or settings["pump"] else set()
+        ctx = dict(cid=cid, settings=settings, now=now, storage=storage, display=display, name=name, running=running, **age)
         notes["feed"] = self._feed(ctx, feedings)
         notes["pump"] = self._pump(ctx, pumping)
         notes["diaper"] = self._diaper(ctx, changes)
@@ -622,6 +634,24 @@ class Nudges:
     def _nights(self, cid: int, now: datetime) -> list[dict] | None:
         """The sleep sensor's last nights for this child, or None when no sensor is connected."""
         return self.night_source(cid, MORNING_NIGHTS, now) if self.night_source else None
+
+    def _running(self, cid: int, token: str, now: datetime) -> set[str]:
+        """What is being timed right now: "pumping", "nursing". An entry is written when it ends, so without this the
+        reminder came to somebody already pumping. A pumping timer that was stopped counts too: it is being typed in."""
+        out = set()
+        try:
+            timers = self.bb.list(token, "/api/timers/")
+        except hatch_mod.Halt:  # a login that may not read timers, say: the reminders go on without them
+            return out
+        for t in timers:
+            start = parse_dt(t.get("start"))
+            if t.get("child") in (cid, None) and t.get("active") is not False and start and now - UNDER_WAY < start <= now:
+                out.add(str(t.get("name") or "").split(":")[0].strip().lower())
+        return out
+
+    def _whose(self, cid: int, text: str) -> str:
+        """With more than one child a notification says which: "Ada: no wet diaper in 6 h"."""
+        return f"{self.names[cid]}: {text}" if len(self.names) > 1 and cid in self.names else text
 
     def _recent(self, cid: int, token: str, now: datetime) -> tuple[list, list, list, list]:
         """The last HISTORY_HOURS of feedings (no solids), pumping, changes and sleep from Baby Buddy."""
@@ -668,6 +698,8 @@ class Nudges:
         rows = sorted(((t, f) for t, f in rows if t and t <= now), key=lambda r: r[0])
         if not rows:
             return self._none(ctx["cid"], tag, "Waiting for a feed to be logged")
+        if "nursing" in ctx["running"]:
+            return self._none(ctx["cid"], tag, "Nursing now")
         gap, n = cadence([t for t, _ in rows], now, feed_gap_bounds(ctx["age_months"], ctx["age_days"]))
         if gap is None:
             return self._none(ctx["cid"], tag, "Waiting for two feeds within a day")
@@ -688,14 +720,14 @@ class Nudges:
         title = f"{ctx['name']} usually eats about now"
         url = "/?log=bottle" if bottle else "/?log=nursing"
         note = f"Every {ago(gap)} lately, from {n} feeds"
-        return self._plan(ctx, tag, str(last.get("id")), at, title, body, url, None, note, quiet=True)
+        return self._plan(ctx, tag, anchor_of(last, last_t), at, title, body, url, None, note, quiet=True)
 
     def _use_first(self, ctx: dict, now: datetime) -> str | None:
         """What to grab for the feed nudge: a premade bottle made ahead (lowest spot first), else the stash bag
         to open first when one runs out within the day."""
         try:
             ready = self.store.q(
-                "SELECT spot, remaining_ml, expires_at FROM milk_bags WHERE child=? AND status='stored' AND kind='bottle' AND remaining_ml>=1 AND expires_at>? ORDER BY spot LIMIT 1",
+                "SELECT spot, remaining_ml, expires_at FROM milk_bags WHERE child=? AND status='stored' AND kind='bottle' AND remaining_ml>=1 AND expires_at>? ORDER BY spot IS NULL, spot, expires_at LIMIT 1",
                 (ctx["cid"], _utc_text(now)),
             )
         except Exception:  # an older milk table without premade bottles
@@ -703,7 +735,8 @@ class Nudges:
         if ready:
             expires = parse_dt(ready[0]["expires_at"])
             if expires and expires > now:
-                return f"Premade bottle {ready[0]['spot']} is ready: {format_volume(ready[0]['remaining_ml'], ctx['display']['volume'])}."
+                which = f"Premade bottle {ready[0]['spot']}" if ready[0]["spot"] else "A premade bottle"
+                return f"{which} is ready: {format_volume(ready[0]['remaining_ml'], ctx['display']['volume'])}."
         try:
             # A batch mixed ahead: pour from it (the one that runs out first).
             mixed = self.store.q(
@@ -715,7 +748,7 @@ class Nudges:
         if mixed:
             expires = parse_dt(mixed[0]["expires_at"])
             if expires and expires > now:
-                return f"The batch has {format_volume(mixed[0]['remaining_ml'], ctx['display']['volume'])} left, good until {clock(expires, self.tz)}."
+                return f"The batch has {format_volume(mixed[0]['remaining_ml'], ctx['display']['volume'])} left, good until {stamp(expires, now, self.tz)}."
         try:
             rows = self.store.q(
                 "SELECT code, remaining_ml, expires_at FROM milk_bags WHERE child=? AND status='stored' AND remaining_ml>=1 AND COALESCE(kind, 'bag') NOT IN ('bottle', 'batch') AND expires_at>? ORDER BY expires_at LIMIT 1",
@@ -728,7 +761,7 @@ class Nudges:
         expires = parse_dt(rows[0]["expires_at"])
         if not expires or expires <= now or expires > now + timedelta(hours=24):
             return None
-        return f"Use bag {rows[0]['code']} first: {format_volume(rows[0]['remaining_ml'], ctx['display']['volume'])}, good until {clock(expires, self.tz)}."
+        return f"Use bag {rows[0]['code']} first: {format_volume(rows[0]['remaining_ml'], ctx['display']['volume'])}, good until {stamp(expires, now, self.tz)}."
 
     def _pump(self, ctx: dict, pumping: list[dict]) -> dict:
         s, now, tag = ctx["settings"], ctx["now"], "nudge:pump"
@@ -737,6 +770,8 @@ class Nudges:
         rows = sorted(((parse_dt(p.get("start")), p) for p in pumping if parse_dt(p.get("start")) and parse_dt(p.get("start")) <= now), key=lambda r: r[0])
         if not rows:
             return self._none(ctx["cid"], tag, "Waiting for a pumping session to be logged")
+        if "pumping" in ctx["running"]:
+            return self._none(ctx["cid"], tag, "Pumping now")
         fixed = s.get("pumpEveryMinutes")
         if fixed:
             gap, n, how = timedelta(minutes=int(fixed)), len(rows), f"Every {ago(timedelta(minutes=int(fixed)))}, set in Settings"
@@ -753,7 +788,7 @@ class Nudges:
         body = f"Last session {stamp(last_t, now, self.tz)}{vol}.{stash_text}"
         user_id, who = self._pumper(rows)
         note = f"{how} · to {who}"
-        return self._plan(ctx, tag, str(last.get("id")), last_t + gap, "About time to pump", body, "/?log=pumping", user_id, note, quiet=True)
+        return self._plan(ctx, tag, anchor_of(last, last_t), last_t + gap, "About time to pump", body, "/?log=pumping", user_id, note, quiet=True)
 
     def _pumper(self, rows: list[tuple[datetime, dict]]) -> tuple[int | None, str]:
         """Whose phone gets the pump nudge: the caregiver on the pumping entries, else the Mom, else everyone."""
@@ -800,6 +835,7 @@ class Nudges:
                 continue
             name = person["name"] or {"mom": "Mom", "dad": "Dad", "grandma": "Grandma", "grandpa": "Grandpa", "nanny": "Nanny"}.get(person["role"] or "", who)
             title, body, url = self._activity_text(ctx, name, kind, entry)
+            title += f" for {ctx['name']}" if len(self.names) > 1 else ""
             for user_id in targets:
                 anchor = f"{kind}:{entry['id']}:{user_id}"
                 if self.store.q("SELECT 1 FROM reminders WHERE child=? AND tag=? AND anchor=? LIMIT 1", (cid, tag, anchor)):
@@ -915,7 +951,7 @@ class Nudges:
         wet_lo = next((lo for d0, d1, lo in WET_PER_DAY_LO if d0 <= ctx["real_days"] <= d1), 4)
         body = f"Last wet diaper at {clock(last_t, self.tz)} {day_word(last_t, now, self.tz)}. At this age {wet_lo} or more a day is typical; offer a feed and mention it to your pediatrician if it continues."
         note = f"After {ago(timedelta(hours=hours))} without one · ignores quiet hours"
-        return self._plan(ctx, tag, str(last.get("id")), last_t + timedelta(hours=hours), title, body, "/?log=diaper", None, note, quiet=False, late_ok=True)
+        return self._plan(ctx, tag, anchor_of(last, last_t), last_t + timedelta(hours=hours), self._whose(ctx["cid"], title), body, "/?log=diaper", None, note, quiet=False, late_ok=True)
 
     def _summary(self, ctx: dict, feedings: list[dict], changes: list[dict], sleep: list[dict], pumping: list[dict]) -> dict:
         s, now, tag = ctx["settings"], ctx["now"], "nudge:summary"
@@ -1092,19 +1128,26 @@ class Nudges:
             now = datetime.now(timezone.utc)
             _, display = self.units(child, settings)
             measured = self._wall_clock(measured_at) or now
+            # Held through quiet hours it is read in the morning: its "today" is that day's.
+            local = now.astimezone(self.tz)
+            read = quiet_end_after(local, settings["quietStart"], settings["quietEnd"]) if in_quiet_hours(local, settings["quietStart"], settings["quietEnd"]) else now
             prev = self.store.q(
                 "SELECT grams, measured_at FROM hatch_weights WHERE child=? AND status IN ('imported','matched') AND hatch_id!=? AND measured_at<? ORDER BY measured_at DESC LIMIT 1",
                 (child, hatch_id, measured_at),
             )
-            body = f"{format_weight(grams, display['weight'])} at {clock(measured, self.tz)} {day_word(measured, now, self.tz)}"
+            body = f"{format_weight(grams, display['weight'])} at {clock(measured, self.tz)} {day_word(measured, read, self.tz)}"
             if prev:
                 prev_t = self._wall_clock(prev[0]["measured_at"])
-                body += f", {format_weight_delta(grams - prev[0]['grams'], display['weight'])} since {day_word(prev_t, now, self.tz) if prev_t else 'last time'}"
+                body += f", {format_weight_delta(grams - prev[0]['grams'], display['weight'])} since {self._since(prev_t, measured, read) if prev_t else 'last time'}"
             body += "."
             ctx = dict(cid=child, settings=settings, now=now)
-            self._plan(ctx, "nudge:weight", str(hatch_id), now, "New weight from the Hatch", body, "/child", None, "", quiet=True, defer=True)
+            self._plan(ctx, "nudge:weight", str(hatch_id), now, self._whose(child, "New weight from the Hatch"), body, "/child", None, "", quiet=True, defer=True)
         except Exception:  # a push must never break the import
             log.exception("weight nudge failed")
+
+    def _since(self, prev: datetime, measured: datetime, read: datetime) -> str:
+        """The weighing before, by its clock when it was the same day."""
+        return clock(prev, self.tz) if prev.astimezone(self.tz).date() == measured.astimezone(self.tz).date() else day_word(prev, read, self.tz)
 
     def _wall_clock(self, value: str) -> datetime | None:
         """The Hatch ledger keeps the member's wall-clock time without a zone (hatch_api.parse_time)."""
@@ -1143,7 +1186,13 @@ class Nudges:
         at = at.astimezone(timezone.utc)
         with self.store.atomic():
             self._clear(cid, [tag])
-            went = self.store.q("SELECT skipped FROM reminders WHERE child=? AND tag=? AND anchor=? AND sent=1 ORDER BY skipped LIMIT 1", (cid, tag, anchor))
+            # The same entry at another time (anchor_of): once a reminder about it went out, only a moment still ahead is
+            # worth another. The entry's id alone was the anchor before 1.12.0.
+            entry = anchor.split("@")[0]
+            went = self.store.q(
+                "SELECT skipped FROM reminders WHERE child=? AND tag=? AND sent=1 AND (anchor IN (?,?) OR (? AND substr(anchor, 1, ?)=?)) ORDER BY skipped LIMIT 1",
+                (cid, tag, anchor, entry, "@" in anchor and at <= now, len(entry) + 1, entry + "@"),
+            )
             if went:
                 # Removed from the Inbox before it went out: not planned again for the same moment.
                 return {"at": None, "note": f"{'Removed from the list' if went[0].get('skipped') else 'Sent'} for the last one · {note}".strip(" ·")}
@@ -1167,6 +1216,13 @@ class Nudges:
 
     # ---- delivery routing (called by the delivery thread for every reminder it is about to send)
     def route(self, rem: dict) -> tuple[str, int | None, bool]:
+        """Where a tap goes, with more than one child to that child (captureLogHandoff in src/lib/nudges.ts)."""
+        url, user_id, skip = self._route(rem)
+        if len(self.names) > 1 and rem.get("child") in self.names and not url.startswith("/calendar"):
+            url += f"{'&' if '?' in url else '?'}child={rem['child']}"
+        return url, user_id, skip
+
+    def _route(self, rem: dict) -> tuple[str, int | None, bool]:
         """(url the tap opens, user the push is for or None for everyone, skip)."""
         tag, source = rem.get("tag") or "", rem.get("source") or ""
         child = rem.get("child")

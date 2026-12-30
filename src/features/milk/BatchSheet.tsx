@@ -10,8 +10,7 @@ import { describeApiError } from '../../lib/api/client'
 import { companion, type MilkBag } from '../../lib/api/companion'
 import type { Id } from '../../lib/api/types'
 import { batchFor, FORTIFIED_KEEP_HOURS, type FortifySettings } from '../../lib/fortify'
-import { bagStamp, expectedExpiry, formatMl, newClientKey, nightBottleSources, planBatch, toMl } from '../../lib/milk'
-import { parseDate } from '../../lib/time'
+import { bagStamp, formatMl, madeAheadUntil, newClientKey, nightBottleSources, planBatch, toMl } from '../../lib/milk'
 import { convertVolume, volumeLabel, type VolumeUnit } from '../../lib/units'
 import { useFormulaMake, type FormulaKitchen } from './FormulaMake'
 import { AmountStepper, JugPic, Tag } from './MilkKit'
@@ -67,12 +66,7 @@ export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify 
   const tooSmall = Boolean(batch?.recipe.tooSmall)
   /** The stash covers the batch, so it can be made (and counted down as bottles are poured). */
   const covered = plan.takes.length > 0 && !plan.short
-  const goodUntil = () => {
-    const pumped = Math.min(...plan.takes.map((t) => parseDate(t.bag.pumped_at).getTime()))
-    const thawed = plan.takes.filter((t) => t.bag.thawed && t.bag.thawed_at).map((t) => parseDate(t.bag.thawed_at!).getTime())
-    const milk = expectedExpiry({ pumpedAt: new Date(pumped), location: 'fridge', thawedAt: thawed.length ? new Date(Math.min(...thawed)) : null }, windows)
-    return mix ? new Date(Math.min(milk.getTime(), now.getTime() + FORTIFIED_KEEP_HOURS * 3_600_000)) : milk
-  }
+  const goodUntil = () => madeAheadUntil(plan.takes.map((t) => t.bag), windows, mix ? new Date(now.getTime() + FORTIFIED_KEEP_HOURS * 3_600_000) : null)
   /** Bigger than she drinks while it keeps: the rest would be poured away. */
   const overADay = mix !== null && dayMl !== null && dayMl > 0 && milkMl > dayMl * 1.15
 
@@ -183,7 +177,7 @@ export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify 
               That is more than {name} takes by bottle in a day (about {formatMl(dayMl!, unit)}). A fortified batch keeps {FORTIFIED_KEEP_HOURS} hours; what is left after that is thrown away.
             </p>
           ) : null}
-          {milkMl > 0 && !tooSmall ? <p className="small muted">Pour into a clean bottle each time. What she leaves in the bottle is thrown away, never poured back.</p> : null}
+          {milkMl > 0 && !tooSmall ? <p className="small muted">Pour into a clean bottle each time. What is left in the bottle is thrown away, never poured back.</p> : null}
           {all.length ? (
             <FieldGroup title="Poured from" hint={`Soonest to expire first. Tap a bag to leave it out.${frozen ? ' Frozen milk is not used: thaw it in the fridge first.' : ''}`}>
               <SourceList all={all} left={left} takes={plan.takes} unit={unit} now={now} onToggle={toggle} />
@@ -196,7 +190,7 @@ export function BatchSheet({ open, child, name, bags, unit, now, dayMl, fortify 
                   ? `A fortified batch keeps ${FORTIFIED_KEEP_HOURS} hours from now (sooner if its milk runs out first) and is never frozen.`
                   : "A plain batch is good until its oldest milk's fridge time ends."}
               </p>
-              <p>When she is hungry, open Bottle, tap the batch and set what she drank: only that comes out of it.</p>
+              <p>At a feed, open Bottle, tap the batch and set what {name} drank: only that comes out of it.</p>
             </About>
             {mix ? <RecipeFold fortify={mix} unit={unit} /> : null}
           </div>

@@ -172,6 +172,8 @@ installing and deploying; `README.md` is the public front page (screenshots from
 - **Formula made ahead is the can's own measure** (`src/lib/formula.ts`, `milk_bags.formula`): water first, then whole level scoops, never part of one; a formula is listed by name only when its
   maker's own sheet was read, any other can is typed in, and nothing is assumed for it. It keeps 24 hours from mixing, never shares a container or a feed with breast milk (refused by the server), is logged as
   formula (`feedTypeOf`), and is never counted as breast milk (the runway, pump nudges, "keeps a stash").
+- **A timer's state is in its name** (`src/features/timer/timer-stop.ts`, `src/lib/nursing.ts`): the finish of a stopped one, the seconds of each side. What is saved is what the clock on the page showed, never the time until a save went through; a refused save keeps the tap as the finish.
+- **A screen may be left open** (the wall, Home on the counter): what it shows is read again every minute, and "today" comes from `useNow`, never from a date taken when it opened.
 - **A new entry goes out only through the outbox** (`submitEntry` in `src/lib/outbox.ts`, `PUT /entries/<key>` in `server/entries.py`; the `create`/`save` of
   `endpoints.ts` already do): it is kept on the phone first, carries its milk (`takes`), its bag and its timer in the same step, and is sent under one key until the
   server has it. Never post a new entry to Baby Buddy directly, never follow it with a second call it depends on (a stash step, a timer delete), and never

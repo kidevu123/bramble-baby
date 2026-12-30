@@ -106,8 +106,12 @@ export function judgedAge(from: AgeFrom, at: Date): AgeContext & { hold: AgeHold
   const b = asBasis(from)
   const hold = ageHold(b, at)
   // Before the due date (in the NICU or home) the age counted from it would be negative and read as expecting.
-  if (hold && b.due && startOfDay(at) < day(b.due)) return { ageMonths: 0, dayOfLife: 0, expecting: false, gestationWeeks: null, hold }
-  return { ...ageContext(normsFrom(b, at), at), hold }
+  // Months are corrected; the day of life never is: wet diapers and the first days' small feeds follow the real birth
+  // (two wet diapers a day read as typical for a ten-week-old born ten weeks early, while the server's alert said not).
+  const dayOfLife = Math.max(0, differenceInCalendarDays(startOfDay(at), day(b.birth)))
+  if (hold && b.due && startOfDay(at) < day(b.due)) return { ageMonths: 0, dayOfLife, expecting: false, gestationWeeks: null, hold }
+  const ctx = ageContext(normsFrom(b, at), at)
+  return { ...ctx, dayOfLife: ctx.expecting ? ctx.dayOfLife : dayOfLife, hold }
 }
 
 /** Months for the age-typical tables (wake windows, sleep plans, milestones): corrected, 0 before term. */

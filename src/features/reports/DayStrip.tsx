@@ -45,8 +45,9 @@ export function DayStrip({ events, day, dayStartHour, filters, now }: { events: 
   return (
     <div className="card day-strip-wrap">
       <svg viewBox={`0 0 ${W} ${H}`} className="cal day-strip" role="img" aria-label={`${format(day, 'MMM d')} hour by hour: sleep, feeds, diapers and pumping`}>
-        {Array.from({ length: 7 }, (_, i) => i * 4).map((h) => {
-          const hour = (Math.floor(dayStartHour) + h) % 24
+        {/* Whole hours at their own place: a day that starts at 6:30 has its first mark, 7a, half an hour in. */}
+        {Array.from({ length: 7 }, (_, i) => i * 4 + Math.ceil(dayStartHour) - dayStartHour).filter((h) => h <= 24).map((h) => {
+          const hour = Math.round(dayStartHour + h) % 24
           const xx = PAD_L + (h / 24) * innerW
           return (
             <g key={h}>

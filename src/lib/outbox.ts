@@ -31,6 +31,8 @@ export interface BagDraft {
   notes?: string
   windows?: MilkWindows
   travel_code?: string
+  /** Shared by the pumping sheet and its label sheet, so one session's milk is one bag whichever is heard first. */
+  client_key?: string
 }
 
 export interface EntryExtra {
@@ -362,11 +364,14 @@ export function flush(): Promise<void> {
     load()
     emit()
     const done = new Map<string, number>()
+    let left = false
     for (;;) {
       const item = outbox().find((i) => sendable(i) && done.get(i.key) !== i.rev)
-      if (!item) return
+      if (!item) return left ? retryLater() : undefined
       done.set(item.key, item.rev)
-      if (!(await sendOne(item))) return retryLater()
+      const went = await sendOne(item)
+      if (went === 'stop') return retryLater()
+      if (went === 'later') left = true
     }
   }
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
@@ -378,31 +383,34 @@ export function flush(): Promise<void> {
 
 const sendable = (i: OutboxItem) => !i.problem && !inFlight.has(i.key) && !i.takes?.some((t) => t.bag < 0)
 
-/** False when there is no point in going on (nobody there, or signed out). */
-async function sendOne(item: OutboxItem): Promise<boolean> {
+/**
+ * 'stop' when there is no point in going on (nobody there, or signed out); 'later' when the companion itself answered that
+ * this one could not be saved just now: the entries behind it still go out (one bad entry used to hold up every later feed).
+ */
+async function sendOne(item: OutboxItem): Promise<'done' | 'later' | 'stop'> {
   try {
     if (item.gone) {
       await api<void>(`/bramble/entries/${item.key}`, { method: 'DELETE' })
       drop(item.key)
       for (const l of sentListeners) l(item, { entry: null, bag: null, note: null }, true)
-      return true
+      return 'done'
     }
     settle(item, await send(item, true), true)
-    return true
+    return 'done'
   } catch (err) {
     const what = outcomeOf(err)
     const now = find(item.key)
     if (what === 'waiting' || what === 'signin') {
       if (now && !now.tried) put({ ...now, tried: true })
       if (!(err instanceof ApiError)) void ping()
-      return false
+      return what === 'waiting' && err instanceof ApiError && err.body && typeof err.body === 'object' ? 'later' : 'stop'
     }
     if (what === 'gone' || !now) drop(item.key)
     else if (now.rev === item.rev) {
       const { describe, twin } = problemOf(err as ApiError)
       put({ ...now, gone: undefined, problem: { kind: what === 'twin' ? 'twin' : 'refused', text: describe, twin } })
     }
-    return true
+    return 'done'
   }
 }
 

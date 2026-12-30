@@ -30,6 +30,7 @@ class BabyBuddy(BaseHTTPRequestHandler):
     after = False  # save, then drop the connection
     down = False
     no_tags = False
+    timers_stuck = False
 
     def _send(self, status: int, body=None):
         raw = json.dumps(body).encode() if body is not None else b""
@@ -65,6 +66,7 @@ class BabyBuddy(BaseHTTPRequestHandler):
             if "end" in body and any(bs.parse_iso(r["start"]) < bs.parse_iso(body["end"]) and bs.parse_iso(r["end"]) > bs.parse_iso(body["start"]) for r in table.values()):
                 return self._send(400, {"non_field_errors": ["Another entry intersects the specified time period."]})
             row = {"id": cls.next_id, "tags": [], "notes": "", **body}
+            row["notes"] = row["notes"].strip()  # as Django's forms and serializers do
             cls.next_id += 1
             table[row["id"]] = row
             if cls.after:
@@ -78,6 +80,8 @@ class BabyBuddy(BaseHTTPRequestHandler):
         if self.command == "PATCH":
             row.update(body)
         if self.command == "DELETE":
+            if cls.timers_stuck and m.group(1) == "timers":
+                return self._send(500)
             del table[row["id"]]
             return self._send(204)
         return self._send(200, row)
@@ -114,6 +118,7 @@ class EntriesTest(unittest.TestCase):
 
     def setUp(self):
         BabyBuddy.rows, BabyBuddy.after, BabyBuddy.down, BabyBuddy.no_tags = {}, False, False, False
+        BabyBuddy.timers_stuck = False
         for t in ("entries_sent", "milk_bags", "milk_uses", "milk_travel_labels", "activities"):
             self.app.store.x(f"DELETE FROM {t}")
 
@@ -254,6 +259,72 @@ class EntriesTest(unittest.TestCase):
         self.assertLessEqual(bs.parse_iso(answer["entry"]["end"]), datetime.now(timezone.utc))
         self.assertIn("already stopped", self.call("PUT", "/entries/key-00016", ask)[1]["detail"])
         self.assertEqual(self.call("PUT", "/entries/key-00017", {**ask, "late": True})[0], 400)  # Baby Buddy's own rule: they overlap
+
+    def test_a_note_ending_in_a_space_is_found_again_after_a_lost_reply(self):
+        BabyBuddy.after = True
+        ask = {"kind": "changes", "body": {"child": 1, "time": iso(minutes=5), "wet": True, "solid": False, "notes": "Rash looks better \n", "tags": []}}
+        self.assertEqual(self.call("PUT", "/entries/key-00030", ask)[0], 503)
+        BabyBuddy.after = False
+        self.assertEqual(self.call("PUT", "/entries/key-00030", {**ask, "late": True})[0], 200)
+        self.assertEqual(len(BabyBuddy.rows["changes"]), 1)
+
+    def test_a_note_added_later_leaves_what_the_other_phone_did_meanwhile(self):
+        start = iso(hours=5)
+        body = {"child": 1, "start": start, "end": iso(hours=4, minutes=40), "amount": 90, "tags": [], "notes": ""}
+        ask = {"kind": "pumping", "body": body, "bag": {"pumped_at": start, "volume_ml": 90, "location": "fridge"}}
+        bag = self.call("PUT", "/entries/key-00031", ask)[1]["bag"]
+        self.call("PATCH", f"/milk/{bag['id']}", {"location": "freezer"}, token="mom")
+        again = self.call("PUT", "/entries/key-00031", {**ask, "body": {**body, "notes": "Left first"}, "late": True})[1]
+        self.assertEqual((again["entry"]["notes"], again["bag"]["location"], again["bag"]["thawed"]), ("Left first", "freezer", False))
+        # The same for a feed: her correction of the amount and the milk stays, his note is added.
+        bag = self.bag()
+        body = {**self.bottle(60), "notes": ""}
+        ask = {"kind": "feedings", "body": body, "takes": [{"bag": bag["id"], "amount_ml": 60}], "at": body["start"]}
+        feed = self.call("PUT", "/entries/key-00032", ask)[1]["entry"]["id"]
+        BabyBuddy.rows["feedings"][feed]["amount"] = 40
+        self.call("PUT", f"/milk/feeding/{feed}", {"takes": [{"bag": bag["id"], "amount_ml": 40}]}, token="mom")
+        self.call("PUT", "/entries/key-00032", {**ask, "body": {**body, "notes": "Sleepy"}, "late": True})
+        self.assertEqual((BabyBuddy.rows["feedings"][feed]["amount"], BabyBuddy.rows["feedings"][feed]["notes"], self.left(bag)), (40, "Sleepy", 60))
+
+    def test_a_refused_save_leaves_the_bag_its_label_sheet_had_made(self):
+        bag = self.bag(90)
+        body = {"child": 1, "start": iso(hours=2), "end": iso(hours=1, minutes=40), "amount": 90, "tags": []}
+        draft = {"id": bag["id"], "pumped_at": bag["pumped_at"], "volume_ml": 90, "location": "fridge"}
+        self.assertEqual(self.call("PUT", "/entries/key-00033", {"kind": "pumping", "body": body, "bag": {**draft, "travel_code": "ZZZZZZ"}})[0], 400)
+        now = self.call("GET", f"/milk/{bag['id']}")[1]
+        self.assertEqual((now["status"], now["pumping_id"], BabyBuddy.rows["pumping"]), ("stored", None, {}))
+        saved = self.call("PUT", "/entries/key-00033", {"kind": "pumping", "body": body, "bag": draft})[1]
+        self.assertEqual((saved["bag"]["id"], saved["bag"]["status"]), (bag["id"], "stored"))
+
+    def test_the_label_and_save_of_one_sheet_are_one_bag_whichever_comes_first(self):
+        start = iso(hours=2)
+        body = {"child": 1, "start": start, "end": iso(hours=1, minutes=40), "amount": 90, "tags": []}
+        for key, first in (("sheet-key-0001", "label"), ("sheet-key-0002", "save")):
+            BabyBuddy.rows.pop("pumping", None)
+            self.app.store.x("DELETE FROM milk_bags")
+            label = lambda: self.call("POST", "/milk", {"child": 1, "pumped_at": start, "volume_ml": 80, "client_key": key})  # noqa: B023, E731
+            save = lambda: self.call("PUT", f"/entries/{key}-e", {"kind": "pumping", "body": body, "bag": {"pumped_at": start, "volume_ml": 90, "location": "fridge", "client_key": key}})  # noqa: B023, E731
+            for step in (label, save) if first == "label" else (save, label):
+                self.assertIn(step()[0], (200, 201))
+            bags = self.call("GET", "/milk?child=1")[1]
+            self.assertEqual([(b["volume_ml"], b["pumping_id"] is not None) for b in bags], [(90, True)], first)
+
+    def test_a_timer_that_would_not_stop_is_tried_again(self):
+        BabyBuddy.rows["timers"] = {901: {"id": 901}}
+        BabyBuddy.timers_stuck = True
+        ask = {"kind": "sleep", "body": {"child": 1, "start": iso(hours=2), "end": iso(hours=1), "nap": True}, "timer": 901}
+        self.assertEqual(self.call("PUT", "/entries/key-00034", ask)[0], 503)
+        BabyBuddy.timers_stuck = False
+        self.assertEqual(self.call("PUT", "/entries/key-00034", {**ask, "late": True})[0], 200)
+        self.assertEqual((BabyBuddy.rows["timers"], len(BabyBuddy.rows["sleep"])), ({}, 1))
+
+    def test_formula_and_breast_milk_are_not_one_feed(self):
+        bag = self.bag()
+        made = self.call("POST", "/milk/batch", {"child": 1, "formula_ml": 200, "mix": "x"})[1]
+        body = self.bottle(60)
+        both = [{"bag": bag["id"], "amount_ml": 30}, {"bag": made["id"], "amount_ml": 30}]
+        self.assertIn("two bottles", self.call("PUT", "/entries/key-00035", {"kind": "feedings", "body": body, "takes": both})[1]["detail"])
+        self.assertEqual(self.feeds(), [])
 
     def test_the_companions_own_entries_and_a_login_without_tags(self):
         ask = {"kind": "activities", "body": {"child": 1, "type": "bath", "start": iso(hours=1), "end": None, "notes": "", "tags": ["caregiver:dad"]}}

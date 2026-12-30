@@ -92,6 +92,24 @@ class ReadTest(unittest.TestCase):
         self.assertEqual(found(event("DTSTART:20270105T100000", "DURATION:PT1H"))[0]["start"], "2027-01-05T10:00")
         self.assertEqual(found(event("DTSTART;TZID=/freeassociation.sourceforge.net/America/Chicago:20270105T100000"))[0]["start"], "2027-01-05T11:00")
 
+    def test_the_zones_microsoft_and_others_write(self):
+        """Outlook names zones in its own words; the file's own rules, or the offset in the name, say what they are."""
+        rules = ["BEGIN:VTIMEZONE", "TZID:Israel Standard Time", "BEGIN:STANDARD", "DTSTART:16010101T020000", "TZOFFSETFROM:+0300", "TZOFFSETTO:+0200", "RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10", "END:STANDARD",
+                 "BEGIN:DAYLIGHT", "DTSTART:16010101T020000", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0300", "RRULE:FREQ=YEARLY;BYDAY=-1FR;BYMONTH=3", "END:DAYLIGHT", "END:VTIMEZONE"]
+        body = event("DTSTART;TZID=Israel Standard Time:20270105T170000", "DTEND;TZID=Israel Standard Time:20270105T180000").split("\n")
+        self.assertEqual([e["start"] for e in found("\n".join(body[:1] + rules + body[1:]))], ["2027-01-05T10:00"])
+        for name, clock in (('"(UTC-08:00) Pacific Time (US & Canada)"', "2027-01-05T12:00"), ("tzone://Microsoft/Utc", "2027-01-05T04:00")):
+            with self.subTest(name):
+                self.assertEqual([e["start"] for e in found(event(f"DTSTART;TZID={name}:20270105T090000", f"DTEND;TZID={name}:20270105T100000"))], [clock])
+
+    def test_a_night_over_the_clock_change_ends_when_it_says(self):
+        (e,) = found(event("DTSTART;TZID=America/New_York:20270313T220000", "DTEND;TZID=America/New_York:20270314T070000"))
+        self.assertEqual((e["start"], e["end"]), ("2027-03-13T22:00", "2027-03-14T07:00"))
+
+    def test_a_day_left_out_by_its_date_alone(self):
+        starts = [e["start"] for e in found(event("DTSTART;TZID=America/New_York:20270105T090000", "DTEND;TZID=America/New_York:20270105T100000", "RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE;VALUE=DATE:20270112"))]
+        self.assertEqual(starts, ["2027-01-05T09:00", "2027-01-19T09:00"])
+
     def test_what_nobody_can_read_leaves_the_rest(self):
         broken = GOOGLE.replace("END:VCALENDAR", "BEGIN:VEVENT\r\nDTSTART:soon\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:no start\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20270101T000000\r\nRRULE:FREQ=SECONDLY\r\nEND:VEVENT\r\nEND:VCALENDAR")
         self.assertEqual(len(found(broken)), len(found(GOOGLE)))

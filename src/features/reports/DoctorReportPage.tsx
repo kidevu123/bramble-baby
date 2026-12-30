@@ -9,7 +9,7 @@ import { useChildEvents, useGrowth } from '../../hooks/useEvents'
 import { useNow } from '../../hooks/useNow'
 import { usePrefs } from '../../hooks/usePrefs'
 import { buildDoctorReport, MAX_VISIT_DAYS, reportText, type ReportAverage, type ReportWindow } from '../../lib/doctor-report'
-import { ageBasis, judgedMonths } from '../../lib/preterm'
+import { ageBasis, ageHold, judgedMonths } from '../../lib/preterm'
 import { FENTON } from '../../lib/science'
 import { calorieTracking } from '../../lib/calories'
 import { isStandalone } from '../../lib/push'
@@ -179,7 +179,8 @@ export function DoctorReportPage() {
   const months = judgedMonths(basis, now)
   // The list her age has reached; before the first one (a 2-month visit often falls at 8 weeks), the one coming.
   const lists = checklistsFor(months)
-  const list = lists.due ?? lists.next
+  // While held (the NICU, or before the due date) nothing is asked of an age.
+  const list = ageHold(basis, now) ? null : (lists.due ?? lists.next)
   const progress = list ? checkpointProgress(list, loggedByTitle(loggedMilestones)) : null
   const sinceVisit = loggedMilestones
     .filter((m) => m.date >= format(report.range.from, 'yyyy-MM-dd') && m.date <= format(report.range.to, 'yyyy-MM-dd'))
@@ -343,7 +344,7 @@ export function DoctorReportPage() {
                     {target ? (
                       <span className="rd-key-item">
                         <i className="rd-swatch is-target" />
-                        150–180 mL/kg at her weight
+                        150–180 mL/kg at this weight
                       </span>
                     ) : null}
                   </figcaption>

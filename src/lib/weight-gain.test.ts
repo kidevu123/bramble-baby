@@ -50,9 +50,11 @@ describe('the step since the last weighing', () => {
     // The owner's Hatch on Oct 11–12: 5 lb 6.5 oz at 10:36 AM, then 5 lb 5.75 oz at 6:13 PM: −21 g.
     const g = weightGain([w(1, '2026-10-11', 5 + 6.5 / 16, '10:36 AM'), w(2, '2026-10-12', 5 + 5.75 / 16, 'Hatch Grow scale · 6:13 PM')], 'lb', birth, 20)
     expect(Math.round(g.sinceLast!.grams)).toBe(-21)
-    expect(stepCompares(g)).toBe('6:13 PM vs 10:36 AM yesterday')
+    expect(stepCompares(g, new Date('2026-10-12T20:00:00'))).toBe('6:13 PM vs 10:36 AM yesterday')
     const older = weightGain([w(1, '2026-10-09', 5.3, '9:03 AM'), w(2, '2026-10-12', 5.35, '6:13 PM')], 'lb', birth, null)
-    expect(stepCompares(older)).toBe('6:13 PM vs 9:03 AM Oct 9')
+    expect(stepCompares(older, new Date('2026-10-12T20:00:00'))).toBe('6:13 PM vs 9:03 AM Oct 9')
+    // read a week later: 'yesterday' would be the wrong day
+    expect(stepCompares(g, new Date('2026-10-20T09:00:00'))).toBe('6:13 PM Oct 12 vs 10:36 AM Oct 11')
   })
   it('uses the dates alone when a weighing has no clock', () => {
     const g = weightGain([w(1, '2026-10-11', 5.3, ''), w(2, '2026-10-12', 5.35, '6:13 PM')], 'lb', birth, null)
@@ -79,12 +81,15 @@ describe('gain words', () => {
     expect(formatPerDay(1.2, 'lb')).toBe('+1 g/day')
   })
   it('judges the week against the doctor’s goal, or the typical band without one', () => {
-    expect(gainVerdict(weightGain(weights, 'lb', birth, 20), 'lb')).toBe("On the doctor's 20 g/day: +20 g/day (0.7 oz) over the last 8 days.")
-    expect(gainVerdict(weightGain(weights, 'lb', birth, 30), 'lb')).toBe("Below the doctor's 30 g/day: +20 g/day (0.7 oz) over the last 8 days, 10 g/day short.")
-    expect(gainVerdict(weightGain(weights, 'lb', birth, null), 'lb')).toBe('+20 g/day (0.7 oz) over the last 8 days, below the typical 21–29 g/day for this age.')
-    expect(gainVerdict(weightGain(weights.slice(1), 'lb', birth, null), 'lb')).toBe('+23 g/day (0.8 oz) since yesterday, within the typical 21–29 g/day for this age.')
-    expect(gainVerdict(weightGain(weights.slice(2), 'lb', birth, null), 'lb')).toBeNull()
-    expect(gainRate(weightGain(weights, 'lb', birth, null))!.over).toBe('over the last 8 days')
+    const day = new Date('2026-10-09T18:00:00')
+    expect(gainVerdict(weightGain(weights, 'lb', birth, 20), 'lb', day)).toBe("On the doctor's 20 g/day: +20 g/day (0.7 oz) over the last 8 days.")
+    expect(gainVerdict(weightGain(weights, 'lb', birth, 30), 'lb', day)).toBe("Below the doctor's 30 g/day: +20 g/day (0.7 oz) over the last 8 days, 10 g/day short.")
+    expect(gainVerdict(weightGain(weights, 'lb', birth, null), 'lb', day)).toBe('+20 g/day (0.7 oz) over the last 8 days, below the typical 21–29 g/day for this age.')
+    expect(gainVerdict(weightGain(weights.slice(1), 'lb', birth, null), 'lb', day)).toBe('+23 g/day (0.8 oz) since yesterday, within the typical 21–29 g/day for this age.')
+    expect(gainVerdict(weightGain(weights.slice(2), 'lb', birth, null), 'lb', day)).toBeNull()
+    expect(gainRate(weightGain(weights, 'lb', birth, null), day)!.over).toBe('over the last 8 days')
+    // Read nine days later the same step names its days.
+    expect(gainRate(weightGain(weights.slice(1), 'lb', birth, null), new Date('2026-10-18T09:00:00'))!.over).toMatch(/^from \w{3} \d+ to \w{3} \d+$/)
   })
 })
 
@@ -157,7 +162,7 @@ describe('the gain since the goal was given', () => {
     expect(gainVerdict(waiting, 'kg')).toBe("The doctor's 20 g/day counts from Oct 12; it is measured once two weighings a day apart are in since then.")
     expect(weekBesideGoal(waiting)).toBe(true)
     expect(weightGain([...nicu, ...since], 'kg', birth, 20, undefined, 'soon').sinceGoal).toBeNull()
-    expect(gainVerdict(weightGain([...nicu, ...since], 'kg', birth, 20), 'kg')).toMatch(/over the last 7 days/)
+    expect(gainVerdict(weightGain([...nicu, ...since], 'kg', birth, 20), 'kg')).toMatch(/from Oct \d+ to Oct \d+/)
   })
   it('keeps the week beside it once the goal is older than the week', () => {
     const r = weightGain([...nicu, ...since], 'kg', birth, 20, undefined, '2026-09-22')

@@ -68,3 +68,22 @@ describe('the line under the page’s name', () => {
     expect(waitingWords({ link: 'down', items: [item({ problem: { kind: 'twin', text: '' } }), item({ key: 'b' })], readAt, now })).toEqual({ text: '1 entry needs you', tone: 'attention' })
   })
 })
+
+describe('sent, and no answer heard', () => {
+  const sent = item({ tried: true, takes: [{ bag: 3, amount_ml: 60 }] })
+  it('the feed is there once, not beside the server’s own row of it', () => {
+    const rows = [{ id: 77, start: '2026-12-20T12:00:00Z', amount: 60 }, { id: 78, start: '2026-12-20T12:00:00Z', amount: 90 }]
+    expect(withWaiting(rows, [sent], 1, 'feedings', day).map((r) => r.id)).toEqual([78, -5])
+    expect(withWaiting(rows, [item({})], 1, 'feedings', day).map((r) => r.id)).toEqual([77, 78, -5]) // never sent: another feed
+  })
+  it('its milk has left the bag once', () => {
+    const use = { id: 1, bag: 3, feeding_id: 77, amount_ml: 60, kind: 'bottle' as const, at: '2026-12-20T12:01:05Z', by_user: null }
+    const [b] = stashWithWaiting([bag({ remaining_ml: 40, uses: [use] })], [sent], 1, windows)
+    expect(b).toMatchObject({ remaining_ml: 40, status: 'stored' })
+    expect(b.uses).toHaveLength(1)
+  })
+  it('its bag is in the stash once', () => {
+    const pump = item({ kind: 'pumping', tried: true, bag: { pumped_at: '2026-12-20T06:00:00Z', volume_ml: 100, location: 'fridge' } })
+    expect(stashWithWaiting([bag({ pumping_id: 9 })], [pump], 1, windows)).toHaveLength(1)
+  })
+})

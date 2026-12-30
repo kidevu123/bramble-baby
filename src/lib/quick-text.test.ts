@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseQuickText } from './quick-text'
+import { parseQuickText, isTwoThings } from './quick-text'
 import type { UnitPrefs } from './units'
 
 const now = new Date('2026-10-09T15:30:00')
@@ -126,4 +126,31 @@ describe('parseQuickText', () => {
     expect(parse('wet diaper')!.prefill.kind).toBe('diaper')
   })
 
+})
+
+describe('phrases that used to be misread', () => {
+  it('a dot in a clock, a bare hour after yesterday, and halves', () => {
+    expect(parse('bottle 60ml 2.15pm')?.prefill).toMatchObject({ kind: 'bottle', amount: 60, at: at(14, 15) })
+    expect(parse('bottle 90 yesterday 9')?.prefill).toMatchObject({ kind: 'bottle', amount: 90, at: at(21, 0, -1) })
+    expect(parse('bottle yesterday 3 oz', oz)?.prefill).toMatchObject({ kind: 'bottle', amount: 3 })
+    expect(parse('1/2 oz bottle', oz)?.prefill).toMatchObject({ amount: 0.5 })
+    expect(parse('bottle 2 1/2 oz', oz)?.prefill).toMatchObject({ amount: 2.5 })
+    expect(parse('bottle 3½ oz', oz)?.prefill).toMatchObject({ amount: 3.5 })
+  })
+  it('the minutes of each side without the word', () => {
+    expect(parse('nursed left 10 right 5 at 1pm')).toMatchObject({ prefill: { kind: 'nursing', side: 'both', left: 10, right: 5, minutes: 15, at: at(13) }, summary: 'Nursing · left 10 min, right 5 min · 1:00 PM' })
+    expect(parse('right 5, left 12')?.prefill).toMatchObject({ left: 12, right: 5 })
+  })
+  it('a dose is not a bottle', () => {
+    expect(parse('tylenol 1.25 ml 2pm')).toBeNull()
+    expect(parse('vitamin d 1 ml')).toBeNull()
+    expect(parse('bottle 90 with vitamin d')?.prefill).toMatchObject({ kind: 'bottle', amount: 90 })
+  })
+  it('two entries in one line are not half taken', () => {
+    for (const s of ['bottle 60 and wet diaper', 'pumped 90, bottle 60', 'fed 3 oz breast milk and 1 oz formula']) {
+      expect(isTwoThings(s)).toBe(true)
+      expect(parse(s)).toBeNull()
+    }
+    for (const s of ['wet and dirty diaper', 'nursed left 10 and right 5', '1 h and 20 min nap', 'note bottle and diaper bag', 'weight 5 lb and 6 oz', 'fed breast milk and formula 90']) expect(isTwoThings(s)).toBe(false)
+  })
 })

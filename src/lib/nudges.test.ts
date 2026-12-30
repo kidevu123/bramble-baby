@@ -1,5 +1,6 @@
+import { loadPrefs } from './prefs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { captureLogHandoff, clearLogHandoff, clockLabel, describePlan, nudgeSummary, peekLogHandoff, pumpCadenceValue, DEFAULT_NUDGE_SETTINGS } from './nudges'
+import { captureLogHandoff, clearLogHandoff, clockLabel, describePlan, nudgeSummary, peekLogHandoff, pumpCadenceValue, DEFAULT_NUDGE_SETTINGS, captureChild } from './nudges'
 
 describe('nudge settings helpers', () => {
   it('maps pump cadence minutes to the segmented value and back', () => {
@@ -66,5 +67,21 @@ describe('push click hand-off', () => {
     const { loc } = fakeLocation('?log=diaper')
     captureLogHandoff(loc, (loc as unknown as { __hist: History }).__hist)
     expect(peekLogHandoff(Date.now() + 10 * 60_000)).toBeNull()
+  })
+})
+
+describe('whose reminder was tapped', () => {
+  it('chooses that child and leaves the rest of the address', () => {
+    localStorage.clear()
+    history.replaceState(null, '', '/?log=bottle&child=7')
+    expect(captureChild()).toBe(7)
+    expect(location.search).toBe('?log=bottle')
+    expect(loadPrefs().selectedChild).toBe(7)
+    expect(captureChild()).toBeNull()
+    history.replaceState(null, '', '/milk?child=x')
+    expect(captureChild()).toBeNull()
+    expect(location.search).toBe('')
+    expect(loadPrefs().selectedChild).toBe(7)
+    history.replaceState(null, '', '/')
   })
 })

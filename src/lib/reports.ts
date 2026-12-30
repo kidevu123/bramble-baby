@@ -13,11 +13,11 @@ import { compareDiapers, compareFeeds, compareSleep, diaperNormFor, feedingNormF
 import { holdNote, judgedAge, type AgeFrom } from './preterm'
 import { percentileAt, placedLabel, type Placed } from './growth-reference'
 import { formatDurationShort, formatTime, parseDate, parseDuration as parseDur } from './time'
-import { convertLength, convertVolume, convertWeight, formatLength, formatTemp, formatWeight, roundTo, volumeLabel, type UnitPrefs, type VolumeUnit } from './units'
+import { convertLength, convertVolume, convertWeight, formatLength, formatTemp, formatWeight, tidyOz, volumeLabel, type UnitPrefs, type VolumeUnit } from './units'
 
 /** A glance figure: whole mL, one decimal of oz ("12.2 oz", not "12.18 oz"). */
 export function tidyVolume(amount: number, unit: VolumeUnit): string {
-  return `${unit === 'oz' ? roundTo(amount, 1) : Math.round(amount)} ${volumeLabel(unit)}`
+  return `${unit === 'oz' ? tidyOz(amount) : Math.round(amount)} ${volumeLabel(unit)}`
 }
 
 export type GlanceKey = 'sleep' | 'feeds' | 'diapers' | 'pumping'
@@ -189,7 +189,9 @@ export function rangeOverview(events: EventSets, child: Child, units: UnitPrefs,
   const feedAvg = avg(feedCounts)
   const feedNorm = feedingNormFor(ctx.ageMonths, ctx.dayOfLife)
   const feedStatus = !held && feedAvg > 0 ? bandStatus(feedAvg, feedNorm.feedsPerDay, 0.5) : 'none'
-  const bottleAvg = avg(summaries.map((s) => s.bottleVolume))
+  // Over the days with feeds, as the Feeding card has it: a day of nursing alone is a day of no bottles.
+  const feedDays = summaries.filter((s) => s.feedCount > 0)
+  const bottleAvg = feedDays.length ? feedDays.reduce((a, s) => a + s.bottleVolume, 0) / feedDays.length : 0
   rows.push({
     key: 'feeds',
     label: 'Feeding',

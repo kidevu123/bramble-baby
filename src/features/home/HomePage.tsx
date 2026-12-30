@@ -179,9 +179,9 @@ export function HomePage() {
               <div className="today-chips">
                 <span className="chip soft-sleep text-sleep">{formatDurationShort(summary.sleepSeconds)} sleep</span>
                 <span className="chip soft-feeding text-feeding">
-                  {summary.feedCount} feeds{summary.bottleVolume ? ` · ${formatVolume(summary.bottleVolume, prefs.units.volume)}` : ''}
+                  {summary.feedCount} {summary.feedCount === 1 ? 'feed' : 'feeds'}{summary.bottleVolume ? ` · ${formatVolume(summary.bottleVolume, prefs.units.volume)}` : ''}
                 </span>
-                <span className="chip soft-diaper text-diaper">{summary.diaperCount} diapers</span>
+                <span className="chip soft-diaper text-diaper">{summary.diaperCount} {summary.diaperCount === 1 ? 'diaper' : 'diapers'}</span>
               </div>
             ) : null}
           </div>

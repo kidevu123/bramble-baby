@@ -181,7 +181,7 @@ describe('dayExtras', () => {
   it('shows only what was measured on the day, with the change since the measurement before', () => {
     const oct7 = dayExtras(empty, growth, child, DEFAULT_UNITS, null, new Date('2026-10-07T12:00:00'), now)
     expect(oct7.map((r) => r.key)).toEqual(['weight'])
-    expect(oct7[0].value).toBe('7 lb 14 oz')
+    expect(oct7[0].value).toBe('7 lb 14.5 oz')
     expect(oct7[0].detail).toBe('Oct 7 · +8 oz (227 g) since Oct 1')
     const oct1 = dayExtras(empty, growth, child, DEFAULT_UNITS, null, new Date('2026-10-01T12:00:00'), now)
     expect(oct1.map((r) => r.key)).toEqual(['weight', 'height'])
