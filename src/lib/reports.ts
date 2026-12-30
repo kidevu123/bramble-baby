@@ -6,7 +6,7 @@
 import { addDays, differenceInCalendarDays, format, isSameDay, startOfDay } from 'date-fns'
 import type { Child, GrowthEntry } from './api/types'
 import { ACTIVITY_LABEL, dayWindow, isPotty, summarizeDay, type EventSets, type GrowthSets, type TimelineItem } from './events'
-import { dayCalories, weightForDay, type CalorieTracking } from './calories'
+import { dayCalories, needFor, needKcal, weightForDay, type CalorieTracking } from './calories'
 import { decodeSolidsNotes } from './foods'
 import { growthEntryTime } from './growth-note'
 import { compareDiapers, compareFeeds, compareSleep, diaperNormFor, feedingNormFor, feverStatus, fToC, sleepNormFor, type NormStatus, type Sex } from './science'
@@ -317,7 +317,7 @@ export function dayExtras(events: EventSets, growth: GrowthSets | undefined, chi
   if (ctx.expecting) return []
   const out: ExtraStat[] = []
   // Calories switched on (Settings › Calories & fortifying): the day's total by bottle leads, per kg by the weighing
-  // that applied, against the doctor's goal. Nursing has no volume, so it is named as left out.
+  // that applied, against what a day needs (the doctor's goal, else the average). Nursing has no volume, so it is named as left out.
   if (calories) {
     const feeds = events.feedings.filter((f) => {
       const d = parseDate(f.start)
@@ -326,8 +326,11 @@ export function dayExtras(events: EventSets, growth: GrowthSets | undefined, chi
     const c = dayCalories(feeds, units.volume, calories.fortify)
     if (c.bottles) {
       const kg = weightForDay((growth?.weights ?? []).map((w) => ({ kg: convertWeight(w.weight, units.weight, 'kg'), at: growthAt(w) })), win.end)
-      const parts = [`${c.bottles} bottle${c.bottles === 1 ? '' : 's'}`]
-      if (kg) parts.push(`${Math.round(c.kcal / kg)} kcal/kg${calories.goal ? ` of the doctor's ${calories.goal}` : ''}`)
+      const need = needFor(kg, ctx, sex, calories.goal)
+      const parts: string[] = []
+      if (need) parts.push(need.from === 'doctor' ? `doctor's goal ${needKcal(need)}` : `about ${needKcal(need)} needed on average`)
+      if (kg) parts.push(`${Math.round(c.kcal / kg)} kcal/kg`)
+      parts.push(`${c.bottles} bottle${c.bottles === 1 ? '' : 's'}`)
       if (c.nursing) parts.push('nursing not counted')
       if (now >= win.start && now < win.end) parts.push('so far today')
       out.push({ key: 'calories', label: 'Calories', value: `${Math.round(c.kcal)} kcal`, detail: parts.join(' · '), cat: 'feed' })

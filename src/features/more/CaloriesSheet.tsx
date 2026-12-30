@@ -5,13 +5,18 @@ import { Button } from '../../components/ui/Button'
 import { FieldGroup, PillChoice, TextField } from '../../components/ui/Field'
 import { Segmented } from '../../components/ui/Segmented'
 import { Sheet } from '../../components/ui/Sheet'
+import { useAgeBasis } from '../../hooks/useAgeBasis'
 import { useChildren } from '../../hooks/useChildren'
 import { useChildSettings } from '../../hooks/useChildSettings'
+import { useGrowth } from '../../hooks/useEvents'
 import { usePrefs } from '../../hooks/usePrefs'
-import { calorieTracking, TYPICAL_KCAL_PER_KG, type CalorieTracking } from '../../lib/calories'
+import { averageKcal, calorieTracking, needFor, needKcal, type CalorieTracking } from '../../lib/calories'
 import type { ChildSettings } from '../../lib/api/companion'
 import { FORMULA_KCAL_PER_OZ, POWDERS, powderLimit, recipeFor, recipeText, STRENGTHS, strengthText, validStrength, type FortifySettings, type FortifyWith } from '../../lib/fortify'
-import { convertVolume, formatVolume } from '../../lib/units'
+import type { Child } from '../../lib/api/types'
+import { judgedAge } from '../../lib/preterm'
+import { growthAt } from '../../lib/reports'
+import { convertVolume, convertWeight, formatVolume, formatWeight } from '../../lib/units'
 import { RecipeChart } from '../milk/Recipe'
 import '../milk/milk.css'
 
@@ -27,7 +32,7 @@ export function CaloriesSheet({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <Sheet open={open} title="Calories & fortifying" onClose={onClose}>
       <CaloriesEditor
-        name={child.first_name}
+        child={child}
         tracking={calorieTracking(settings)}
         goal={settings.calorieGoal ?? null}
         fortify={settings.fortify ?? null}
@@ -46,9 +51,16 @@ const FORMULA_OPTIONS = [FORMULA_KCAL_PER_OZ, ...STRENGTHS].map((s) => ({ value:
 
 type CaloriesPatch = Pick<ChildSettings, 'caloriesOn' | 'calorieGoal' | 'fortify' | 'formulaKcalPerOz'>
 
-function CaloriesEditor({ name, tracking, goal, fortify, formulaKcal, onSave }: { name: string; tracking: CalorieTracking | null; goal: number | null; fortify: FortifySettings | null; formulaKcal: number; onSave: (patch: CaloriesPatch) => void }) {
+function CaloriesEditor({ child, tracking, goal, fortify, formulaKcal, onSave }: { child: Child; tracking: CalorieTracking | null; goal: number | null; fortify: FortifySettings | null; formulaKcal: number; onSave: (patch: CaloriesPatch) => void }) {
   const { prefs } = usePrefs()
+  const name = child.first_name
   const unit = prefs.units.volume
+  // What a day needs at the latest weighing: the average to set the doctor's number beside, and that number in calories.
+  const growth = useGrowth(child.id)
+  const { settings } = useChildSettings(child.id)
+  const age = useAgeBasis(child)
+  const latest = [...(growth.data?.weights ?? [])].sort((a, b) => growthAt(b).getTime() - growthAt(a).getTime())[0]
+  const kg = latest ? convertWeight(latest.weight, prefs.units.weight, 'kg') : null
   // Off keeps what was set (the goal, the recipe), so turning it back on brings it all back.
   const [tracked, setTracked] = useState<'off' | 'on'>(tracking ? 'on' : 'off')
   const [goalText, setGoalText] = useState(goal === null ? '' : String(goal))
@@ -68,6 +80,8 @@ function CaloriesEditor({ name, tracking, goal, fortify, formulaKcal, onSave }: 
 
   const goalNum = goalText.trim() === '' ? null : Number(goalText)
   const goalProblem = goalNum !== null && !(goalNum >= 50 && goalNum <= 250) ? 'A calorie goal is between 50 and 250 kcal per kg a day.' : null
+  const need = needFor(kg, judgedAge(age, new Date()), settings.sex ?? null, goalNum && !goalProblem ? goalNum : null)
+  const atWeight = latest ? `at ${formatWeight(latest.weight, prefs.units.weight)}` : ''
   const custom = powder === 'custom' ? { kcalPerScoop: Number(scoopKcal), gPerScoop: Number(scoopG) } : null
   const customProblem = custom && !(custom.kcalPerScoop > 0 && custom.gPerScoop > 0 && custom.kcalPerScoop / custom.gPerScoop >= 4 && custom.kcalPerScoop / custom.gPerScoop <= 6)
     ? 'Type the calories and grams in one level scoop from the can’s label (about 44 kcal in 8.7 g for most).'
@@ -87,8 +101,14 @@ function CaloriesEditor({ name, tracking, goal, fortify, formulaKcal, onSave }: 
       </FieldGroup>
       {tracked === 'on' ? (
         <>
-          <FieldGroup title="Calorie goal" hint={`What ${name}'s doctor asked for, in kcal per kg a day. Healthy babies under 6 months take about ${TYPICAL_KCAL_PER_KG[0]}–${TYPICAL_KCAL_PER_KG[1]}. Leave it empty if none was given.`}>
+          <FieldGroup title="Calorie goal" hint={`What ${name}'s doctor asked for, in kcal per kg a day. Leave it empty if none was given: History then shows the average for ${name}'s age and weight.`}>
             <TextField label="kcal per kg a day" type="number" inputMode="numeric" min={50} max={250} value={goalText} placeholder="e.g. 120" onChange={(e) => touch(setGoalText)(e.target.value)} />
+            {need ? (
+              <p className="small muted" data-testid="goal-need">
+                {need.from === 'doctor' ? `That is ${needKcal(need)} kcal a day ${atWeight}. ` : null}
+                {need.average ? `${need.from === 'doctor' ? 'The average' : 'The average need'} for this age and weight is about ${averageKcal(need.average)} a day, ${Math.round(need.average / kg!)} per kg.` : null}
+              </p>
+            ) : null}
           </FieldGroup>
           <FieldGroup title="Formula is mixed to · kcal per oz" hint="20 is the can's own recipe (Bobbie and other standard formulas). Pick another only if the doctor gave you a stronger formula recipe; each formula bottle then keeps it.">
             <PillChoice value={formula} onChange={touch(setFormula)} options={FORMULA_OPTIONS} />
@@ -136,8 +156,8 @@ function CaloriesEditor({ name, tracking, goal, fortify, formulaKcal, onSave }: 
           (studies find averages of 18–20 kcal/oz, single samples from about 12 to 30), so the numbers are close, not exact; the weight checks show whether it is enough.
         </p>
         <p>
-          <strong>The goal</strong> comes from the doctor. Healthy term babies under 6 months take about 100–120 kcal per kg a day; babies who need to catch up are often fed
-          120–150. Bramble only compares against the doctor&apos;s number.
+          <strong>The goal</strong> comes from the doctor. Without one, History shows what a healthy baby of this age and weight needs on average (FAO/WHO: about 110 kcal per kg in
+          the first month, 80 from the fourth); babies who need to catch up are often fed 120–150. Bramble only judges against the doctor&apos;s number.
         </p>
         <p>
           <strong>The recipe</strong> works out the same mix as a hospital&apos;s home chart (formula powder stirred into breast milk; every row of one such chart comes out within

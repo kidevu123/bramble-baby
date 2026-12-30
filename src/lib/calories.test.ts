@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calorieTracking, dayCalories, feedKcal, feedStrength, judgeCalories, kcalOf, mlForGoal, strengthToSave, weightForDay, withKcalTag } from './calories'
+import { calorieTracking, dayCalories, feedKcal, feedStrength, judgeCalories, kcalOf, mlForGoal, needFor, strengthToSave, weightForDay, withKcalTag } from './calories'
 import type { FortifySettings } from './fortify'
 
 const fortify: FortifySettings = { kcalPerOz: 24, with: 'powder', powder: 'standard' }
@@ -66,5 +66,22 @@ describe('calories', () => {
     expect(strengthToSave('fortified breast milk', { tracking: on, picked: null, edited: { type: 'fortified breast milk', tags: ['kcal:22'] } })).toBe(22)
     expect(strengthToSave('breast milk', { tracking: on, picked: null, edited: null })).toBeNull()
     expect(strengthToSave('fortified breast milk', { tracking: null, picked: null, edited: null })).toBeNull()
+  })
+})
+
+describe('needFor', () => {
+  const age = { ageMonths: 2, dayOfLife: 60 }
+  it("is the doctor's goal at this weight when there is one, with the average beside it", () => {
+    const need = needFor(2.722, age, 'female', 150)!
+    expect(need).toMatchObject({ from: 'doctor' })
+    expect(need.kcal).toBeCloseTo(408, 0)
+    // 88.6 × 2.722 − 99.4 burned, and (161 + 134) / 2 for growing at two months
+    expect(need.average).toBeCloseTo(289, 0)
+  })
+  it('is the average without a goal, and nothing by age while in the NICU or before the due date', () => {
+    expect(needFor(5, age, 'female', null)).toMatchObject({ from: 'average' })
+    expect(needFor(2, { ...age, hold: 'nicu' }, 'female', null)).toBeNull()
+    expect(needFor(2, { ...age, hold: 'nicu' }, 'female', 120)).toEqual({ kcal: 240, from: 'doctor', average: null })
+    expect(needFor(null, age, 'female', 120)).toBeNull()
   })
 })

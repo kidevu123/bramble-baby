@@ -12,8 +12,8 @@ import { useAgeBasis } from '../../hooks/useAgeBasis'
 import { useChildSettings } from '../../hooks/useChildSettings'
 import { ageHold, describeWeeks, holdNote, judgedAge, judgedMonths, normsFrom, postmenstrualDays, type AgeBasis, type AgeHold } from '../../lib/preterm'
 import { describePlaced, percentileAt, referenceAt, type GrowthRef } from '../../lib/growth-reference'
-import { FENTON, diaperNormFor, expectedWeightGain, feedingByWeight, feedingNormFor, feverStatus, judgeByWeight, fToC, sleepNormFor, type GrowthMetric, type NormStatus, type Sex } from '../../lib/science'
-import { convertLength, convertVolume, convertWeight } from '../../lib/units'
+import { ENERGY_SPREAD_KCAL, FENTON, SOURCES, diaperNormFor, expectedWeightGain, feedingByWeight, feedingNormFor, feverStatus, judgeByWeight, fToC, sleepNormFor, type GrowthMetric, type NormStatus, type Sex } from '../../lib/science'
+import { convertLength, convertVolume, convertWeight, type UnitPrefs } from '../../lib/units'
 import { ACTIVITY_LABEL } from '../../lib/events'
 import { isPotty, summarizeDay, type EventSets } from '../../lib/events'
 import type { DiaperChange, Weight } from '../../lib/api/types'
@@ -27,7 +27,7 @@ import { GrowthAgeChart } from './GrowthAgeChart'
 import { FentonChart } from './FentonChart'
 import { About } from '../../components/ui/About'
 import { Overview } from './Glance'
-import { bandStatus, growthAt, rangeOverview, tidyVolume } from '../../lib/reports'
+import { bandStatus, growthAt, growthPercentile, rangeOverview, tidyVolume } from '../../lib/reports'
 import { growthEntryTime } from '../../lib/growth-note'
 import { CAT_OF_GLANCE, type Cat } from './categories'
 import { comparePumps, pumpOf } from '../../lib/pumps'
@@ -36,7 +36,7 @@ import { checkDetail, checkRate, checkTally, DAY_TO_DAY_SWING_G, formatGrams, fo
 import { PumpChart } from './PumpChart'
 import { milestoneItem } from './MilestoneChecklist'
 import type { LogRequest } from '../log/LogSheet'
-import { calorieTracking, dayCalories, judgeCalories, mlForGoal, TYPICAL_KCAL_PER_KG, weightForDay, type CalorieTracking } from '../../lib/calories'
+import { calorieTracking, dayCalories, judgeCalories, mlForGoal, averageKcal, needFor, needKcal, weightForDay, type CalorieTracking, type DailyNeed } from '../../lib/calories'
 import { MILK_KCAL_PER_OZ, strengthText, type FortifySettings } from '../../lib/fortify'
 import { ML_PER_OZ } from '../../lib/units'
 import { nicuPumping } from '../../lib/nicu-pumping'
@@ -177,7 +177,7 @@ export function SummaryView({ events, child, now, span, onSpan, filters, cat, on
           </p>
         </>
       ) : null}
-      {shown === 'feed' ? <FeedSummary days={days} events={events} label={label} unit={prefs.units.volume} ageMonths={ctx.ageMonths} dayOfLife={ctx.dayOfLife} hold={ctx.hold} now={now} weights={growth.data?.weights ?? []} name={child.first_name} tracking={calorieTracking(settings)} /> : null}
+      {shown === 'feed' ? <FeedSummary days={days} events={events} label={label} unit={prefs.units.volume} ageMonths={ctx.ageMonths} dayOfLife={ctx.dayOfLife} hold={ctx.hold} now={now} weights={growth.data?.weights ?? []} name={child.first_name} tracking={calorieTracking(settings)} age={age} sex={settings.sex ?? null} /> : null}
       {shown === 'diaper' ? <DiaperSummary days={days} summaries={summaries} changes={events.changes} label={label} dayOfLife={ctx.dayOfLife} hold={ctx.hold} now={now} /> : null}
       {shown === 'pump' ? <PumpSummary days={days} summaries={summaries} label={label} unit={prefs.units.volume} events={events} child={child} now={now} age={age} /> : null}
       {shown === 'growth' ? <GrowthSummary data={growth.data} loading={growth.isLoading} child={child} sex={settings.sex ?? null} age={age} /> : null}
@@ -233,7 +233,7 @@ function TypicalLine({ text, low = false, testId }: { text: string | null; /** U
 
 type FeedMetric = 'kcal' | 'bottle' | 'count'
 
-function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, now, weights, name, tracking }: { days: Date[]; events: EventSets; label: (d: Date) => string; unit: 'ml' | 'oz'; ageMonths: number; dayOfLife: number; hold: AgeHold; now: Date; weights: Weight[]; name: string; tracking: CalorieTracking | null }) {
+function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, now, weights, name, tracking, age, sex }: { days: Date[]; events: EventSets; label: (d: Date) => string; unit: 'ml' | 'oz'; ageMonths: number; dayOfLife: number; hold: AgeHold; now: Date; weights: Weight[]; name: string; tracking: CalorieTracking | null; age: AgeBasis; sex: Sex | null }) {
   const norm = feedingNormFor(ageMonths, dayOfLife)
   const perDay = days.map((d) => {
     const feeds = events.feedings.filter((f) => startOfDay(parseDate(f.start)).getTime() === d.getTime() && f.type !== 'solid food')
@@ -257,11 +257,12 @@ function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, no
   const byWeight = Boolean(bw && 'band' in bw)
   // Only with calories switched on (Settings › Calories & fortifying), where they lead the card.
   const calorieGoal = tracking?.goal ?? null
-  const cal = tracking ? calorieView({ days, events, unit, weightUnit: prefs.units.weight, weights, now, goal: calorieGoal, fortify: tracking.fortify, hold, name }) : null
+  const cal = tracking ? calorieView({ days, events, unit, weightUnit: prefs.units.weight, weights, now, goal: calorieGoal, fortify: tracking.fortify, hold, name, age, sex, units: prefs.units, partial: onlyToday }) : null
   const calTiles = cal ? (
     <>
       <Stat name="Calories / day" value={`${Math.round(cal.kcal)} kcal`} detail={cal.nursing ? 'bottles only' : cal.perFeed ? `about ${Math.round(cal.perFeed)} a bottle` : null} testId="kcal-per-day" />
-      {cal.perKg !== null ? <Stat name="kcal / kg / day" value={String(Math.round(cal.perKg))} detail={calorieGoal ? `goal ${calorieGoal}` : hold || ageMonths >= 6 ? null : `typical ${TYPICAL_KCAL_PER_KG[0]}–${TYPICAL_KCAL_PER_KG[1]}`} tone={cal.status === 'under' ? 'missed' : cal.status === 'met' ? 'met' : undefined} testId="kcal-per-kg" /> : null}
+      {cal.need ? <Stat name="Needed / day" value={`${needKcal(cal.need)} kcal`} detail={cal.need.from === 'average' ? 'average at this age and weight' : cal.need.average ? `doctor's goal · average ${averageKcal(cal.need.average)}` : "doctor's goal"} testId="kcal-needed" /> : null}
+      {cal.perKg !== null ? <Stat name="kcal / kg / day" value={String(Math.round(cal.perKg))} detail={calorieGoal ? `goal ${calorieGoal}` : cal.needPerKg ? `average ${Math.round(cal.needPerKg)}` : null} tone={cal.status === 'under' ? 'missed' : cal.status === 'met' ? 'met' : undefined} testId="kcal-per-kg" /> : null}
     </>
   ) : null
   const nursed = perDay.some((p) => p.nursingMin > 0)
@@ -269,13 +270,14 @@ function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, no
   const typicalFeeds = `${norm.feedsPerDay[0]}–${norm.feedsPerDay[1]}`
   // One chart, and a tap changes what it shows: the same days three times over was three charts to scroll past.
   const metrics: { value: FeedMetric; label: string }[] = [
-    ...(cal && cal.perKg !== null ? [{ value: 'kcal' as const, label: 'kcal/kg' }] : []),
+    ...(cal ? [{ value: 'kcal' as const, label: 'Calories' }] : []),
     ...(perDay.some((p) => p.bottle > 0) ? [{ value: 'bottle' as const, label: `Bottle ${volumeLabel(unit)}` }] : []),
     { value: 'count', label: 'Feeds' },
   ]
   const metric = metrics.find((m) => m.value === chosen)?.value ?? metrics[0].value
-  const valueOf = (i: number) => (metric === 'kcal' ? cal?.perKgByDay[i] ?? 0 : metric === 'bottle' ? perDay[i].bottle : perDay[i].count)
-  const say = (v: number) => (metric === 'kcal' ? `${Math.round(v)} kcal/kg` : metric === 'bottle' ? formatVolume(v, unit) || `0 ${volumeLabel(unit)}` : `${Math.round(v)} feed${Math.round(v) === 1 ? '' : 's'}`)
+  const drawNeed = metric === 'kcal' && Boolean(cal?.needByDay.some((n) => n !== null))
+  const valueOf = (i: number) => (metric === 'kcal' ? cal?.kcalByDay[i] ?? 0 : metric === 'bottle' ? perDay[i].bottle : perDay[i].count)
+  const say = (v: number) => (metric === 'kcal' ? `${Math.round(v)} kcal` : metric === 'bottle' ? formatVolume(v, unit) || `0 ${volumeLabel(unit)}` : `${Math.round(v)} feed${Math.round(v) === 1 ? '' : 's'}`)
   return (
     <section className="card card-pad stack">
       <h3>Feeding</h3>
@@ -290,6 +292,7 @@ function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, no
         {nursed ? <Stat name="Nursing / day" value={formatDurationShort(avg('nursingMin') * 60)} /> : null}
         {perDay.some((p) => p.solids > 0) ? <Stat name="Solids meals" value={String(perDay.reduce((x, p) => x + p.solids, 0))} /> : null}
       </div>
+      {cal?.caution ? <TypicalLine text={cal.caution} low testId="kcal-caution" /> : null}
       {bw && 'band' in bw ? <ByWeightVerdict view={bw} unit={unit} /> : null}
       {cal?.verdict ? <TypicalLine text={cal.verdict} low={cal.status === 'under'} testId="kcal-verdict" /> : null}
       {bw && 'note' in bw ? <TypicalLine text={bw.note} /> : null}
@@ -298,18 +301,25 @@ function FeedSummary({ days, events, label, unit, ageMonths, dayOfLife, hold, no
       <StackedBars
         key={metric}
         integer={metric === 'count'}
-        days={days.map((d, i) => ({ label: label(d), date: d, parts: [{ value: valueOf(i), color: 'var(--orange)' }] }))}
+        days={days.map((d, i) => ({ label: label(d), date: d, parts: [{ value: valueOf(i), color: 'var(--orange)' }], extra: metric === 'kcal' ? cal?.extraByDay[i] : null }))}
+        targets={drawNeed ? cal?.needByDay : undefined}
         formatTick={(v) => String(Math.round(v))}
-        average={(metric === 'kcal' ? cal?.perKg : avg(metric === 'bottle' ? 'bottle' : 'count')) || undefined}
+        average={(metric === 'kcal' ? (drawNeed ? 0 : cal?.kcal) : avg(metric === 'bottle' ? 'bottle' : 'count')) || undefined}
         valueText={say}
       />
+      {drawNeed ? <ChartKey items={[{ label: 'By bottle', color: 'var(--orange)', mark: 'swatch' }, { label: calorieGoal ? "Doctor's goal" : 'Needed on average', color: 'var(--text)', mark: 'line' }]} /> : null}
       <About>
         <p>Averages count full days only; today joins once it is over.</p>
         <p>{ozText(norm.notes, unit)}</p>
         <p data-testid="kcal-note">
           Calories count bottles only: breast milk and standard formula at 20 kcal/oz, fortified milk at the strength it was mixed to. Nursing has no volume, so a day with nursing
-          is more than this. Breast milk really varies (averages of 18–20 kcal/oz in studies), so the figure is close, not exact. Healthy term babies under 6 months take about
-          100–120 kcal per kg a day; the goal, when set in Settings › Calories &amp; fortifying, is the doctor&apos;s.
+          is more than this, and so is a day with solid food. Breast milk really varies (averages of 18–20 kcal/oz in studies), so the figure is close, not exact.
+        </p>
+        <p data-testid="need-note">
+          What a day needs is the doctor&apos;s goal at {name}&apos;s weight when one is set in Settings › Calories &amp; fortifying. Without one it is the{' '}
+          <a href={SOURCES.find((s) => s.id === 'fao-energy-2004')?.url} target="_blank" rel="noreferrer">FAO/WHO average</a> for healthy babies of this age and weight, from two weeks to a year old: about 110
+          kcal per kg in the first month, 95 in the third and 80 from the fourth. Babies of the same weight differed by about {ENERGY_SPREAD_KCAL} kcal a day either way, so it is a place to
+          look from, not a target. It leaves out babies born early or small, who need more to catch up. The amount of milk by weight is a rougher rule that does not fall with age, so from about three months it asks for more than this.
         </p>
         <p data-testid="by-weight-note">
           By weight: about 150–180 mL per kg a day, which holds the AAP&apos;s rough rule of 2½ oz per pound inside it, and never more than about 32 oz (960 mL). It applies from two weeks to six months. Babies regulate their own intake: the AAP says a baby who is growing, gaining and content is likely taking the right amount, and a breastfed baby can level off around 750–800 mL a day from one to six months whatever they weigh. The weight checks on the Growth card are what settles it.
@@ -330,29 +340,43 @@ interface CalorieView {
   perFeed: number | null
   /** Average kcal per kg a day (each day by the weighing that applied), null with no weighing. */
   perKg: number | null
-  perKgByDay: (number | null)[]
+  /** Calories, and what the day needed at that day's weight and age. */
+  kcalByDay: number[]
+  needByDay: (number | null)[]
+  extraByDay: (string | null)[]
+  /** What a day needs over the same days as `kcal` (null without a weighing), and the average per kg. */
+  need: DailyNeed | null
+  needPerKg: number | null
+  /** Said beside an average that does not cover this baby. */
+  caution: string | null
   nursing: boolean
   status: ReturnType<typeof judgeCalories>
   verdict: string | null
 }
 
 /** Calories by bottle over the range: a day, a bottle, per kg against the doctor's goal. Null with no bottle volume. */
-function calorieView({ days, events, unit, weightUnit, weights, now, goal, fortify, hold, name }: { days: Date[]; events: EventSets; unit: 'ml' | 'oz'; weightUnit: Parameters<typeof formatWeight>[1]; weights: Weight[]; now: Date; goal: number | null; fortify: FortifySettings | null; hold: AgeHold; name: string }): CalorieView | null {
+function calorieView({ days, events, unit, weightUnit, weights, now, goal, fortify, hold, name, age, sex, units, partial }: { days: Date[]; events: EventSets; unit: 'ml' | 'oz'; weightUnit: Parameters<typeof formatWeight>[1]; weights: Weight[]; now: Date; goal: number | null; fortify: FortifySettings | null; hold: AgeHold; name: string; age: AgeBasis; sex: Sex | null; units: UnitPrefs; /** Only today has bottles so far: a day not over is not judged. */ partial: boolean }): CalorieView | null {
   const byDay = days.map((d) => dayCalories(events.feedings.filter((f) => isSameDay(parseDate(f.start), d)), unit, fortify))
   const used = averagedDays(byDay.map((c) => c.kcal), days, now)
   if (!used.length) return null
   const points = weights.map((w) => ({ kg: convertWeight(w.weight, weightUnit, 'kg'), at: growthAt(w) }))
-  const perKgByDay = days.map((d, i) => {
-    const kg = weightForDay(points, addDays(d, 1))
-    return kg && byDay[i].kcal > 0 ? byDay[i].kcal / kg : null
-  })
+  const kgByDay = days.map((d) => weightForDay(points, addDays(d, 1)))
+  const perKgByDay = kgByDay.map((kg, i) => (kg && byDay[i].kcal > 0 ? byDay[i].kcal / kg : null))
+  const needs = days.map((d, i) => needFor(kgByDay[i], judgedAge(age, d), sex, goal))
   const kcal = used.reduce((s, i) => s + byDay[i].kcal, 0) / used.length
   const bottles = used.reduce((s, i) => s + byDay[i].bottles, 0) / used.length
   const kgDays = used.filter((i) => perKgByDay[i] !== null)
   const perKg = kgDays.length ? kgDays.reduce((s, i) => s + (perKgByDay[i] ?? 0), 0) / kgDays.length : null
   const nursing = used.some((i) => byDay[i].nursing)
+  // Solid food is not counted either, so bottles alone cannot say whether a goal was met.
+  const solids = used.some((i) => events.feedings.some((f) => f.type === 'solid food' && isSameDay(parseDate(f.start), days[i])))
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
+  const over = used.flatMap((i) => (needs[i] ? [{ need: needs[i], kg: kgByDay[i]! }] : []))
+  const needed = mean(over.map((n) => n.need.kcal))
+  const averages = over.flatMap((n) => (n.need.average === null ? [] : [{ kcal: n.need.average, perKg: n.need.average / n.kg }]))
+  const need: DailyNeed | null = needed === null ? null : { kcal: needed, from: goal ? 'doctor' : 'average', average: mean(averages.map((a) => a.kcal)) }
   const unknown = used.some((i) => byDay[i].unknown)
-  const status = perKg !== null ? judgeCalories(perKg, goal, nursing) : null
+  const status = perKg !== null && !partial ? judgeCalories(perKg, goal, nursing || solids) : null
   const latest = latestWeight(weights)
   const kg = latest ? convertWeight(latest.weight, weightUnit, 'kg') : null
   // What the bottles averaged (breast milk, formula and fortified as logged): the volume that reaches the goal at it.
@@ -360,13 +384,18 @@ function calorieView({ days, events, unit, weightUnit, weights, now, goal, forti
   const strength = usedMl > 0 ? (used.reduce((s, i) => s + byDay[i].kcal, 0) / usedMl) * ML_PER_OZ : (fortify?.kcalPerOz ?? MILK_KCAL_PER_OZ)
   const vol = (ml: number) => tidyVolume(convertVolume(ml, 'ml', unit), unit)
   const parts: string[] = []
-  if (goal && perKg !== null && nursing) parts.push(`Nursing is not measured, so bottles alone cannot show whether ${name} reaches the doctor's ${goal} kcal/kg.`)
+  if (goal && perKg !== null && (nursing || solids)) parts.push(`${nursing ? 'Nursing is not measured' : 'Solid food is not counted'}, so bottles alone cannot show whether ${name} reaches the doctor's ${goal} kcal/kg.`)
   else if (status === 'under' && perKg !== null) parts.push(`Under the doctor's goal.${kg && latest ? ` At ${strengthText(strength)}, ${goal} kcal/kg is about ${vol(mlForGoal(goal!, kg, strength))} a day at ${formatWeight(latest.weight, weightUnit)}.` : ''}`)
   else if (status === 'met' && perKg !== null) parts.push(`${perKg < goal! ? 'Close to' : 'On'} the doctor's goal.`)
   else if (perKg === null && goal) parts.push(`Log a weight to see kcal per kg against the doctor's ${goal}.`)
   if (unknown) parts.push('Some fortified bottles have no strength on them and count at 20 kcal/oz; set it in Settings › Calories & fortifying.')
   if (hold && !goal) parts.length = 0
-  return { kcal, perFeed: bottles >= 1 ? kcal / bottles : null, perKg, perKgByDay, nursing, status, verdict: parts.join(' ') || null }
+  // The average is for healthy babies born at term: beside a baby it leaves out, that is said in the open.
+  const place = latest ? growthPercentile(latest, age, sex, units) : NaN
+  const why = age.due ? `${name} was born early` : place < 2.5 ? `${name}'s weight is under the lowest line on the growth chart` : null
+  const caution = need?.from === 'average' && why ? `This average is for healthy babies born at term. ${why}, and catching up takes more: ask the doctor for a goal, then set it in Settings › Calories & fortifying.` : null
+  const extraByDay = needs.map((n, i) => [n ? `${n.from === 'doctor' ? 'goal' : 'needed'} ${needKcal(n)}` : null, perKgByDay[i] !== null ? `${Math.round(perKgByDay[i]!)} kcal/kg` : null].filter(Boolean).join(' · ') || null)
+  return { kcal, perFeed: bottles >= 1 ? kcal / bottles : null, perKg, kcalByDay: byDay.map((c) => c.kcal), needByDay: needs.map((n) => n?.kcal ?? null), extraByDay, need, needPerKg: mean(averages.map((a) => a.perKg)), caution, nursing: nursing || solids, status, verdict: parts.join(' ') || null }
 }
 
 const latestWeight = (weights: Weight[]): Weight | undefined => [...weights].sort((a, b) => growthAt(b).getTime() - growthAt(a).getTime())[0]

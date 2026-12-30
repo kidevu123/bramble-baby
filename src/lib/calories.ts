@@ -7,18 +7,18 @@
  * past. Without a tag, breast milk and standard formula count at 20 kcal/oz and fortified milk at the household's
  * strength. Nursing has no volume, so its calories are unknown: a day with nursing is "bottles only", never judged.
  *
- * Targets (said in the app, set by the doctor): healthy term babies under 6 months take about 100–120 kcal/kg a day
- * (Merck Manual), and catch-up growth is planned around 120–150 (NASPGHAN estimates about 150 for under-ones).
- * There is no verdict against those bands; only against the doctor's own number, when it is set.
+ * What a day needs (`needFor`): the doctor's goal times the weight when there is a goal, else the average for a healthy
+ * baby of that age and weight (FAO/WHO/UNU, science/energy.ts). Catch-up growth is planned higher, around 120–150
+ * kcal/kg (NASPGHAN estimates about 150 for under-ones), which only the doctor's goal says. There is a verdict
+ * against the doctor's own number alone, never against the average.
  */
 import type { Feeding } from './api/types'
 import { FORMULA_KCAL_PER_OZ, MILK_KCAL_PER_OZ, validStrength, type FortifySettings } from './fortify'
+import { averageEnergyNeed, type AgeContext, type Sex } from './science'
 import { convertVolume, ML_PER_OZ, type VolumeUnit } from './units'
 
 const PREFIX = 'kcal:'
 
-/** Under 6 months, a healthy term baby's usual range (kcal/kg/day). Shown, never judged against. */
-export const TYPICAL_KCAL_PER_KG: [number, number] = [100, 120]
 /** A daily average this far under the doctor's goal reads as under it. */
 export const GOAL_SLACK = 0.05
 
@@ -103,6 +103,28 @@ export function weightForDay(weights: { kg: number; at: Date }[], dayEnd: Date):
   const before = sorted.filter((w) => w.at.getTime() <= dayEnd.getTime())
   return (before.length ? before[before.length - 1] : sorted[0]).kg
 }
+
+export interface DailyNeed {
+  /** What the day needs, in kcal: the doctor's goal at this weight, else the average. */
+  kcal: number
+  from: 'doctor' | 'average'
+  /** The average for a healthy baby of this age and weight; null in the first two weeks, from a year on and while held. */
+  average: number | null
+}
+
+/** What a day needs at this weight and age; null with neither a doctor's goal nor an age the average covers. */
+export function needFor(kg: number | null, age: Pick<AgeContext, 'ageMonths' | 'dayOfLife'> & { hold?: unknown }, sex: Sex | null, goal: number | null): DailyNeed | null {
+  if (!kg || kg <= 0) return null
+  const average = age.hold ? null : averageEnergyNeed(kg, age.ageMonths, age.dayOfLife, sex)
+  if (goal) return { kcal: goal * kg, from: 'doctor', average }
+  return average === null ? null : { kcal: average, from: 'average', average }
+}
+
+/** The average as it is written: to the nearest 10 kcal, since babies of one weight differ by ten times that. */
+export const averageKcal = (kcal: number) => Math.round(kcal / 10) * 10
+
+/** What a day needs as it is written: the doctor's number whole, the average to the nearest 10. */
+export const needKcal = (need: DailyNeed) => (need.from === 'doctor' ? Math.round(need.kcal) : averageKcal(need.kcal))
 
 export type GoalStatus = 'under' | 'met'
 

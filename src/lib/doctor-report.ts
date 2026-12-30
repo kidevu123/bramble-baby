@@ -17,7 +17,7 @@ import { describePlaced, referenceAt, valueOnLine, type GrowthRef } from './grow
 import { asBasis, correctedAgeText, describeWeeks, judgedAge, type AgeFrom } from './preterm'
 import { FENTON, diaperNormFor, feedingNormFor, feverStatus, fToC, sleepNormFor, type Sex } from './science'
 import { formatAge, formatDurationShort, parseDate, parseDuration } from './time'
-import { dayCalories, TYPICAL_KCAL_PER_KG, weightForDay } from './calories'
+import { dayCalories, needFor, weightForDay } from './calories'
 import type { FortifySettings } from './fortify'
 import { convertVolume, convertWeight, formatLength, formatTemp, formatVolume, formatWeight, volumeLabel, type UnitPrefs } from './units'
 import { formatGrams, formatPerDay, gainVerdict, spanDays, weightGain, type WeightGain } from './weight-gain'
@@ -401,7 +401,16 @@ export function buildDoctorReport(events: EventSets, growth: GrowthSets | undefi
     const kcal = avgOf(whole, (d) => d.kcal)
     if (kcal.days) averages.push({ key: 'kcal', label: 'Calories by bottle a day', value: `${Math.round(kcal.value)} kcal`, num: kcal.value, band: null, typical: null, loggedDays: kcal.days })
     const perKg = avgOf(whole, (d) => d.kcalPerKg ?? 0)
-    if (perKg.days && calories) averages.push({ key: 'kcalkg', label: calories.goal ? `kcal per kg a day (goal ${calories.goal})` : 'kcal per kg a day', value: String(Math.round(perKg.value)), num: perKg.value, band: ctx.hold || ctx.ageMonths >= 6 ? null : [TYPICAL_KCAL_PER_KG[0], TYPICAL_KCAL_PER_KG[1]], typical: ctx.hold || ctx.ageMonths >= 6 ? null : band(TYPICAL_KCAL_PER_KG[0], TYPICAL_KCAL_PER_KG[1]), loggedDays: perKg.days })
+    if (perKg.days && calories) {
+      // The average need over the same days, each at its own weight and age: no band, since babies differ widely.
+      const needs = whole.flatMap((d) => {
+        const kg = d.kcalPerKg !== null ? weightForDay(weighings, addDays(d.date, 1)) : null
+        const average = needFor(kg, judgedAge(age, d.date), sex, null)?.average
+        return kg && average ? [average / kg] : []
+      })
+      const typical = needs.length ? `${Math.round(needs.reduce((a, b) => a + b, 0) / needs.length)} for this age and weight` : null
+      averages.push({ key: 'kcalkg', label: calories.goal ? `kcal per kg a day (goal ${calories.goal})` : 'kcal per kg a day', value: String(Math.round(perKg.value)), num: perKg.value, band: null, typical, loggedDays: perKg.days })
+    }
     const nursing = avgOf(whole, (d) => d.nursingMinutes)
     // A day's total minutes has no band: the science gives minutes a side per feed, which beside a day's
     // total would read as six times over.

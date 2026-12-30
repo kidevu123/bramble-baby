@@ -137,6 +137,9 @@ describe('buildDoctorReport', () => {
     const avg = rep.averages.find((a) => a.key === 'kcalkg')!
     expect(avg.label).toBe('kcal per kg a day (goal 120)')
     expect(avg.value).toBe('48')
+    // 2.27 kg at 20 days: 88.6 × 2.27 − 99.4 burned and 176 for growing, 122 kcal per kg
+    expect(avg.typical).toBe('122 for this age and weight')
+    expect(avg.band).toBeNull()
     expect(rep.averages.find((a) => a.key === 'kcal')?.value).toBe('108 kcal')
   })
   it('runs from the last visit to this one, with the gain the doctor compares and the chart against the goal', () => {

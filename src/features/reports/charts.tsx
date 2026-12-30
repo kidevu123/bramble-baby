@@ -32,8 +32,8 @@ export interface BarDay {
  * so each gridline sits exactly at its label; `integer` keeps count axes on whole numbers. A tap on a bar (or a
  * slide along them, or the arrow keys) shows its value and day above it; a tap away puts it away.
  */
-export function StackedBars({ days, unit, formatTick, average, integer = false, valueText, partText }: { days: BarDay[]; unit?: string; formatTick: (v: number) => string; average?: number; integer?: boolean; /** The readout's value ("9 feeds", "445 mL"); the axis format when absent. */ valueText?: (v: number) => string; /** A stacked bar's part in the readout ("Wet 2"); the value's format when absent. */ partText?: (v: number) => string }) {
-  const { top: max, ticks } = niceTicks(Math.max(integer ? 1 : 0, ...days.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), average ?? 0) || 1, 4, integer)
+export function StackedBars({ days, unit, formatTick, average, integer = false, valueText, partText, targets }: { days: BarDay[]; unit?: string; formatTick: (v: number) => string; average?: number; integer?: boolean; /** The readout's value ("9 feeds", "445 mL"); the axis format when absent. */ valueText?: (v: number) => string; /** A stacked bar's part in the readout ("Wet 2"); the value's format when absent. */ partText?: (v: number) => string; /** What each day is read against, as one stepped line across the bars (what a day needs); in place of the average. */ targets?: (number | null)[] }) {
+  const { top: max, ticks } = niceTicks(Math.max(integer ? 1 : 0, ...days.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), average ?? 0, ...(targets ?? []).map((t) => t ?? 0)) || 1, 4, integer)
   const W = 320
   const H = 160
   const padL = 34
@@ -89,6 +89,7 @@ export function StackedBars({ days, unit, formatTick, average, integer = false, 
             </g>
           )
         })}
+        {targets ? <path d={targetPath(targets, (i) => colX(i) - gap / 2, bw + gap, (v) => 6 + innerH - (v / max) * innerH)} className="bars-need" data-testid="bars-need" /> : null}
         {average ? (
           <g className="bars-avg-group">
             <line x1={padL} x2={W - 6} y1={6 + innerH - (average / max) * innerH} y2={6 + innerH - (average / max) * innerH} className="bars-avg" />
@@ -101,6 +102,11 @@ export function StackedBars({ days, unit, formatTick, average, integer = false, 
       {text && picked !== null ? <ChartTip x={colX(picked) + bw / 2} y={topOf(picked)} W={W} H={H} text={text} /> : null}
     </div>
   )
+}
+
+/** A step a day, joined where the next day has one too. */
+function targetPath(targets: (number | null)[], x: (i: number) => number, w: number, y: (v: number) => number): string {
+  return targets.map((t, i) => (t === null ? '' : `${i > 0 && targets[i - 1] !== null ? 'L' : 'M'}${x(i)} ${y(t)}H${x(i) + w}`)).join('')
 }
 
 /** Simple line chart for growth points over time. */

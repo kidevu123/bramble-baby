@@ -14,6 +14,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.13.0',
+    date: 'Dec 30',
+    items: [
+      'Calories needed beside calories taken in. History › Trends › Feeding shows what {name} needs a day, and a line across the daily bars shows which days reached it.',
+      'With a goal from the doctor, that goal is what is needed. Without one it is the FAO/WHO average for a healthy baby of the same age and weight, from two weeks to a year old.',
+      'It shows once calories are switched on (Settings › Calories & fortifying) and a weight is logged. An average is a guide, not a target: a baby who is catching up needs more.',
+    ],
+  },
+  {
     version: '2.12.0',
     date: 'Dec 30',
     items: [

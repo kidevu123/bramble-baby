@@ -18,6 +18,13 @@
   stroke-width: 1.5;
   stroke-dasharray: 4 4;
 }
+/* What a day needs, over the bars. */
+.bars-need {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
 .bars-avg-label {
   font-size: 9px;
   font-weight: 700;

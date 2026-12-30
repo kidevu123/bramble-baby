@@ -182,6 +182,8 @@ installing and deploying; `README.md` is the public front page (screenshots from
   fortification and calorie goal are `settings.fortify` / `settings.calorieGoal` (Settings › Calories & fortifying); recipes
   come only from `recipeFor` in `src/lib/fortify.ts` (several bottles mixed at once from `batchFor`: the milk together, one measure, each bottle its share). Calories are a household switch (`settings.caloriesOn`, off by default):
   read them only through `calorieTracking(settings)` (null when off), and save a bottle's tag only through `strengthToSave`.
+  What a day needs comes only from `needFor`: the doctor's goal at that weight, else the FAO/WHO average for the age and weight (`src/lib/science/energy.ts`), never a figure from memory
+  or a flat range. Only the doctor's goal is judged against; where the average leaves a baby out (born early, very small) the card says so in the open, not in a fold.
 - A pumping entry's pump is a `pump:<name>` tag beside the `caregiver:` tag (`src/lib/pumps.ts`); every write of a pumping
   entry sends its full tag list through `withPumpTag`, so neither tag is lost on an edit. The pump list is `settings.pumps`
   (Settings › Pumps), never hard-coded in a sheet.
