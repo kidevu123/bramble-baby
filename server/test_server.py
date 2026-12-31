@@ -114,6 +114,47 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/widget/claim", {"code": many[0]}, token=None)[0], 410)
         self.assertEqual(self.call("POST", "/widget/claim", {"code": many[-1]}, token=None)[0], 200)
 
+    def test_the_widget_reads_everything_in_one_answer(self):
+        asked = []
+
+        class Reader:
+            def list(self, token, path, **query):
+                asked.append((token, path, query))
+                return {
+                    "/api/feedings/": [{"id": 1, "child": 61, "start": "2026-12-31T10:00:00Z", "type": "breast milk", "method": "bottle", "amount": 100, "notes": "private", "tags": ["caregiver:sam"]}],
+                    "/api/changes/": [{"id": 2, "time": "2026-12-31T09:00:00Z", "wet": True, "solid": False, "tags": ["potty"], "notes": "private"}],
+                    "/api/pumping/": [],
+                }[path]
+
+        real, self.app.nudges.bb = self.app.nudges.bb, Reader()
+        try:
+            self.call("PUT", "/settings/61", {"storageUnits": {"volume": "ml"}, "sex": "female"})
+            pumped = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+            self.assertEqual(self.call("POST", "/milk", {"child": 61, "pumped_at": pumped, "volume_ml": 90, "location": "fridge"})[0], 201)
+            status, look = self.call("GET", "/widget/look/61", prefix="/bramble")
+            self.assertEqual(status, 200)
+            self.assertEqual(look["feedings"], [{"start": "2026-12-31T10:00:00Z", "type": "breast milk", "method": "bottle", "amount": 100}])
+            self.assertEqual(look["changes"], [{"time": "2026-12-31T09:00:00Z", "wet": True, "solid": False, "tags": ["potty"]}])
+            self.assertEqual((look["pumping"], look["settings"]), ([], {"nicu": None, "storageUnits": {"volume": "ml"}}))
+            self.assertEqual([(b["kind"], b["remaining_ml"], b["volume_ml"], sorted(b)) for b in look["milk"]], [("bag", 90, 90, ["expires_at", "kind", "remaining_ml", "spot", "volume_ml"])])
+            # As whoever asks, for that child, three days back.
+            self.assertEqual({(t, q["child"]) for t, _, q in asked}, {("good", 61)})
+            self.assertEqual(self.call("GET", "/widget/look/61", token="bad")[0], 401)
+            self.assertEqual(self.call("GET", "/widget/look/x")[0], 400)
+            self.assertNotEqual(self.call("POST", "/widget/look/61", {})[0], 200)
+
+            def stop(code):
+                def fail(*_, **__):
+                    raise bs.hatch_mod.Halt(code, "Baby Buddy answered")
+                return fail
+
+            # The widget says "sign in again" to a 401 and that Bramble is in trouble to a 503: never the one for the other.
+            for code, answer in (("babybuddy_auth", 401), ("babybuddy", 503)):
+                self.app.nudges.bb.list = stop(code)
+                self.assertEqual(self.call("GET", "/widget/look/61")[0], answer)
+        finally:
+            self.app.nudges.bb = real
+
     def test_health_is_public_and_reports_push(self):
         status, body = self.call("GET", "/health", token=None)
         self.assertEqual(status, 200)

@@ -12,7 +12,6 @@ import { useNow } from '../../hooks/useNow'
 import { usePeople } from '../../hooks/usePeople'
 import { usePrefs } from '../../hooks/usePrefs'
 import { buildTimeline, type TimelineItem } from '../../lib/events'
-import { hhmmToHours } from '../../lib/time'
 import { formatDayLabel } from '../../lib/time'
 import { LogSheet, type LogRequest } from '../log/LogSheet'
 import { CalendarView } from './CalendarView'
@@ -24,7 +23,7 @@ import { DayExtras, DayGlance, DayLog } from './Glance'
 import { DayStrip } from './DayStrip'
 import { dayExtras, dayGlance, dayLog, type ExtraKey, type GlanceKey } from '../../lib/reports'
 import type { Child } from '../../lib/api/types'
-import { dayKey, dayOf, fetchDays, readView, reportToday, writeView, type Span, type View } from './view-state'
+import { dayKey, dayOf, fetchDays, readView, writeView, type Span, type View } from './view-state'
 import './reports.css'
 
 /** The day's rows above its log: what no entry below says by itself. The rest are entries in the log. */
@@ -69,16 +68,15 @@ function ReportsBody({ child }: { child: Child }) {
   const [view, setView] = useState<View>(saved.view)
   const [cat, setCat] = useState<Cat>(saved.cat)
   const [span, setSpan] = useState<Span>(saved.span)
-  const startHourNow = () => (settings.reportDayStart === 'day' ? hhmmToHours(settings.dayStart) : 0)
-  const [day, setDay] = useState(() => dayOf(saved, new Date(), startHourNow()))
-  // Showing "today" follows today (past midnight, past the day start); a day paged to stays put.
+  const [day, setDay] = useState(() => dayOf(saved, new Date()))
+  // Showing "today" follows today (past midnight); a day paged to stays put.
   const followingToday = useRef(!saved.day)
   const [request, setRequest] = useState<LogRequest | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Moves while the page stays open (the day strip's now line, Next day across midnight, today's glance).
   const now = useNow(60_000)
   const nowKey = now.toDateString()
-  useEffect(() => writeView(child.id, { view, cat, span, day: followingToday.current ? null : dayKey(day, new Date(), startHourNow()) }), [child.id, view, cat, span, day]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => writeView(child.id, { view, cat, span, day: followingToday.current ? null : dayKey(day, new Date()) }), [child.id, view, cat, span, day]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pagedBack = Math.round((startOfDay(now).getTime() - day.getTime()) / 86_400_000)
   const days = fetchDays(span, pagedBack)
@@ -98,26 +96,23 @@ function ReportsBody({ child }: { child: Child }) {
     setCat(CAT_OF_GLANCE[key])
     setView('trends')
   }, [])
-  // The tiles, the extras and the strip count the same day: from the day-start time when History is set to
-  // "day starts at", else midnight to midnight.
-  const dayStartHour = startHourNow()
-  const today = reportToday(now, dayStartHour)
+  const today = startOfDay(now)
   useEffect(() => {
     if (followingToday.current && day.getTime() !== today.getTime()) setDay(today)
   }, [today.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
   // The Day view honours the filters like the strip: a category switched off in History's
   // settings has no tile and no row (its Trends tab is gone too, so a tap would land on Overview).
   const glance = useMemo(
-    () => (view === 'day' && !loading ? dayGlance(events, child, prefs.units, day, now, dayStartHour, age).filter((g) => filters[GLANCE_FILTER[g.key]] !== false) : []),
-    [events, child, prefs.units, day, now, view, filters, loading, dayStartHour, age],
+    () => (view === 'day' && !loading ? dayGlance(events, child, prefs.units, day, now, age).filter((g) => filters[GLANCE_FILTER[g.key]] !== false) : []),
+    [events, child, prefs.units, day, now, view, filters, loading, age],
   )
   const extras = useMemo(
-    () => (view === 'day' && !loading ? dayExtras(events, growth.data, child, prefs.units, settings.sex ?? null, day, now, dayStartHour, age, tracking).filter((e) => filters[e.cat === 'feed' ? 'feeding' : e.cat] !== false) : []),
-    [events, growth.data, child, prefs.units, settings.sex, day, now, view, filters, loading, dayStartHour, age, tracking],
+    () => (view === 'day' && !loading ? dayExtras(events, growth.data, child, prefs.units, settings.sex ?? null, day, now, age, tracking).filter((e) => filters[e.cat === 'feed' ? 'feeding' : e.cat] !== false) : []),
+    [events, growth.data, child, prefs.units, settings.sex, day, now, view, filters, loading, age, tracking],
   )
   // Everything logged that day, by kind, in the same window and through the same filters as the tiles: the way to
   // check a day was logged in full.
-  const log = useMemo(() => (view === 'day' && !loading ? dayLog(timeline, day, dayStartHour) : []), [timeline, day, dayStartHour, view, loading])
+  const log = useMemo(() => (view === 'day' && !loading ? dayLog(timeline, day) : []), [timeline, day, view, loading])
   const openCategory = useCallback((c: Cat) => {
     setCat(c)
     setView('trends')
@@ -174,7 +169,7 @@ function ReportsBody({ child }: { child: Child }) {
           </div>
         ) : null}
         {view === 'day' && !loading ? <DayGlance stats={glance} onOpen={openCat} /> : null}
-        {view === 'day' && !loading ? <DayStrip events={events} day={day} dayStartHour={dayStartHour} filters={filters} now={now} /> : null}
+        {view === 'day' && !loading ? <DayStrip events={events} day={day} filters={filters} now={now} /> : null}
         {view === 'day' && !loading ? <DayExtras rows={extras.filter((e) => ROW_EXTRAS.includes(e.key))} onOpen={openCategory} /> : null}
         {view === 'day' && !loading ? <DayLog groups={log} notes={extras} onEdit={onEdit} names={names} /> : null}
         {events.isError ? (

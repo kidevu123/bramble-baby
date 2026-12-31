@@ -32,7 +32,7 @@ wallpaper showing through, and draws the rest in white; Dark or Auto there is ea
 switch for the whole Home Screen, icons included. In the usual look Apple's documentation has no see-through ground for a widget, so there
 it keeps a plain one, with tinted glass panes on it.
 
-Run the script again to preview it, change the child or units, or remove the sign-in from the phone.
+Run the script again to preview it, check the connection, change the child or units, or remove the sign-in from the phone.
 
 ## Good to know
 
@@ -47,7 +47,11 @@ Run the script again to preview it, change the child or units, or remove the sig
   always says "As of 2:14 PM". Look in Bramble before feeding on the strength of it. To hear about it
   at once, turn on Settings › Notifications › When the other person logs.
 - **It needs the same connection as Bramble.** Where Bramble does not open, it shows the last answers and "Not reached", once they are more than
-  15 minutes old. A question that fails is asked twice more first.
+  15 minutes old. A question that fails is asked twice more first. "Bramble error 502" means it was reached and something is wrong on the server.
+  Once the answers are over two hours old the clocks stop and the times stand in their place ("4:26 PM · Wed"): something was probably logged since.
+- **Why it was not reached:** run the script in Scriptable and tap **Check the connection**. It asks once from the app and lists how the widget's own
+  last looks went, in iOS's words. If the app gets through and the widget does not, and your Bramble has an address on the home network, see that
+  Scriptable is on in iPhone Settings › Privacy & Security › Local Network.
 - **A tap opens Safari**, not the Home Screen app: iOS gives a widget no way to open that one. Sign in there once.
 - **It only reads**, and never asks for a password: the copied code is traded once for your sign-in, which is kept in the iPhone's Keychain, where every script in
   Scriptable can read it: run only scripts you trust there.

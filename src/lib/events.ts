@@ -1,5 +1,5 @@
 import { pumpOf } from './pumps'
-import { addDays } from 'date-fns'
+import { addDays, startOfDay } from 'date-fns'
 import type { Activity, Contraction, Milestone } from './api/companion'
 import { bottleFinish } from './bottle-finish'
 import { kcalOf } from './calories'
@@ -272,20 +272,15 @@ export interface DaySummary {
   pumpVolume: number
 }
 
-/**
- * The span a day covers when it starts at `startHour` (0 = midnight; History can start the day at the
- * child's day start, e.g. 8 = 8 AM to 8 AM). Calendar day, not 24 h: DST days are 23 or 25 hours long.
- */
-export function dayWindow(day: Date, startHour = 0): { start: Date; end: Date } {
-  const start = new Date(day)
-  start.setHours(Math.floor(startHour), Math.round((startHour % 1) * 60), 0, 0)
+/** A day, midnight to midnight, the same on Home and in History. Calendar day, not 24 h: DST days are 23 or 25 hours long. */
+export function dayWindow(day: Date): { start: Date; end: Date } {
+  const start = startOfDay(day)
   return { start, end: addDays(start, 1) }
 }
 
-/** Totals for one day (midnight to midnight, or from `startHour` as `dayWindow` says). Sleep counts the
- *  portion of each sleep that falls in it. */
-export function summarizeDay(events: EventSets, day: Date, startHour = 0): DaySummary {
-  const { start: dayStart, end: dayEnd } = dayWindow(day, startHour)
+/** Totals for one day. Sleep counts the portion of each sleep that falls in it. */
+export function summarizeDay(events: EventSets, day: Date): DaySummary {
+  const { start: dayStart, end: dayEnd } = dayWindow(day)
   const inDay = (t: string) => {
     const ms = parseDate(t).getTime()
     return ms >= dayStart.getTime() && ms < dayEnd.getTime()

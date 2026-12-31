@@ -80,7 +80,6 @@ export interface ChildSettings {
   homeTiles: string[]
   customFoods: string[]
   reportFilters: Record<string, boolean>
-  reportDayStart: 'day' | 'midnight'
   /** Sleep-plan questionnaire answers (shared so any caregiver sees the same plan). */
   sleepPlanAnswers?: Record<string, string | string[] | number>
   /** Needed for WHO growth percentiles; Baby Buddy has no field for it. */
@@ -156,7 +155,6 @@ export const DEFAULT_CHILD_SETTINGS: ChildSettings = {
   homeTiles: DEFAULT_HOME_TILES,
   customFoods: [],
   reportFilters: {},
-  reportDayStart: 'day',
   // No `pumps` here: a household that never chose its pumps must read as undecided (`PumpsSeeder`), not as an empty
   // list. Readers use `settings.pumps ?? DEFAULT_PUMPS`. 1.34–1.38 filled it in, so the seeder never ran.
 }

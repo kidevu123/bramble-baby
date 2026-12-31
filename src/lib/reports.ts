@@ -48,21 +48,20 @@ function usualOf(values: number[]): number | null {
 
 /**
  * One day at a glance. For today the sleep figure is the last 24 h (a day in progress has not had its
- * night yet) and feeds/diapers are judged against the hours elapsed, as the Home card does; a past day
- * is judged whole. The day runs from `dayStartHour` (the same window as the Day view's strip: 0 for
- * midnight, the child's day start when History starts days there), so a tile counts what the strip draws.
+ * night yet) and feeds/diapers are judged against the hours elapsed; a past day is judged whole. A day is
+ * midnight to midnight, as on Home.
  */
-export function dayGlance(events: EventSets, child: Child, units: UnitPrefs, day: Date, now: Date = new Date(), dayStartHour = 0, age: AgeFrom = child.birth_date): GlanceStat[] {
-  const win = dayWindow(day, dayStartHour)
+export function dayGlance(events: EventSets, child: Child, units: UnitPrefs, day: Date, now: Date = new Date(), age: AgeFrom = child.birth_date): GlanceStat[] {
+  const win = dayWindow(day)
   if (now < win.start) return [] // a day that has not begun yet has nothing to judge
   const today = now >= win.start && now < win.end
   const ctx = judgedAge(age, today ? now : day) // a past day is judged by the age that day
   if (ctx.expecting) return []
   // In the NICU or before the due date (Settings › Born early): the numbers, never a verdict by age.
   const held = ctx.hold !== null
-  const summary = summarizeDay(events, day, dayStartHour)
+  const summary = summarizeDay(events, day)
   const hours = today ? (now.getTime() - win.start.getTime()) / 3_600_000 : 24
-  const before = Array.from({ length: WEEK }, (_, i) => summarizeDay(events, addDays(startOfDay(day), -(i + 1)), dayStartHour))
+  const before = Array.from({ length: WEEK }, (_, i) => summarizeDay(events, addDays(startOfDay(day), -(i + 1))))
   const inDay = (t: string) => {
     const d = parseDate(t)
     return d >= win.start && d < win.end
@@ -313,8 +312,8 @@ export function growthChange(latest: number, previous: number, unit: 'lb' | 'kg'
  * before, and the WHO percentile when the child's sex is set) and the day's temperature, medicine,
  * tummy time, solids and other activities, only when the day has them.
  */
-export function dayExtras(events: EventSets, growth: GrowthSets | undefined, child: Child, units: UnitPrefs, sex: Sex | null, day: Date, now: Date = new Date(), dayStartHour = 0, age: AgeFrom = child.birth_date, calories: CalorieTracking | null = null): ExtraStat[] {
-  const win = dayWindow(day, dayStartHour)
+export function dayExtras(events: EventSets, growth: GrowthSets | undefined, child: Child, units: UnitPrefs, sex: Sex | null, day: Date, now: Date = new Date(), age: AgeFrom = child.birth_date, calories: CalorieTracking | null = null): ExtraStat[] {
+  const win = dayWindow(day)
   const ctx = judgedAge(age, now >= win.start && now < win.end ? now : day)
   if (ctx.expecting) return []
   const out: ExtraStat[] = []
@@ -455,8 +454,8 @@ const LOG_ORDER: DayLogKey[] = ['feeds', 'diapers', 'sleep', 'pumping', 'solids'
  * nothing was missed: Feeds, Diapers, Sleep, Pumping, Solids, then everything else, each oldest first. Empty
  * groups are left out, and so are growth measurements (the Day view's rows above already show that day's).
  */
-export function dayLog(items: TimelineItem[], day: Date, dayStartHour = 0): DayLogGroup[] {
-  const win = dayWindow(day, dayStartHour)
+export function dayLog(items: TimelineItem[], day: Date): DayLogGroup[] {
+  const win = dayWindow(day)
   // Measurements are the rows above it (the day's weight, height, head), so they are not listed twice.
   const inDay = items.filter((t) => t.kind !== 'growth' && t.at >= win.start && t.at < win.end).sort((a, b) => a.at.getTime() - b.at.getTime())
   return LOG_ORDER.map((key) => {

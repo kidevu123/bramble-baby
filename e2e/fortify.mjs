@@ -75,9 +75,7 @@ for (const b of (await companion('GET', `/milk?child=${child.id}`)).body ?? []) 
 await companion('PUT', `/settings/${child.id}`, { caloriesOn: null, calorieGoal: null, fortify: null, formulaKcalPerOz: null })
 // 6 lb (2.72 kg) weighed three days ago; yesterday five 90 mL bottles fortified to 24 kcal/oz (365 kcal, 134 kcal/kg)
 await api('POST', '/api/weight/', { child: child.id, weight: 6, date: ymd(daysAgo(3)), notes: '9:00 AM' })
-// The mock child's day starts at 7 AM: before then the report's "today" began yesterday morning, so the full day
-// before it (what History averages, and "Previous day" shows) is the calendar day before that.
-const yesterday = (h) => { const d = daysAgo(new Date().getHours() < 7 ? 2 : 1); d.setHours(h, 0, 0, 0); return d.toISOString() }
+const yesterday = (h) => { const d = daysAgo(1); d.setHours(h, 0, 0, 0); return d.toISOString() }
 for (const h of [9, 11, 13, 15, 17]) await api('POST', '/api/feedings/', { child: child.id, start: yesterday(h), end: yesterday(h), type: 'fortified breast milk', method: 'bottle', amount: 90, notes: '', tags: ['kcal:24'] })
 
 const openFeeding = async () => {

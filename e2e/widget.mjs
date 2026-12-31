@@ -320,7 +320,7 @@ check('the clocks keep their own seconds and change at the same moment', clocks.
 check('each colour opens its own log sheet, the milk line the Stash', ['/?log=bottle', '/?log=diaper', '/?log=pumping', '/milk'].every((u) => all(medium, (n) => n.url === HOST + u).length === 1))
 const wait = medium.refreshAfterDate - Date.now()
 check('it asks for the next read in ten minutes at most', wait > 0 && wait <= 10 * MIN, wait)
-check('only reads, only from Bramble, and never follows a redirect with the token', phone.requests.length === 6 && phone.requests.every((r) => r.method === 'GET' && r.url.startsWith(`${HOST}/`) && (r.auth === `Token ${saved.token}` || r.url === `${HOST}/widget.js`) && r.stopsRedirects))
+check('one question and its own script: only reads, only from Bramble, and never follows a redirect with the token', phone.requests.length === 2 && phone.requests.every((r) => r.method === 'GET' && r.url.startsWith(`${HOST}/`) && (r.auth === `Token ${saved.token}` || r.url === `${HOST}/widget.js`) && r.stopsRedirects))
 check('the token is in no file and on no screen', [...phone.files.values()].every((f) => !f.includes(saved.token)) && !said.includes(saved.token))
 
 for (const width of [375, 390, 402, 430]) {
@@ -493,31 +493,67 @@ await run({ answers: ['Preview calendar'] })
 check('it can be looked at in Scriptable first', phone.shown?.[0] === 'medium' && /Dr\. Lee/.test(words(phone.shown[1])))
 
 // ---- when it cannot read
-// One lost answer of five used to put "Not reached" over answers seconds old, until iOS next refreshed (Mom's phone, 2026-12-29).
+// One lost answer used to put "Not reached" over answers seconds old, until iOS next refreshed (Mom's phone, 2026-12-29).
 const CACHE_FILE = '/lib/bramble-widget.json'
 const once = (path, how) => { let left = 1; return (url) => (url.includes(path) && left-- > 0 ? how : null) }
-for (const [path, how, name] of [['/api/changes/', 'lost', 'one answer lost on the way'], ['/bramble/milk', 502, 'the server stumbling once']]) {
+for (const [path, how, name] of [['/bramble/widget/look', 'lost', 'the answer lost on the way'], ['/bramble/widget/look', 502, 'the server stumbling once']]) {
   phone.files.delete(CACHE_FILE)
   phone.stumbles = once(path, how)
   const w = await run({ family: 'medium' })
   check(`${name}: asked again, and nothing is wrong`, /As of/.test(words(w)) && !/Not reached/.test(words(w)) && phone.pauses.join() === '1000', words(w) + phone.pauses)
 }
-phone.stumbles = (url) => (url.includes('/bramble/milk') ? 404 : null)
+phone.stumbles = (url) => (url.includes('/bramble/widget/look') ? 404 : null)
 aged('bramble-widget', 20)
-check('a no is not asked again', /Not reached/.test(words(await run({ family: 'medium' }))) && phone.pauses.length === 0)
+check('a no is not asked again, and is Bramble’s, not the network’s', /Bramble error 404 · as of/.test(words(await run({ family: 'medium' }))) && phone.pauses.length === 0)
 phone.stumbles = null
 await run({ family: 'medium' })
 phone.offline = true
 const soon = await run({ family: 'medium' })
 check('a failed look minutes after a good one says when it read, not that something is wrong', /As of \d/.test(words(soon)) && !/Not reached/.test(words(soon)) && /Nursing/.test(words(soon)), words(soon))
-check('and it gives up after two more tries', phone.pauses.filter((ms) => ms === 1000).length === 5 && phone.pauses.filter((ms) => ms === 3000).length === 5 && phone.pauses.length === 10, phone.pauses.join())
+check('and it gives up after two more tries', phone.pauses.join() === '1000,3000', phone.pauses.join())
 aged('bramble-widget', 20)
 const off = await run({ family: 'medium' })
 check('out of reach: the last answers, and it says so', /Not reached · as of/.test(words(off)) && /Nursing/.test(words(off)), words(off))
+check('two hours are not old yet: the clocks run on', all(off, (n) => n.type === 'date').length === 3)
 await draw('offline', off, 'medium')
+// Over two hours without an answer somebody has logged something since: "18:33:40" since a bottle was wrong on the owner's phone (2026-12-31).
+{
+  const file = JSON.parse(phone.files.get(CACHE_FILE))
+  const wall = (h, m, days = 1) => { const d = new Date(); d.setDate(d.getDate() - days); d.setHours(h, m, 0, 0); return d.toISOString() }
+  const day = (days) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(wall(12, 0, days)).getDay()]
+  phone.files.set(CACHE_FILE, JSON.stringify({ ...file, at: wall(16, 31), usual: 180, feed: { at: wall(16, 26), bottle: true, method: 'bottle', ml: 100 }, diaper: { at: wall(16, 25), wet: true, dirty: false }, pump: { at: wall(13, 15, 2), ml: 95 }, ready: [{ spot: null, ml: 65, full: 200, until: wall(18, 37, -2) }] }))
+  const old = await run({ family: 'medium' })
+  check('old answers: the times themselves with their day, no clock running on', all(old, (n) => n.type === 'date').length === 0 && words(old).includes(`Not reached · as of ${day(1)} 4:31 PM Bottle 4:26 PM ${day(1)} · 100 mL 4:25 PM ${day(1)} 1:15 PM ${day(2)} · 95 mL`), words(old))
+  check('and no hungry face from them', pictures(old)[0] !== moods[2].svg && !/8:33/.test(words(old)))
+  for (const width of [375, 390, 402, 430]) {
+    phone.width = width
+    for (const family of ['medium', 'small']) {
+      const wrong = await draw(`old-${family}`, await run({ family }), family)
+      check(`old answers, ${family}, fit on a phone ${width} wide`, wrong.length === 0, wrong.join(' | '))
+    }
+  }
+  phone.width = 390
+  for (const [family, size] of [['accessoryRectangular', [157, 70]], ['accessoryCircular', [70, 70]]]) {
+    const w = await run({ family })
+    const wrong = await drawLock(`old-${family}`, w, size)
+    check(`old answers on the Lock Screen, ${family}`, wrong.length === 0 && all(w, (n) => n.type === 'date').length === 0 && /4:26 PM/.test(words(w)), wrong.join(' | ') + words(w))
+  }
+  check('and on the line above the clock, with the day', words(await run({ family: 'accessoryInline' })) === `Bottle ${day(1)} 4:26 PM`, words(phone.widget))
+  phone.files.set(CACHE_FILE, JSON.stringify({ ...file, at: back(20) }))
+}
+// ---- why it was not reached, in iOS's own words
+await run({ answers: ['Check the connection'] })
+const why = phone.alerts.at(-1)
+check('Check the connection: what happens now, and what the widget met', why.title === 'Connection' && /^Here, just now: The Internet connection appears to be offline\./.test(why.message) && /The widget, latest first:\n[^\n]*\d+ times: The Internet connection appears to be offline\.\n/.test(why.message) && /Bramble answered with error 404/.test(why.message), why.message)
+check('nothing of the family’s, no address and no sign-in is noted', !/Ada|bramble\.test|mL/.test(phone.files.get('/lib/bramble-widget-looks.json')) && !phone.files.get('/lib/bramble-widget-looks.json').includes(saved.token))
 phone.offline = false
+await run({ answers: ['Check the connection'] })
+check('when only the widget is cut off it says where to look', /^Here, just now: answered, after/.test(phone.alerts.at(-1).message) && /Privacy & Security › Local Network/.test(phone.alerts.at(-1).message), phone.alerts.at(-1).message)
+await run({ family: 'medium' })
+await run({ answers: ['Check the connection'] })
+check('and nothing of the sort once the widget is through', !/Local Network/.test(phone.alerts.at(-1).message))
 phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, token: 'wrong' }))
-check('a refused token: sign in again', /Sign in again · as of/.test(words(await run({ family: 'small' }))))
+check('a refused token: sign in again', /Sign in again/.test(words(await run({ family: 'small' }))))
 phone.keychain.set('bramble.widget', JSON.stringify({ ...saved, child: { id: 999, name: 'Leo' } }))
 phone.offline = true
 check('another child’s last answers are never shown', !/Ada|Nursing/.test(words(await run({ family: 'small' }))))

@@ -18,7 +18,7 @@ installing and deploying; `README.md` is the public front page (screenshots from
 - **The Home Screen widget signs in by a one-time code, never a password** (`WidgetCodes`, Settings › Home Screen widget): the code is traded once
   for the person's own token, which lives only in the iPhone's Keychain; it is never written into the script, a file or a log. The script reads only, and updates itself from
   the family's own `/widget.js`: the lines `START` and `END` look for never change, it must always parse and call `update` before it draws, and nothing personal is in it.
-  Nothing in it with something drawn on it is solid: iOS's Clear look turns everything white and keeps only the opacity.
+  All it draws from comes in one answer (`GET /widget/look/<child>`), and from answers over two hours old no clock runs on. Nothing in it with something drawn on it is solid: iOS's Clear look turns everything white and keeps only the opacity.
 - **A speaker's word is not a sheet** (`server/voice.py`, `POST /assistant/<key>`): what is said is saved only through `entries.py`, said back with its amount, milk and time, and undone by voice.
   Whatever would leave the stash or the record wrong is asked, never guessed, and never medicine, weight or temperature. The key opens those tools and nothing else; it stands in the address,
   so it is never logged. The tools' names and arguments are what assistants already know: add, do not rename.

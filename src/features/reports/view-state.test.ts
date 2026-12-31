@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { dayOf, reportToday } from './view-state'
+import { dayKey, dayOf } from './view-state'
 
-describe('reportToday (sweep 2026-10-21)', () => {
-  it('before the day start, the report day is still yesterday', () => {
-    const now = new Date(2026, 9, 21, 6, 0)
-    expect(reportToday(now, 7)).toEqual(new Date(2026, 9, 20))
-    expect(reportToday(now, 0)).toEqual(new Date(2026, 9, 21))
-    expect(reportToday(new Date(2026, 9, 21, 7, 0), 7)).toEqual(new Date(2026, 9, 21))
+describe('the day History opens on', () => {
+  const night = new Date(2026, 9, 21, 0, 30)
+  it('is today from midnight, as on Home', () => {
+    expect(dayOf({ view: 'day', cat: 'overview', span: 7, day: null }, night)).toEqual(new Date(2026, 9, 21))
   })
-  it('History opens on that day', () => {
-    expect(dayOf({ view: 'day', cat: 'overview', span: 7, day: null }, new Date(2026, 9, 21, 6, 0), 7)).toEqual(new Date(2026, 9, 20))
+  it('a day paged to is kept, today is not, so tomorrow opens on tomorrow', () => {
+    expect(dayKey(new Date(2026, 9, 20), night)).toBe('2026-10-20')
+    expect(dayKey(new Date(2026, 9, 21), night)).toBeNull()
   })
 })

@@ -54,7 +54,7 @@ const headers = { Authorization: `Token ${token}`, 'Content-Type': 'application/
 const child = (await (await page.request.get(BASE + '/api/children/', { headers })).json()).results[0]
 const post = (path, data) => page.request.post(BASE + path, { headers, data: { child: child.id, ...data } })
 
-// ---- yesterday, inside the report day whether it starts at midnight or at 7 AM: four bottles (the longest gap
+// ---- yesterday, four bottles (the longest gap
 // 1:30 – 7:00 PM), two diapers, a pump, a nap; a feed two days ago that must not count
 for (const [h, m] of [[8, 0], [11, 0], [13, 30], [19, 0]]) await post('/api/feedings/', { start: daysAgo(1, h, m).toISOString(), end: daysAgo(1, h, m).toISOString(), type: 'breast milk', method: 'bottle', amount: 60, notes: '', tags: [] })
 await post('/api/feedings/', { start: daysAgo(2, 20).toISOString(), end: daysAgo(2, 20).toISOString(), type: 'breast milk', method: 'bottle', amount: 50, notes: '', tags: [] })
@@ -115,6 +115,22 @@ const extras3 = squash(await page.locator('.extra-row').allInnerTexts().then((t)
 check('three days ago shows the height and head measured that day, and no weight', /Height/.test(extras3) && /Head/.test(extras3) && !/Weight/.test(extras3), extras3)
 check('… and the list says nothing else was logged that day', /No feeds, diapers, sleep or pumping logged this day/.test(await page.getByTestId('day-log').innerText()))
 await shot('three-days-ago')
+
+// ---- a day is midnight to midnight on both pages: "Today" on Home and in History count the same feeds (they did not before 2.15)
+const midnight = daysAgo(0, 0, 0)
+await post('/api/feedings/', { start: midnight.toISOString(), end: midnight.toISOString(), type: 'breast milk', method: 'bottle', amount: 60, notes: '', tags: [] })
+await post('/api/feedings/', { start: new Date(midnight.getTime() - 60_000).toISOString(), end: new Date(midnight.getTime() - 60_000).toISOString(), type: 'breast milk', method: 'bottle', amount: 60, notes: '', tags: [] })
+await page.goto(BASE + '/')
+await settle(1500)
+const home = squash(await page.locator('.today-chips').innerText())
+await page.evaluate(() => sessionStorage.clear())
+await page.goto(BASE + '/reports')
+await settle(1500)
+check('a feed at midnight is today’s, one a minute earlier is not, on Home and in History', /(^| )1 feed( |$)/.test(home) && squash(await page.locator('.week-label').innerText()) === 'Today' && squash(await feedTile.locator('.glance-value').innerText()) === '1', `${home} / ${squash(await feedTile.innerText())}`)
+await shot('today')
+await page.getByRole('button', { name: /settings/i }).last().click().catch(() => undefined)
+await settle(500)
+check('and History has no day start of its own to set', !/day starts at/i.test(await page.locator('body').innerText()))
 
 await browser.close()
 for (const p of problems) console.log('problem:', p)

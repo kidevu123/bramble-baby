@@ -14,6 +14,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.15.0',
+    date: 'Dec 31',
+    items: [
+      'The Home Screen widget asks one question where it asked five, so it loses fewer. When it has not reached Bramble for two hours, it shows when the last bottle was instead of a clock that runs on.',
+      'If it says “Not reached”, run the script in Scriptable and tap Check the connection: it says what went wrong.',
+      'A day in History now starts at midnight, as Today on Home does, so both show the same number of feeds. A night’s feeds are on the day of their own time.',
+    ],
+  },
+  {
     version: '2.14.0',
     date: 'Dec 30',
     items: [

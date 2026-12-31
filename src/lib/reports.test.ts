@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FENTON } from './science'
 import type { Child } from './api/types'
-import type { EventSets, TimelineItem } from './events'
+import { summarizeDay, type EventSets, type TimelineItem } from './events'
 import { ageMonthsOn, bandStatus, dayExtras, dayLog, logLine, dayGlance, growthChange, growthPercentile, growthPercentileLabel, rangeOverview } from './reports'
 import { ageBasis } from './preterm'
 import { DEFAULT_UNITS } from './units'
@@ -93,28 +93,19 @@ describe('dayGlance', () => {
   })
 })
 
-describe('dayGlance with the report day start', () => {
+describe('a day is midnight to midnight, as on Home', () => {
   const feed = (id: number, at: string) => ({ id, child: 1, start: iso(at), end: iso(at), duration: '00:00:00', type: 'breast milk', method: 'bottle', amount: 3, notes: '', tags: [] }) as EventSets['feedings'][number]
-  const events: EventSets = { ...empty, feedings: [feed(1, '2026-10-08T02:00:00'), feed(2, '2026-10-07T10:00:00')], changes: [{ id: 1, child: 1, time: iso('2026-10-08T07:30:00'), wet: true, solid: false, color: '', amount: null, notes: '', tags: [] }] as EventSets['changes'] }
-  it('counts the same 8 AM–8 AM day the strip draws', () => {
-    const oct7 = new Date('2026-10-07T00:00:00')
-    const at8 = dayGlance(events, child, DEFAULT_UNITS, oct7, now, 8)
-    expect(at8.find((g) => g.key === 'feeds')?.value).toBe('2') // 10 AM Oct 7 and 2 AM Oct 8 both sit in Oct 7's 8 AM–8 AM
-    expect(at8.find((g) => g.key === 'diapers')?.value).toBe('1')
-    const midnight = dayGlance(events, child, DEFAULT_UNITS, oct7, now)
-    expect(midnight.find((g) => g.key === 'feeds')?.value).toBe('1') // midnight to midnight by default
-    expect(midnight.find((g) => g.key === 'diapers')?.value).toBe('—')
+  const events: EventSets = { ...empty, feedings: [feed(1, '2026-10-08T00:00:00'), feed(2, '2026-10-08T02:00:00'), feed(3, '2026-10-07T23:59:00')] }
+  const feedsOn = (day: string, at = now) => dayGlance(events, child, DEFAULT_UNITS, new Date(`${day}T00:00:00`), at).find((g) => g.key === 'feeds')?.value
+  it('a feed at 2 AM is that morning’s, never the day before’s', () => {
+    expect(feedsOn('2026-10-08')).toBe('2')
+    expect(feedsOn('2026-10-07')).toBe('1')
+    expect(summarizeDay(events, new Date('2026-10-08T00:00:00')).feedCount).toBe(2) // what Home's Today chips count
   })
-  it('treats the window holding now as today', () => {
-    const early = new Date('2026-10-08T06:00:00')
-    // At 6 AM on Oct 8 with days from 8 AM, Oct 7's window is the one in progress
-    expect(dayGlance(events, child, DEFAULT_UNITS, new Date('2026-10-07T00:00:00'), early, 8)[0].label).toBe('Sleep, last 24 h')
+  it('from midnight on the new day is today', () => {
+    const early = new Date('2026-10-08T00:30:00')
+    expect(dayGlance(events, child, DEFAULT_UNITS, new Date('2026-10-08T00:00:00'), early)[0].label).toBe('Sleep, last 24 h')
     expect(dayGlance(events, child, DEFAULT_UNITS, new Date('2026-10-07T00:00:00'), early)[0].label).toBe('Sleep')
-  })
-  it('lists the extras of the same window', () => {
-    const temp: EventSets = { ...empty, temperature: [{ id: 1, child: 1, temperature: 99.1, time: iso('2026-10-08T03:00:00'), notes: '', tags: [] }] }
-    expect(dayExtras(temp, undefined, child, DEFAULT_UNITS, null, new Date('2026-10-07T00:00:00'), now, 8).map((e) => e.key)).toEqual(['temperature'])
-    expect(dayExtras(temp, undefined, child, DEFAULT_UNITS, null, new Date('2026-10-07T00:00:00'), now)).toEqual([])
   })
 })
 
@@ -245,10 +236,6 @@ describe('the day’s breakdown', () => {
     expect(feeds.longestGap?.from).toEqual(new Date('2026-10-11T01:20:00'))
     expect(dayLog(items, new Date('2026-10-11T00:00:00'))[1].longestGap).toBeNull() // one diaper: no gap
   })
-  it('uses the same window as the tiles when the day starts at 7', () => {
-    // 7 AM to 7 AM: the 8:00 feed, the pump, the medicine and the 12:10 AM diaper of the night after.
-    expect(dayLog(items, new Date('2026-10-11T00:00:00'), 7).map((g) => [g.key, g.items.length])).toEqual([['feeds', 1], ['diapers', 1], ['pumping', 1], ['medicine', 1]])
-  })
 })
 
 describe('born early (Settings › Born early)', () => {
@@ -256,7 +243,7 @@ describe('born early (Settings › Born early)', () => {
   // Born Sep 18 at 28 weeks: due Dec 11. In the NICU from the birth.
   const nicu = ageBasis(child, { bornAtDays: 196, nicu: { since: '2026-09-18', home: null } })
   it('shows the numbers but no verdict by age while held', () => {
-    const tiles = dayGlance(events, child, DEFAULT_UNITS, new Date('2026-10-07T00:00:00'), now, 0, nicu)
+    const tiles = dayGlance(events, child, DEFAULT_UNITS, new Date('2026-10-07T00:00:00'), now, nicu)
     expect(tiles.map((t) => t.value)).toEqual(['4h 30m', '2', '2', '3 oz'])
     expect(tiles.every((t) => t.status === 'none' && t.typical === null)).toBe(true)
     const rows = rangeOverview(events, child, DEFAULT_UNITS, [new Date('2026-10-06T00:00:00'), new Date('2026-10-07T00:00:00')], now, nicu)

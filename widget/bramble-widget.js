@@ -20,14 +20,16 @@ const CODE = ''
 const KEY = 'bramble.widget' // Keychain: {base, token, child: {id, name}, unit, code}
 const CACHE = 'bramble-widget.json' // the last answers, for when the server cannot be reached
 const PLANS = 'bramble-widget-calendar.json' // the same, of the calendar
+const LOOKS = 'bramble-widget-looks.json' // how the last looks went, for Check the connection
 // Where the script proper starts and ends, for `update`: the lines above START are Scriptable's own. Never change either.
 const START = '/*\n * Bramble on the iPhone'
 const END = 'Script.complete()'
-const DAYS = 3 // how far back "the last one" is looked for
 const REFRESH_MIN = 10 // asked for; iOS decides, and is slower at night or on low battery
 const PAUSES = [1000, 3000] // before a question that failed is asked again: a phone just woken may not be on its Wi-Fi yet
 const PATIENCE = 10000 // but not once this long has gone: iOS gives a widget little time
 const FRESH_MIN = 15 // answers younger than this are as good as any a widget shows, so a failed look is no news
+const OLD_MIN = 120 // answers older than this: something was probably logged since, so no clock runs on from them
+const KEEP_LOOKS = 60
 const ML_PER_OZ = 29.5735
 
 // Glass. With the Home Screen's Clear look (iOS 26) iOS takes the ground away, puts its Liquid Glass there, and turns all the rest
@@ -83,7 +85,7 @@ function readCache(name) {
 function forget() {
   if (Keychain.contains(KEY)) Keychain.remove(KEY)
   const fm = FileManager.local()
-  for (const name of [CACHE, PLANS]) if (fm.fileExists(cachePath(name))) fm.remove(cachePath(name))
+  for (const name of [CACHE, PLANS, LOOKS]) if (fm.fileExists(cachePath(name))) fm.remove(cachePath(name))
 }
 
 // ---- reading Bramble
@@ -98,7 +100,11 @@ async function ask(setup, path, query) {
   const status = req.response.statusCode
   if (status === 401 || status === 403) throw new Error('signed-out')
   if (status !== 200) throw new Error(`HTTP ${status}`)
-  return JSON.parse(text)
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error('Something else answered in Bramble’s place, such as a Wi-Fi sign-in page.')
+  }
 }
 
 const pause = (ms) =>
@@ -109,7 +115,7 @@ const pause = (ms) =>
     })
   })
 
-/** `ask`, and again when the network or the server stumbled: one lost answer of five must not cost the whole look. A no is a no. */
+/** `ask`, and again when the network or the server stumbled: one lost answer must not cost the whole look. A no is a no. */
 async function get(setup, path, query) {
   const began = Date.now()
   for (let tries = 0; ; tries++) {
@@ -135,18 +141,9 @@ function usualGap(feeds, settings) {
 
 const latest = (rows, at) => rows.reduce((best, r) => (!best || new Date(r[at]) > new Date(best[at]) ? r : best), null)
 
-/** Everything the widget says, as plain facts: which entry was the last, and what is ready in the fridge. */
+/** Everything the widget says, as plain facts: which entry was the last, and what is ready in the fridge. One question, so there is one to lose. */
 async function load(setup) {
-  const child = setup.child.id
-  const since = new Date(Date.now() - DAYS * 86400000).toISOString()
-  const list = async (path, query) => (await get(setup, path, Object.assign({ child, limit: 500 }, query))).results
-  const [feedings, changes, pumping, settings, bags] = await Promise.all([
-    list('/api/feedings/', { start_min: since }),
-    list('/api/changes/', { date_min: since }),
-    list('/api/pumping/', { start_min: since }),
-    get(setup, `/bramble/settings/${child}`),
-    get(setup, '/bramble/milk', { child, status: 'stored' }),
-  ])
+  const { feedings, changes, pumping, settings, milk } = await get(setup, `/bramble/widget/look/${setup.child.id}`)
   const stored = settings.storageUnits ? settings.storageUnits.volume : null
   // Without the household's recorded unit an amount is left out, never guessed.
   const ml = (amount) => (typeof amount !== 'number' || !stored ? null : stored === 'oz' ? amount * ML_PER_OZ : amount)
@@ -161,7 +158,7 @@ async function load(setup) {
     feed: feed && { at: feed.start, bottle: feed.method === 'bottle', method: feed.method, ml: ml(feed.amount) },
     diaper: diaper && { at: diaper.time, wet: diaper.wet, dirty: diaper.solid },
     pump: pump && { at: pump.start, ml: ml(pump.amount) },
-    ready: bags
+    ready: milk
       .filter((b) => (b.kind === 'bottle' && b.spot) || (b.kind === 'batch' && b.remaining_ml >= 1))
       .map((b) => ({ spot: b.kind === 'bottle' ? b.spot : null, ml: b.remaining_ml, full: b.volume_ml, until: b.expires_at })),
   }
@@ -186,9 +183,20 @@ async function loadPlans(setup) {
   }
 }
 
+/** Remember how a look went: iOS's own words for what stopped it say more than "Not reached". Nothing of the family's is in it. */
+function remember(went, began) {
+  try {
+    const looks = (readCache(LOOKS) || []).slice(1 - KEEP_LOOKS)
+    looks.push({ at: new Date().toISOString(), widget: config.runsInWidget || config.runsInAccessoryWidget, went, ms: Date.now() - began })
+    FileManager.local().writeString(cachePath(LOOKS), JSON.stringify(looks))
+  } catch {
+    // Only the note is missing.
+  }
+}
+
 /**
- * {data, problem}: fresh, or the last answers with the reason they are not; no reason is given while those are minutes old, since the
- * widget says when it read either way. `plans`: the calendar's, else the baby's.
+ * {data, problem}: fresh, or the last answers with the reason they are not: 'signed-out', 'unreachable', or the 'HTTP 502' Bramble answered.
+ * No reason is given while those are minutes old, since the widget says when it read either way. `plans`: the calendar's, else the baby's.
  */
 async function answers(setup, plans) {
   const file = plans ? PLANS : CACHE
@@ -196,6 +204,7 @@ async function answers(setup, plans) {
     const old = readCache(file)
     return { data: old, problem: old ? 'locked' : 'setup' }
   }
+  const began = Date.now()
   try {
     const data = Object.assign(await (plans ? loadPlans : load)(setup), { child: setup.child.id, base: setup.base, name: setup.child.name, unit: setup.unit })
     try {
@@ -203,13 +212,16 @@ async function answers(setup, plans) {
     } catch {
       // It was read all the same: only the copy for a day with no connection is missing.
     }
+    remember('ok', began)
     return { data, problem: null }
   } catch (e) {
+    remember(String(e.message).slice(0, 120), began)
     // Read now, not before: iOS may run the widget twice at once, and the other run may have got through.
     const old = readCache(file)
     const data = old && old.child === setup.child.id && old.base === setup.base ? old : null
     if (e.message === 'signed-out') return { data, problem: 'signed-out' }
-    return { data, problem: data && Date.now() - new Date(data.at).getTime() < FRESH_MIN * 60000 ? null : 'unreachable' }
+    const recent = data && Date.now() - new Date(data.at).getTime() < FRESH_MIN * 60000
+    return { data, problem: recent ? null : /^HTTP/.test(e.message) ? e.message : 'unreachable' }
   }
 }
 
@@ -253,11 +265,25 @@ function volume(ml, unit) {
   return unit === 'oz' ? `${Math.round((ml / ML_PER_OZ) * 10) / 10} oz` : `${Math.round(ml)} mL`
 }
 
+/** The day of a time gone by, when that is not today: "Wed", or "Dec 24" from a week back. */
+function dayWord(date, now) {
+  const days = Math.round((dayOf(now, 0).getTime() - dayOf(date, 0).getTime()) / 86400000)
+  if (days === 0) return ''
+  return days > 0 && days < 7 ? DAY_NAMES[date.getDay()] : `${MONTHS[date.getMonth()]} ${date.getDate()}`
+}
+
+/** "2:14 PM", "Wed 4:31 PM". */
+const dated = (date, now) => `${dayWord(date, now)} ${clock(date)}`.trim()
+
+const isOld = (data, now) => now.getTime() - new Date(data.at).getTime() > OLD_MIN * 60000
+
 const SIDES = { 'left breast': 'left', 'right breast': 'right', 'both breasts': 'both sides' }
 
-function tilesOf(data) {
+/** `then`: from old answers, the entry's own time in place of a clock that would run on as if nothing had been logged since. */
+function tilesOf(data, now) {
   const { feed, diaper, pump, unit } = data
-  return {
+  const old = isOld(data, now)
+  const tiles = {
     feed: {
       title: feed && !feed.bottle ? 'Nursing' : 'Bottle',
       at: feed && feed.at,
@@ -267,6 +293,14 @@ function tilesOf(data) {
     diaper: { title: 'Diaper', at: diaper && diaper.at, detail: null, log: 'diaper' },
     pump: { title: 'Pumped', at: pump && pump.at, detail: pump && volume(pump.ml, unit), log: 'pumping' },
   }
+  for (const t of Object.values(tiles)) {
+    if (!old || !t.at) continue
+    const at = new Date(t.at)
+    t.then = clock(at)
+    t.day = dayWord(at, now)
+    if (t.day) t.detail = t.detail ? `${t.day} · ${t.detail}` : t.day
+  }
+  return tiles
 }
 
 /** What is made ahead and still good: the bottles by spot, the batch, and the first to use with its deadline. */
@@ -281,13 +315,21 @@ function readyOf(data, now) {
   return { bottles: good.filter((r) => r.spot), batch, first: good[0].spot, by: `by ${day}${clock(until)}` }
 }
 
-/** How old this is, always said: the other parent may have logged something since. */
-function asOf(data, problem, now) {
+/** How old this is, always said: the other parent may have logged something since. `brief`: where there is little room, and what went wrong matters more. */
+function asOf(data, problem, now, brief) {
   const read = new Date(data.at)
-  const when = read.toDateString() === now.toDateString() ? clock(read) : 'an earlier day'
-  if (problem === 'signed-out') return `Sign in again · as of ${when}`
-  if (problem === 'unreachable') return `Not reached · as of ${when}`
-  return `As of ${when}`
+  const when = dated(read, now)
+  const wrong = troubleOf(problem)
+  if (brief && wrong) return problem === 'signed-out' ? wrong : `${wrong}, ${dayWord(read, now) || when}`
+  return wrong ? `${wrong} · as of ${when}` : `As of ${when}`
+}
+
+/** What went wrong, in a word or two: no way to Bramble, or Bramble itself in trouble. Null when nothing did. */
+function troubleOf(problem) {
+  if (problem === 'signed-out') return 'Sign in again'
+  if (problem === 'unreachable') return 'Not reached'
+  const answered = /^HTTP (\d+)/.exec(problem || '')
+  return answered ? `Bramble error ${answered[1]}` : null
 }
 
 // ---- the pictures, each saying one fact
@@ -338,8 +380,8 @@ function arc(x, y, r, share) {
   return path(...steps)
 }
 
-/** How far she is into her usual gap: 0 just fed, 1 about when she usually eats. Null when there is no usual yet. */
-const sinceShare = (data, now) => (data.feed && data.usual ? Math.max(0, (now.getTime() - new Date(data.feed.at).getTime()) / 60000 / data.usual) : null)
+/** How far she is into her usual gap: 0 just fed, 1 about when she usually eats. Null when there is no usual yet, or the answers are old. */
+const sinceShare = (data, now) => (data.feed && data.usual && !isOld(data, now) ? Math.max(0, (now.getTime() - new Date(data.feed.at).getTime()) / 60000 / data.usual) : null)
 
 /** The moods change at these shares of the usual gap: content, awake, mouth open. */
 const MOODS = [0.6, 1]
@@ -467,6 +509,9 @@ function ticking(stack, iso, size, color) {
   return d
 }
 
+/** When it was: the ticking clock, or from old answers the time itself. */
+const sinceOrThen = (stack, info, size, color) => (info.then ? say(stack, info.then, Math.round(size * 0.9), color, true) : ticking(stack, info.at, size, color))
+
 /** A pane of tinted glass, lighter at the top left, with a rim. With no width it takes what is left, through the open spacer at its end. */
 function box(parent, look, info, base, size, padding) {
   const s = parent.addStack()
@@ -501,7 +546,7 @@ function feedTile(parent, info, share, base, size, art, type, words) {
   side.layoutVertically()
   side.size = new Size(words, 0)
   say(side, info.title, 12, C.ink, true)
-  if (info.at) ticking(side, info.at, type, C.ink)
+  if (info.at) sinceOrThen(side, info, type, C.ink)
   else say(side, 'None yet', 14, C.ink, true)
   if (info.detail) say(side, info.detail, 12, C.ink, true)
   if (!size.width) s.addSpacer()
@@ -522,7 +567,7 @@ function tallFeedTile(parent, info, share, base, size, type) {
   say(side, info.title, 15, C.ink, true)
   if (info.detail) say(side, info.detail, 15, C.ink, true)
   s.addSpacer()
-  if (info.at) ticking(s, info.at, type, C.ink)
+  if (info.at) sinceOrThen(s, info, type, C.ink)
   else say(s, 'None yet', 18, C.ink, true)
 }
 
@@ -535,18 +580,18 @@ function strip(parent, look, info, image, base, height, words, art, type) {
   const side = s.addStack()
   side.layoutVertically()
   side.size = new Size(words, 0)
-  if (info.at) ticking(side, info.at, type, C.ink)
+  if (info.at) sinceOrThen(side, info, type, C.ink)
   else say(side, 'None yet', 12, C.ink, true)
   if (info.detail) say(side, info.detail, type === 15 ? 11 : 12, C.ink, true)
   s.addSpacer()
 }
 
-function header(w, data, problem, now) {
+function header(w, data, problem, now, brief) {
   const h = w.addStack()
   h.centerAlignContent()
   say(h, data.name, 13, C.ink, true)
   h.addSpacer()
-  say(h, asOf(data, problem, now), 11, problem ? C.warn : C.muted, false)
+  say(h, asOf(data, problem, now, brief), 11, problem ? C.warn : C.muted, false)
 }
 
 function message(title, text) {
@@ -577,11 +622,11 @@ function lineFeed(size, bottle) {
 /** On the Lock Screen: the rectangle (her face, the feed and the diaper) or the circle (her face and the feed). */
 function lockScreen(family, data, problem, now) {
   const w = new ListWidget()
-  const t = tilesOf(data)
+  const t = tilesOf(data, now)
   const share = sinceShare(data, now)
-  const since = (row, info, size) => (info.at ? ticking(row, info.at, size, C.white) : say(row, 'None yet', size - 3, C.white, true))
+  const since = (row, info, size) => (info.at ? sinceOrThen(row, info, size, C.white) : say(row, 'None yet', size - 3, C.white, true))
   if (family === 'accessoryInline') {
-    say(w, t.feed.at ? `${t.feed.title} ${clock(new Date(t.feed.at))}` : 'No feed yet', 12, C.white, true)
+    say(w, t.feed.at ? `${t.feed.title} ${dated(new Date(t.feed.at), now)}` : 'No feed yet', 12, C.white, true)
     return w
   }
   w.setPadding(0, 0, 0, 0)
@@ -618,8 +663,7 @@ function lockScreen(family, data, problem, now) {
   }
   fact(lineFeed(17, !data.feed || data.feed.bottle), t.feed, 19)
   fact(diaperPicture(17, data.diaper || {}, LOCK), t.diaper, 16)
-  // Short: there is little room, and what went wrong matters more than when it was last read.
-  say(side, problem === 'signed-out' ? 'Sign in again' : asOf(data, problem, now).replace(' · as of', ','), 10, C.white, false)
+  say(side, asOf(data, problem, now, true), 10, C.white, false)
   return w
 }
 
@@ -687,8 +731,6 @@ function planPane(parent, p, now, { height, room, art, under, brief }) {
   s.addSpacer()
 }
 
-const TROUBLE = { 'signed-out': 'Sign in again', unreachable: 'Not reached' }
-
 function plansOnLockScreen(family, ahead, problem, now) {
   const w = new ListWidget()
   const next = ahead[0]
@@ -720,7 +762,7 @@ function plansOnLockScreen(family, ahead, problem, now) {
   }
   if (!next) {
     say(w, 'Nothing planned', 15, C.white, true)
-    say(w, problem ? TROUBLE[problem] || '' : 'In the next month', 12, C.white, false)
+    say(w, problem ? troubleOf(problem) || '' : 'In the next month', 12, C.white, false)
     return w
   }
   const row = w.addStack()
@@ -729,7 +771,7 @@ function plansOnLockScreen(family, ahead, problem, now) {
   row.addSpacer(5)
   say(row, next.title, 15, C.white, true)
   say(w, whenOf(next, now), 14, C.white, true)
-  if (problem || ahead[1]) say(w, problem ? TROUBLE[problem] || '' : `${whenOf(ahead[1], now)} ${ahead[1].title}`, 11, C.white, false)
+  if (problem || ahead[1]) say(w, problem ? troubleOf(problem) || '' : `${whenOf(ahead[1], now)} ${ahead[1].title}`, 11, C.white, false)
   return w
 }
 
@@ -746,7 +788,7 @@ function buildPlans(family, setup, { data, problem }, now) {
   w.backgroundColor = C.ground
   w.setPadding(10, 10, 10, 10)
   w.url = `${setup ? setup.base : data.base}/calendar`
-  const trouble = TROUBLE[problem]
+  const trouble = troubleOf(problem)
   const none = (parent) => say(parent, 'Nothing planned', 15, C.muted, true)
 
   if (family === 'medium') {
@@ -820,6 +862,7 @@ function nothingYet(data, problem) {
   if (data) return null
   if (problem === 'setup') return message('Bramble', 'Open Scriptable and run this script once.')
   if (problem === 'signed-out') return message('Sign in again', 'Copy the script from Bramble again: Settings › Home Screen widget.')
+  if (problem !== 'unreachable' && troubleOf(problem)) return message(troubleOf(problem), 'It will try again by itself.')
   return message('Bramble', 'Could not reach your server. It will try again by itself.')
 }
 
@@ -828,7 +871,7 @@ function build(family, setup, { data, problem }, now) {
   if (missing) return missing
 
   const base = setup ? setup.base : data.base
-  const t = tilesOf(data)
+  const t = tilesOf(data, now)
   if (family && family.indexOf('accessory') === 0) return lockScreen(family, data, problem, now)
 
   // Scriptable does not say how large the widget is. Measured on phones: a medium one is 84.5 to 87.5% of the screen's
@@ -840,12 +883,13 @@ function build(family, setup, { data, problem }, now) {
   w.backgroundColor = C.ground
   w.setPadding(10, 10, 10, 10)
   w.url = base // a small widget has one tap; on a medium one each colour opens its own log sheet
-  header(w, data, problem, now)
+  header(w, data, problem, now, family === 'small')
   w.addSpacer(5)
   const share = sinceShare(data, now)
   if (family === 'small') {
     const art = screen < 390 ? 44 : 48
     const words = Math.floor((wide - 6) / 2) - 18 - 28 - art
+    if (t.feed.day) t.feed.detail = t.feed.day // the day matters more than the amount, and there is no room for both
     feedTile(w, t.feed, share, null, new Size(0, high - 80), art, screen < 390 ? 14 : 16, words)
     w.addSpacer(5)
     strip(w, TILES.diaper, t.diaper, diaperPicture(27, data.diaper || {}, TILES.diaper), null, 34, words + art - 26, 27, 15)
@@ -964,6 +1008,34 @@ async function pickChild(signedIn, old) {
   return Object.assign({}, signedIn, { child: { id: children[index].id, name: children[index].first_name }, unit: unit === 1 ? 'oz' : 'ml' })
 }
 
+/** Why a widget says it was not reached: a look now, from the app, beside how the widget's own went, in iOS's words. */
+async function checkConnection(setup) {
+  const now = new Date()
+  await answers(setup)
+  const said = (look) => (look.went === 'ok' ? 'answered' : look.went === 'signed-out' ? 'the sign-in was refused' : look.went.replace(/^HTTP (\d+)$/, 'Bramble answered with error $1'))
+  const looks = (readCache(LOOKS) || []).slice().reverse()
+  const here = looks.find((l) => !l.widget)
+  // The same thing many times over is one line: from when to when, and how often.
+  const runs = []
+  for (const l of looks.filter((l) => l.widget)) {
+    const last = runs[runs.length - 1]
+    if (last && last.look.went === l.went) Object.assign(last, { from: l.at, times: last.times + 1 })
+    else runs.push({ look: l, from: l.at, times: 1 })
+  }
+  const lines = runs.slice(0, 6).map((r) => `${dated(new Date(r.from), now)}${r.times > 1 ? ` to ${dated(new Date(r.look.at), now)}, ${r.times} times` : ''}: ${said(r.look)}`)
+  const onlyHere = here && here.went === 'ok' && runs.length && runs[0].look.went !== 'ok' && !/^(HTTP|signed)/.test(runs[0].look.went)
+  await tell(
+    'Connection',
+    [
+      here ? `Here, just now: ${said(here)}, after ${(here.ms / 1000).toFixed(1)} s.` : 'Here, just now: nothing could be noted.',
+      lines.length ? `The widget, latest first:\n${lines.join('\n')}` : 'The widget has no looks noted yet.',
+      onlyHere ? 'It works here now and did not in the widget. If Bramble is only on your home network or a VPN, the widget needs that too, and Scriptable has to be on in iPhone Settings › Privacy & Security › Local Network.' : null,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+  )
+}
+
 const keep = (setup) => Keychain.set(KEY, JSON.stringify(setup))
 
 async function inApp() {
@@ -991,13 +1063,14 @@ async function inApp() {
     fresh = true
   }
   if (!fresh) {
-    const pick = await choose('Bramble widget', `${setup.child.name} · ${setup.base}`, ['Preview small', 'Preview medium', 'Preview calendar', 'Change child or units', 'Remove from this phone'])
+    const pick = await choose('Bramble widget', `${setup.child.name} · ${setup.base}`, ['Preview small', 'Preview medium', 'Preview calendar', 'Check the connection', 'Change child or units', 'Remove from this phone'])
     if (pick < 0) return
-    if (pick === 4) {
+    if (pick === 3) return checkConnection(setup)
+    if (pick === 5) {
       forget()
       return tell('Removed', 'The sign-in and the last answers are gone from this phone.')
     }
-    if (pick === 3) {
+    if (pick === 4) {
       const changed = await pickChild(setup, null)
       if (!changed) return
       setup = changed

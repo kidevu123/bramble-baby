@@ -1,5 +1,4 @@
-import { addDays, format, startOfDay } from 'date-fns'
-import { dayWindow } from '../../lib/events'
+import { format, startOfDay } from 'date-fns'
 import type { Cat } from './categories'
 
 export type View = 'day' | 'week' | 'trends'
@@ -47,17 +46,8 @@ export function writeView(child: number, v: ReportsView, store: Pick<Storage, 's
 }
 
 /** The saved day as a date: today when none was paged to, never later than today. */
-/**
- * The report day `now` falls in. With days starting at, say, 7 AM, 1 AM tonight still belongs to yesterday's
- * report day: opening History then shows that day, not one that has not begun (sweep 2026-10-21).
- */
-export function reportToday(now: Date, startHour = 0): Date {
+export function dayOf(v: ReportsView, now: Date): Date {
   const today = startOfDay(now)
-  return now < dayWindow(today, startHour).start ? addDays(today, -1) : today
-}
-
-export function dayOf(v: ReportsView, now: Date, startHour = 0): Date {
-  const today = reportToday(now, startHour)
   if (!v.day) return today
   const [y, m, d] = v.day.split('-').map(Number)
   const day = new Date(y, m - 1, d)
@@ -65,8 +55,8 @@ export function dayOf(v: ReportsView, now: Date, startHour = 0): Date {
 }
 
 /** The day to save: null for today, so reopening tomorrow shows tomorrow's today. */
-export function dayKey(day: Date, now: Date, startHour = 0): string | null {
-  return day.getTime() >= reportToday(now, startHour).getTime() ? null : format(day, 'yyyy-MM-dd')
+export function dayKey(day: Date, now: Date): string | null {
+  return day.getTime() >= startOfDay(now).getTime() ? null : format(day, 'yyyy-MM-dd')
 }
 
 /**

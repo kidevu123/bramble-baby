@@ -33,13 +33,14 @@ import zones as zones_mod
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 PREFIX = "/bramble"
 AUTH_CACHE_TTL = 600
 AUTH_NEGATIVE_TTL = 30
 AUTH_CACHE_MAX = 256
 WIDGET_CODE_TTL = 30 * 60
 WIDGET_CODES_EACH = 5
+WIDGET_DAYS = 3  # how far back the widget's last feed, diaper and pump are looked for
 DELIVERY_INTERVAL = 15
 AWAY = timedelta(minutes=5)  # the delivery loop did not run for this long: the server was off, or asleep
 STALE_AFTER = timedelta(hours=6)
@@ -919,6 +920,8 @@ class App:
                 return self.config_routes(method, data, user)
             if parts == ["widget", "code"] and method == "POST":
                 return 200, {"code": self.widget_codes.make(user_id, token)}
+            if len(parts) == 3 and parts[:2] == ["widget", "look"] and method == "GET":
+                return self.widget_look(int(parts[2]), token)
             if parts and parts[0] == "voice":  # what is said is saved as whoever switched it on
                 return self.voice.http(method, parts, user_id, token)
             if parts and parts[0] == "entries":  # writes to Baby Buddy as the caller
@@ -931,6 +934,27 @@ class App:
             return 400, {"detail": msg if msg.startswith("missing") else "Invalid value."}
         except (TypeError, OverflowError):  # a number too big for sqlite or a date past year 9999
             return 400, {"detail": "Invalid value."}
+
+    def widget_look(self, child: int, token: str) -> tuple[int, dict]:
+        """All the Home Screen widget draws from, in one answer: a phone that has just woken often loses one request
+        of several, and then had nothing to show. Read with the caller's own token; only the fields it uses."""
+        since = (datetime.now(timezone.utc) - timedelta(days=WIDGET_DAYS)).isoformat(timespec="seconds")
+        bb = self.nudges.bb
+        pick = lambda rows, *keys: [{k: r.get(k) for k in keys} for r in rows]  # noqa: E731
+        try:
+            feedings = bb.list(token, "/api/feedings/", child=child, start_min=since)
+            changes = bb.list(token, "/api/changes/", child=child, date_min=since)
+            pumping = bb.list(token, "/api/pumping/", child=child, start_min=since)
+        except hatch_mod.Halt as exc:
+            return (401 if exc.code == "babybuddy_auth" else 503), {"detail": exc.detail}
+        _, settings = self.route("GET", ["settings", str(child)], {}, {}, 0)
+        return 200, {
+            "feedings": pick(feedings, "start", "type", "method", "amount"),
+            "changes": pick(changes, "time", "wet", "solid", "tags"),
+            "pumping": pick(pumping, "start", "amount"),
+            "settings": {k: settings.get(k) for k in ("nicu", "storageUnits")},
+            "milk": pick(self.milk.list(child, "stored"), "kind", "spot", "remaining_ml", "volume_ml", "expires_at"),
+        }
 
     def health(self) -> dict:
         webpush_ok = _load_webpush()[0] is not None

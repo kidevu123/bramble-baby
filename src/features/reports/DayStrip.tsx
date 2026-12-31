@@ -1,5 +1,5 @@
-import { addDays, format } from 'date-fns'
-import type { EventSets } from '../../lib/events'
+import { format } from 'date-fns'
+import { dayWindow, type EventSets } from '../../lib/events'
 import { parseDate } from '../../lib/time'
 import { hourTick } from './format'
 import './calendar.css'
@@ -16,10 +16,8 @@ const innerW = W - PAD_L - PAD_R
  * the current time as a red line. The hour-by-hour picture the Week view gives, for one day, in the
  * height of a card header instead of a screen.
  */
-export function DayStrip({ events, day, dayStartHour, filters, now }: { events: EventSets; day: Date; dayStartHour: number; filters: Record<string, boolean>; now: Date }) {
-  const start = new Date(day)
-  start.setHours(Math.floor(dayStartHour), Math.round((dayStartHour % 1) * 60), 0, 0)
-  const end = addDays(start, 1)
+export function DayStrip({ events, day, filters, now }: { events: EventSets; day: Date; filters: Record<string, boolean>; now: Date }) {
+  const { start, end } = dayWindow(day)
   const x = (d: Date) => PAD_L + (Math.min(Math.max((d.getTime() - start.getTime()) / 3_600_000, 0), 24) / 24) * innerW
   const on = (k: string) => filters[k] !== false
   const inDay = (d: Date) => d >= start && d < end
@@ -45,15 +43,13 @@ export function DayStrip({ events, day, dayStartHour, filters, now }: { events: 
   return (
     <div className="card day-strip-wrap">
       <svg viewBox={`0 0 ${W} ${H}`} className="cal day-strip" role="img" aria-label={`${format(day, 'MMM d')} hour by hour: sleep, feeds, diapers and pumping`}>
-        {/* Whole hours at their own place: a day that starts at 6:30 has its first mark, 7a, half an hour in. */}
-        {Array.from({ length: 7 }, (_, i) => i * 4 + Math.ceil(dayStartHour) - dayStartHour).filter((h) => h <= 24).map((h) => {
-          const hour = Math.round(dayStartHour + h) % 24
+        {Array.from({ length: 7 }, (_, i) => i * 4).map((h) => {
           const xx = PAD_L + (h / 24) * innerW
           return (
             <g key={h}>
               <line x1={xx} x2={xx} y1={8} y2={AXIS_Y - 8} className="cal-grid" />
               <text x={xx} y={AXIS_Y + 2} className="cal-tick" textAnchor={h === 0 ? 'start' : h === 24 ? 'end' : 'middle'}>
-                {hourTick(hour)}
+                {hourTick(h % 24)}
               </text>
             </g>
           )
