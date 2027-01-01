@@ -14,6 +14,11 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '2.15.1',
+    date: 'Jan 1',
+    items: ['With the keyboard open, the field you are typing in stays in view above Save. In a bottle from the stash, the amount was hidden behind it.'],
+  },
+  {
     version: '2.15.0',
     date: 'Dec 31',
     items: [

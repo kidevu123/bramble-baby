@@ -130,6 +130,59 @@ await sheet().getByRole('button', { name: 'Save', exact: true }).tap()
 await settle(1500)
 check('Save takes the first tap', (await page.locator('dialog[open]').count()) === 0)
 
+// ---- a phone with a notch and a home bar, a bag picked: the amount being typed is in view, not only Save
+await page.addStyleTag({ content: ':root { --safe-t: 59px !important; --safe-b: 34px !important; }' })
+await visible(FULL, true)
+const NOTCHED = 480
+const token = 'mocktoken0000000000000000000000000000000'
+const child = (await (await fetch(`${BASE}/api/children/`, { headers: { Authorization: `Token ${token}` } })).json()).results[0].id
+await fetch(`${BASE}/bramble/milk`, {
+  method: 'POST',
+  headers: { Authorization: `Token ${token}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ child, volume_ml: 120, location: 'fridge', pumped_at: new Date(Date.now() - 3600000).toISOString(), client_key: 'keyboard-bag' }),
+})
+await page.reload()
+await page.addStyleTag({ content: ':root { --safe-t: 59px !important; --safe-b: 34px !important; }' })
+await settle(1500)
+/** What a finger would touch at the middle of `el`, and where it is: a field under Save or under the keys is not in view. */
+const inView = (el) =>
+  el.evaluate((f, floor) => {
+    const r = f.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+    const all = [r.top + 2, r.bottom - 2].every((y) => f.closest('label').contains(document.elementFromPoint(r.x + r.width / 2, y)))
+    return { seen: hit === f && all && r.bottom <= floor, top: Math.round(r.top), bottom: Math.round(r.bottom) }
+  }, NOTCHED)
+await page.locator('.tile-bottle .tile-main').click()
+await settle(700)
+await sheet().getByRole('tab', { name: 'Bottle' }).click()
+await sheet().getByRole('button', { name: /Use milk from the stash/ }).click()
+await settle(500)
+await sheet().locator('.bag-row').first().click()
+await settle(600)
+for (const [name, reach] of [['the amount', () => sheet().locator('input[inputmode="decimal"]').first()], ['the note', () => sheet().locator('textarea').first()]]) {
+  if (name === 'the note') await sheet().getByRole('button', { name: /Add a note/ }).click()
+  const field = reach()
+  await field.evaluate((el) => el.focus({ preventScroll: true }))
+  // iOS leaves the sheet where the field is behind Save: as far up as it goes.
+  await sheet().locator('.sheet-body').first().evaluate((el) => { el.scrollTop = 0 })
+  await visible(NOTCHED, true)
+  await settle(300)
+  const at = name === 'the note' ? await field.evaluate((f) => { const r = f.getBoundingClientRect(); return { seen: document.elementFromPoint(r.x + 20, r.y + 12) === f, top: r.top } }) : await inView(field)
+  check(`typing ${name}: it is in view above Save and the keys`, at.seen, JSON.stringify(at))
+  await shot(name === 'the note' ? 'typing-note' : 'typing-amount')
+  const foot = await sheet().getByRole('button', { name: 'Save', exact: true }).boundingBox()
+  check(`typing ${name}: Save sits on the keys, with no empty strip`, foot && foot.y + foot.height <= NOTCHED && NOTCHED - foot.y - foot.height <= 16, JSON.stringify(foot))
+  await visible(FULL, true)
+}
+// A finger that scrolls while the keyboard is open is left alone.
+const amountNow = sheet().locator('input[inputmode="decimal"]').first()
+await amountNow.focus()
+await visible(NOTCHED, true)
+await settle(300)
+await sheet().locator('.sheet-body').first().evaluate((el) => { el.scrollTop = 0; window.visualViewport.dispatchEvent(new Event('scroll')) })
+await settle(300)
+check('scrolled by hand, the sheet stays where it was put', (await sheet().locator('.sheet-body').first().evaluate((el) => el.scrollTop)) === 0)
+
 console.log(`\n${fails} failures, ${problems.length} problems (${SCHEME}); screenshots in ${OUT}`)
 for (const p of problems) console.log(p)
 await browser.close()

@@ -27,6 +27,27 @@ function typingIn(sheet: HTMLElement): boolean {
   return at instanceof HTMLTextAreaElement || (at instanceof HTMLInputElement && !NO_KEYBOARD.includes(at.type))
 }
 
+/**
+ * Bring the field being typed in back into the room between the header and Save. iPhone scrolls to it before the sheet has
+ * shrunk, and takes the strip under a sticky Save for room, so the cursor could be in a field nobody saw (row 191).
+ */
+function showField(sheet: HTMLElement) {
+  const body = sheet.querySelector<HTMLElement>('.sheet-body')
+  const at = document.activeElement
+  // A sheet opened in place is inside this one, and looks after its own fields.
+  const own = (e: Element) => e.closest('dialog') === sheet
+  if (!body || !(at instanceof HTMLElement) || !body.contains(at) || !own(at)) return
+  const save = at.closest('.sheet-save') ? null : [...body.querySelectorAll('.sheet-save')].find(own)
+  const room = body.getBoundingClientRect()
+  const top = room.top + FIELD_AIR
+  const bottom = Math.min(room.bottom, save?.getBoundingClientRect().top ?? room.bottom) - FIELD_AIR
+  const field = (at.closest('label') ?? at).getBoundingClientRect() // with its name and unit, where it has them
+  if (field.top >= top && field.bottom <= bottom) return
+  const spare = Math.max(0, bottom - top - field.height)
+  body.scrollTop += field.top - top - spare / 2
+}
+const FIELD_AIR = 12
+
 /** Full-height modal sheet: X and the title on the left, an action on the right; a log sheet looks like the tile it came from. */
 export function Sheet({ open, title, onClose, children, footer, action, kind = null, tone: own = null }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -60,26 +81,33 @@ export function Sheet({ open, title, onClose, children, footer, action, kind = n
       const covered = window.innerHeight - vv.height > 1 && typingIn(el)
       el.style.height = covered ? `${vv.height}px` : ''
       el.style.top = covered ? `${vv.offsetTop}px` : ''
+      el.toggleAttribute('data-typing', covered)
+      return covered
+    }
+    // Only when the keyboard or the focus moved, never while a finger scrolls the sheet.
+    const settle = () => {
+      if (fit()) showField(el)
     }
     // A moment after the focus moves: on the way from one field to the next no field has it.
     let timer = 0
     const moved = () => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(fit, 100)
+      timer = window.setTimeout(settle, 100)
     }
-    fit()
-    vv.addEventListener('resize', fit)
+    settle()
+    vv.addEventListener('resize', settle)
     vv.addEventListener('scroll', fit)
     el.addEventListener('focusin', moved)
     el.addEventListener('focusout', moved)
     return () => {
       window.clearTimeout(timer)
-      vv.removeEventListener('resize', fit)
+      vv.removeEventListener('resize', settle)
       vv.removeEventListener('scroll', fit)
       el.removeEventListener('focusin', moved)
       el.removeEventListener('focusout', moved)
       el.style.height = ''
       el.style.top = ''
+      el.removeAttribute('data-typing')
     }
   }, [open])
 

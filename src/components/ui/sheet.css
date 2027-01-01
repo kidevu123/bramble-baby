@@ -140,3 +140,29 @@
   padding-top: var(--space-5);
   border-radius: 24px 24px 0 0;
 }
+
+/* Above the keyboard every row counts: no room is kept for the home bar, which is under the keys, and the header and the
+   foot close up, so the field being typed in has the space between them. */
+.sheet[data-typing] {
+  --safe-b: 0px;
+}
+.sheet[data-typing] > .sheet-head {
+  padding-top: calc(var(--safe-t) + var(--space-1));
+  padding-bottom: var(--space-1);
+}
+.sheet.toned[data-typing] > .sheet-head {
+  padding-bottom: calc(var(--space-1) + 24px);
+}
+.sheet[data-typing] > .sheet-foot {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+.sheet[data-typing] .sheet-save {
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+/* As much as Save's own pull (log.css), so that it sits flush on the keys. */
+.sheet[data-typing] > .sheet-body {
+  padding-bottom: var(--space-4);
+}
